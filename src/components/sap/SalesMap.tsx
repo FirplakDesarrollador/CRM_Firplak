@@ -34,11 +34,13 @@ const growth = (amount: number, prev: number | null) => {
  * Al elegir un país (en el globo o en la lista) el globo gira y se acerca, el panel muestra sus principales clientes
  * y los demás tableros se filtran por él.
  */
-export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, owner, filters, selected, onSelect }: {
+export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, owner, filters, selected, onSelect, loading = false }: {
   items: SalesSlice[]; intl: SalesSummary["intl"]; grandTotal: number; usdFrom: string | null; basis: string;
   from: string; to: string; owner: string | null; filters: SalesFilters;
   /** El país elegido lo lleva quien usa el mapa: al elegirlo, los demás tableros se filtran por él. */
   selected: string | null; onSelect: (key: string | null) => void;
+  /** Mientras llegan datos nuevos, una línea de luz arriba del panel (el panel no se atenúa). */
+  loading?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -86,14 +88,19 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
   const globePoints = useMemo(() => points.map((c) => ({ key: c.key, norm: c.norm, rank: c.rank, value: c.value, share: pct(c.value, total), lon: c.lon, lat: c.lat, span: c.span })), [points, total]);
 
   return (
-    <div className="mapa-hud relative grid gap-5 overflow-hidden rounded-2xl p-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"
+    <div className="mapa-hud relative grid gap-x-5 gap-y-3 overflow-hidden rounded-2xl p-5 shadow-lg lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"
       style={{ background: "radial-gradient(120% 90% at 30% 20%, #0f2a42 0%, #081420 55%, #04090f 100%)", color: "#d5e3ed" }}>
+      {loading && <span className="mapa-cargando absolute inset-x-0 top-0 h-[2px]" aria-hidden />}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2">
+        <h3 className="text-base font-medium" style={{ color: C.text }}><Tr>Ventas facturadas por país</Tr></h3>
+        <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Mercado internacional</Tr></span>
+      </div>
       <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} />
 
       <div className="min-w-0 px-1 pt-1">
         {!current ? (
           <>
-            <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Mercado internacional</Tr></p>
+            <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Ventas del periodo</Tr></p>
             <p className="num mt-1 text-4xl font-light" style={{ color: C.text }} data-testid="mapa-total">{money(marketValue)}</p>
             {inUsd
               ? <p className="num text-xs" style={{ color: C.soft }}>{formatCompactCurrency(Number(intl?.amount ?? 0))} COP · <Tr>en dólares con la TRM del día de cada factura</Tr></p>

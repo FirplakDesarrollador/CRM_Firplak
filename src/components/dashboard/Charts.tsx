@@ -177,27 +177,46 @@ export function Funnel({ stages }: { stages: { id: string; name: string; color: 
   );
 }
 
-/** Columnas verticales (una serie) para categorías ordenadas, con eje Y redondeado y tooltip. */
-/** Recta de tendencia (mínimos cuadrados) sobre los valores dados; devuelve el valor de la recta en cada posición. */
-function trendLine(values: number[], fitCount: number): number[] | null {
-  const n = Math.min(fitCount, values.length);
+/** Media móvil centrada de 3 puntos sobre los primeros `n` valores (en los extremos, de 2). */
+function movingAverage(values: number[], n: number): number[] | null {
   if (n < 3) return null;
-  const xs = Array.from({ length: n }, (_, i) => i);
-  const mx = (n - 1) / 2, my = values.slice(0, n).reduce((a, b) => a + b, 0) / n;
-  const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
-  const slope = xs.reduce((a, x) => a + (x - mx) * (values[x] - my), 0) / den;
-  return values.map((_, i) => my + slope * (i - mx));
+  return Array.from({ length: n }, (_, i) => {
+    const w = values.slice(Math.max(0, i - 1), Math.min(n, i + 2));
+    return w.reduce((a, b) => a + b, 0) / w.length;
+  });
+}
+
+/** Curva suave (Catmull-Rom a Bézier) que pasa por los puntos dados. */
+function smoothPath(pts: [number, number][]) {
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] ?? p2;
+    d += ` C ${p1[0] + (p2[0] - p0[0]) / 6} ${p1[1] + (p2[1] - p0[1]) / 6}, ${p2[0] - (p3[0] - p1[0]) / 6} ${p2[1] - (p3[1] - p1[1]) / 6}, ${p2[0]} ${p2[1]}`;
+  }
+  return d;
 }
 
 /**
- * Columnas con eje redondeado y tooltip. Con `trend`, dibuja encima la recta de tendencia, tenue: ayuda a ver si la
- * serie sube o baja. `trend.skipLast` deja fuera del cálculo la última columna (un mes en curso, todavía incompleto).
+ * Columnas con eje redondeado y tooltip. Con `barLabel`, cada columna lleva su cifra encima. Con `trend`, dibuja
+ * encima la media móvil de 3 meses (sube y baja con la serie), la línea del promedio, y marca los picos y los valles:
+ * las columnas a más de una desviación estándar del promedio. `trend.skipLast` deja fuera del cálculo la última
+ * columna (un mes en curso, todavía incompleto).
  */
-export function ColumnChart({ items, format, trend }: {
-  items: { key: string; label: string; value: number }[]; format: (v: number) => string; trend?: { label: string; skipLast?: boolean };
+export function ColumnChart({ items, format, trend, barLabel }: {
+  items: { key: string; label: string; value: number }[]; format: (v: number) => string;
+  trend?: { label: string; average: string; skipLast?: boolean }; barLabel?: (v: number) => string;
 }) {
-  const max = niceMax(Math.max(0, ...items.map((i) => i.value)));
-  const line = trend ? trendLine(items.map((i) => i.value), items.length - (trend.skipLast ? 1 : 0)) : null;
+  const top = Math.max(0, ...items.map((i) => i.value));
+  // Con cifra encima de cada columna se deja aire arriba para la de la más alta.
+  const max = niceMax(barLabel ? top * 1.1 : top);
+  const n = items.length - (trend?.skipLast ? 1 : 0);
+  const values = items.map((i) => i.value);
+  const line = trend ? movingAverage(values, n) : null;
+  const mean = line ? values.slice(0, n).reduce((a, b) => a + b, 0) / n : 0;
+  const sd = line ? Math.sqrt(values.slice(0, n).reduce((a, v) => a + (v - mean) ** 2, 0) / n) : 0;
+  // Pico o valle: a más de una desviación estándar del promedio (con cuatro meses o más para que diga algo).
+  const mark = (v: number, i: number) => (!line || n < 4 || i >= n || sd <= 0 ? null : v > mean + sd ? "peak" : v < mean - sd ? "valley" : null);
+  const y = (v: number) => 100 - (Math.min(max, Math.max(0, v)) / max) * 100;
   const ticks = [max, max / 2, 0];
   if (!items.length) return <p className="py-6 text-center text-sm text-muted"><Tr>Sin datos.</Tr></p>;
   return (
@@ -210,23 +229,29 @@ export function ColumnChart({ items, format, trend }: {
           {ticks.map((t) => <span key={t} className="border-t border-line" />)}
         </div>
         <div className="absolute inset-x-0 top-0 bottom-10 flex items-end justify-around gap-[2px]">
-          {items.map((d, i) => (
-            <div key={d.key} className="group relative flex h-full flex-1 items-end justify-center">
-              <div className="chart-carril" aria-hidden />
-              <div className="chart-crece-y relative w-full max-w-6 rounded-t-[4px] bg-brand transition-opacity group-hover:opacity-80" style={{ height: `${(d.value / max) * 100}%`, "--i": i } as React.CSSProperties} />
-              <div role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-medium text-[var(--surface)] shadow group-hover:block">
-                {d.label}: {format(d.value)}
+          {items.map((d, i) => {
+            const m = mark(d.value, i);
+            return (
+              <div key={d.key} className="group relative flex h-full flex-1 items-end justify-center" data-marca={m ?? undefined}>
+                <div className="chart-carril" aria-hidden />
+                <div className="chart-crece-y relative w-full max-w-6 rounded-t-[4px] bg-brand transition-opacity group-hover:opacity-80" style={{ height: `${(d.value / max) * 100}%`, "--i": i } as React.CSSProperties} />
+                {barLabel && d.value > 0 && (
+                  <span className={`num pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[0.62rem] font-semibold leading-none sm:text-[0.7rem] ${m === "peak" ? "text-success" : m === "valley" ? "text-danger" : "text-ink-2"}`}
+                    style={{ bottom: `calc(${(d.value / max) * 100}% + 3px)` }} data-testid="cifra-columna">{barLabel(d.value)}</span>
+                )}
+                <div role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-medium text-[var(--surface)] shadow group-hover:block">
+                  {d.label}: {format(d.value)}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         {line && (
-          // La recta va de centro a centro de la primera y la última columna, sobre la misma escala del eje.
+          // La curva pasa por el centro de cada columna, sobre la misma escala del eje.
           <svg className="chart-tendencia pointer-events-none absolute inset-x-0 top-0 bottom-10 h-[calc(100%-2.5rem)] w-full" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
-            aria-label={`${trend!.label}: ${format(Math.max(0, line[0]))} → ${format(Math.max(0, line[line.length - 1]))}`}>
-            <line x1={50 / items.length} y1={100 - (Math.min(max, Math.max(0, line[0])) / max) * 100}
-              x2={100 - 50 / items.length} y2={100 - (Math.min(max, Math.max(0, line[line.length - 1])) / max) * 100}
-              vectorEffect="non-scaling-stroke" />
+            aria-label={`${trend!.label}: ${line.map((v) => format(v)).join(", ")}. ${trend!.average}: ${format(mean)}`}>
+            <line className="chart-promedio" x1={0} x2={100} y1={y(mean)} y2={y(mean)} vectorEffect="non-scaling-stroke" />
+            <path d={smoothPath(line.map((v, i) => [((i + 0.5) / items.length) * 100, y(v)]))} fill="none" vectorEffect="non-scaling-stroke" />
           </svg>
         )}
         <div className="absolute inset-x-0 bottom-0 flex h-10 justify-around text-[0.72rem] text-muted">

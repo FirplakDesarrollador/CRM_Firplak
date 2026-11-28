@@ -19,9 +19,9 @@ export function share(part: number, whole: number) {
  * participación en la venta neta del corte y su crecimiento. Cada fila se toca para filtrar los demás tableros; lo
  * elegido queda marcado y lo demás, atenuado.
  */
-function SliceRows({ title, items, color, basis, picked, onToggle, columns = false, sub }: {
+function SliceRows({ title, items, color, basis, picked, onToggle, columns = false, sub, label = (key) => key }: {
   title: string; items: SalesSlice[]; color: string; basis: string; picked: string[]; onToggle: (key: string) => void;
-  columns?: boolean; sub?: (item: SalesSlice) => React.ReactNode;
+  columns?: boolean; sub?: (item: SalesSlice) => React.ReactNode; label?: (key: string) => string;
 }) {
   const t = useT();
   // Sobre la venta neta del corte: una fila en negativo (notas crédito) resta, como en el total de ventas.
@@ -42,7 +42,7 @@ function SliceRows({ title, items, color, basis, picked, onToggle, columns = fal
               <span className="num text-xs text-muted">{i + 1}</span>
               <span className="min-w-0">
                 <span className="flex items-baseline gap-2">
-                  <span className={`truncate text-sm ${on ? "font-semibold" : "font-medium"}`}>{item.key}</span>
+                  <span className={`truncate text-sm ${on ? "font-semibold" : "font-medium"}`}>{label(item.key)}</span>
                   <span className="shrink-0 text-xs text-muted">{sub ? sub(item) : <>{item.customers} {t(item.customers === 1 ? "cliente" : "clientes")}</>}</span>
                 </span>
                 <span className="chart-crece-x mt-1 block h-[6px] rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
@@ -59,6 +59,9 @@ function SliceRows({ title, items, color, basis, picked, onToggle, columns = fal
   );
 }
 
+/** El segmento de un constructor se guarda con su prefijo; en pantalla va solo el segmento. */
+export const groupLabel = (key: string) => key.replace(/^Constructores · /, "");
+
 type Pick = { picked: string[]; onToggle: (key: string) => void };
 
 /** Ventas por familia de productos. */
@@ -70,7 +73,7 @@ export function SalesByFamily({ items, basis, ...pick }: { items: SalesSlice[]; 
 /** Ventas por subgrupo de cliente; los constructores del mercado nacional, por segmento. */
 export function SalesByGroup({ items, basis, ...pick }: { items: SalesSlice[]; basis: string } & Pick) {
   const t = useT();
-  return <SliceRows title={t("Ventas facturadas por subgrupo o segmento")} items={items} color="var(--accent)" basis={basis} {...pick} />;
+  return <SliceRows title={t("Ventas facturadas por subgrupo o segmento")} items={items} color="var(--accent)" basis={basis} label={groupLabel} {...pick} />;
 }
 
 /**

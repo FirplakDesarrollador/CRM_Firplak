@@ -106,8 +106,18 @@ test.describe("ventas reales de SAP", () => {
     const grupos = ventas.getByRole("list", { name: "Ventas facturadas por subgrupo o segmento" });
     await expect(grupos.getByRole("listitem").filter({ hasText: "Detallistas Regional" })).toContainText("57 %");
     await expect(grupos.getByRole("listitem").filter({ hasText: "Mayorista Exterior" })).toContainText("29 %");
-    await expect(grupos.getByRole("listitem").filter({ hasText: "Constructores · Obras Estrato Alto" })).toBeVisible();
-    await expect(grupos.getByRole("listitem").filter({ hasText: "Constructores · Sin segmento" })).toBeVisible();
+    // El segmento va solo, sin la palabra «Constructores» delante.
+    await expect(grupos.getByRole("listitem").filter({ hasText: "Obras Estrato Alto" })).toBeVisible();
+    await expect(grupos.getByRole("listitem").filter({ hasText: "Sin segmento" })).toBeVisible();
+    await expect(grupos).not.toContainText("Constructores ·");
+    // Ventas por mes: cada barra lleva su cifra, y la leyenda dice en qué unidad va.
+    await expect(ventas.getByTestId("cifra-columna").first()).toBeVisible();
+    await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText(/Cifra de cada barra en (miles de )?millones de pesos/);
+    // Las listas largas tienen alto fijo y barra propia: clientes, familias, subgrupos y asesores.
+    await expect(ventas.getByTestId("lista-con-barra")).toHaveCount(4);
+    // El mapa es un panel por sí solo, sin tarjeta detrás, con su título adentro.
+    await expect(ventas.getByRole("region", { name: "Ventas facturadas por país" }).getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
+    await expect(ventas.locator("section.card").filter({ has: admin.getByRole("group", { name: "Mapa de ventas por país" }) })).toHaveCount(0);
     // Ventas por asesor: el vendedor de SAP, con su participación (Luis 11 de 14 = 79 %).
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
     await expect(asesores.getByRole("listitem").filter({ hasText: "LUIS DEMO" })).toContainText("79 %");

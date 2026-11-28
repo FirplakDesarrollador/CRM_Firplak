@@ -11,7 +11,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency, formatDate, formatMillions, formatMonth, todayISO } from "@/lib/format";
 import { loadSalesSummary, type SalesFilters, type SalesMarket, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
-import { SalesByFamily, SalesByGroup, SalesBySeller } from "./SapSalesBreakdowns";
+import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
 import { SalesMap } from "./SalesMap";
 import { Growth, SapSalesTop, type SalesGroup } from "./SapSalesTop";
 
@@ -185,13 +185,16 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   };
   const DIMENSIONS: (keyof SalesFilters)[] = ["channels", "zones", "customers", "families", "groups", "sellers", "countries"];
   const active = DIMENSIONS.flatMap((dimension) => filters[dimension].map((key) => ({
-    dimension, key, label: dimension === "customers" ? customerNames[key] ?? key : key,
+    dimension, key, label: dimension === "customers" ? customerNames[key] ?? key : dimension === "groups" ? groupLabel(key) : key,
   })));
   const total = formatMillions(Number(data.total));
   // Las listas con filas abiertas se vuelven a montar con cada selección: lo abierto era de la selección anterior.
   const topKey = JSON.stringify(filters);
   // El mes en curso todavía no está completo: no entra en el cálculo de la tendencia.
   const partialLast = data.by_month.at(-1)?.month === todayISO().slice(0, 7);
+  // La cifra de cada barra va en miles de millones; si la selección es pequeña, en millones.
+  const inBillions = Math.max(0, ...data.by_month.map((m) => Number(m.amount))) >= 1e9;
+  const barLabel = (v: number) => (inBillions ? (v / 1e9).toFixed(2) : String(Math.round(v / 1e6)));
   const unlinked = (data.by_seller ?? []).filter((s) => !s.user && s.key !== "Sin vendedor");
 
   return (
@@ -213,6 +216,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
         )}
       </div>
       <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
+        {/* Las listas largas no estiran su tarjeta: tienen alto fijo y su propia barra a la derecha. Las dos tarjetas de una fila miden lo mismo. */}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <section className="glass" data-tablero>
             <div className="card-header flex-wrap gap-2">
@@ -223,13 +227,16 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
               </p>
             </div>
             <div className="p-4">
-              <ColumnChart format={formatCompactCurrency} trend={{ label: t("Tendencia"), skipLast: partialLast }}
+              <ColumnChart format={formatCompactCurrency} barLabel={barLabel} trend={{ label: t("Media móvil de 3 meses"), average: t("Promedio del periodo"), skipLast: partialLast }}
                 items={data.by_month.map((m) => ({ key: m.month, label: formatMonth(m.month, locale), value: Math.max(0, Number(m.amount)) }))} />
-              {data.by_month.length - (partialLast ? 1 : 0) >= 3 && (
-                <p className="mt-2 text-xs text-muted">
-                  <span className="chart-tendencia-muestra" aria-hidden /> <Tr>Tendencia</Tr>{partialLast && <> · <Tr>sin el mes en curso, que no ha terminado</Tr></>}
-                </p>
-              )}
+              <p className="mt-2 text-xs text-muted" data-testid="leyenda-ventas-mes">
+                <Tr>{inBillions ? "Cifra de cada barra en miles de millones de pesos." : "Cifra de cada barra en millones de pesos."}</Tr>
+                {data.by_month.length - (partialLast ? 1 : 0) >= 3 && (
+                  <> <span className="chart-tendencia-muestra" aria-hidden /> <Tr>Media móvil de 3 meses</Tr> · <span className="chart-promedio-muestra" aria-hidden /> <Tr>Promedio del periodo</Tr>
+                    {data.by_month.length - (partialLast ? 1 : 0) >= 4 && <> · <Tr>En verde los picos y en rojo los valles: meses a más de una desviación estándar del promedio</Tr></>}
+                    {partialLast && <> · <Tr>sin el mes en curso, que no ha terminado</Tr></>}.</>
+                )}
+              </p>
             </div>
           </section>
           <section className="card" data-tablero>
@@ -244,14 +251,16 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
               <span className="text-xs text-muted">{basis}</span>
             </div>
             <div className="p-4">
+              <div className="scroll-lista max-h-[24.5rem]" data-testid="lista-con-barra">
               <SapSalesTop key={topKey} groups={groups} total={Number(data.top_total ?? data.total)} from={from} to={to} owner={owner} filters={filters} market={market} basis={basis}
                 picked={filters.customers} onToggle={toggleCustomer} />
+              </div>
               <p className="mt-3 text-xs text-muted"><Tr>Las sucursales de un mismo cliente van sumadas; la flecha abre cada una.</Tr> <Tr>El porcentaje de cada cliente es su participación en las ventas del periodo; el de cada sucursal, su parte dentro del cliente.</Tr></p>
             </div>
           </section>
           <section className="card" data-tablero>
             <div className="card-header"><h3 className="card-title"><Tr>Ventas facturadas por zona</Tr></h3></div>
-            <div className="p-3"><PickBars title={t("Ventas facturadas por zona")} items={data.by_zone} picked={filters.zones} onToggle={(k) => toggle("zones", k)} color="var(--accent)" /></div>
+            <div className="p-3"><div className="scroll-lista max-h-[24.5rem]"><PickBars title={t("Ventas facturadas por zona")} items={data.by_zone} picked={filters.zones} onToggle={(k) => toggle("zones", k)} color="var(--accent)" /></div></div>
           </section>
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
@@ -260,14 +269,14 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
               <h3 className="card-title"><Tr>Ventas facturadas por familia de productos</Tr></h3>
               <span className="text-xs text-muted"><Tr>Familia del artículo en SAP</Tr></span>
             </div>
-            <div className="p-4"><SalesByFamily items={data.by_family ?? []} basis={basis} picked={filters.families} onToggle={(k) => toggle("families", k)} /></div>
+            <div className="p-4"><div className="scroll-lista max-h-[22rem]" data-testid="lista-con-barra"><SalesByFamily items={data.by_family ?? []} basis={basis} picked={filters.families} onToggle={(k) => toggle("families", k)} /></div></div>
           </section>
           <section className="card" data-tablero>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Ventas facturadas por subgrupo o segmento</Tr></h3>
               <span className="text-xs text-muted"><Tr>Constructores del mercado nacional, por segmento</Tr></span>
             </div>
-            <div className="p-4"><SalesByGroup items={data.by_group ?? []} basis={basis} picked={filters.groups} onToggle={(k) => toggle("groups", k)} /></div>
+            <div className="p-4"><div className="scroll-lista max-h-[22rem]" data-testid="lista-con-barra"><SalesByGroup items={data.by_group ?? []} basis={basis} picked={filters.groups} onToggle={(k) => toggle("groups", k)} /></div></div>
           </section>
         </div>
         <section className="card" data-tablero>
@@ -276,7 +285,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
             <span className="text-xs text-muted"><Tr>Vendedor de SAP y su usuario del CRM</Tr></span>
           </div>
           <div className="p-4">
-            <SalesBySeller items={data.by_seller ?? []} basis={basis} picked={filters.sellers} onToggle={(k) => toggle("sellers", k)} />
+            <div className="scroll-lista max-h-[22rem]" data-testid="lista-con-barra"><SalesBySeller items={data.by_seller ?? []} basis={basis} picked={filters.sellers} onToggle={(k) => toggle("sellers", k)} /></div>
             {unlinked.length > 0 && (
               <p className="mt-3 text-xs text-muted" data-testid="vendedores-sin-relacionar">
                 {unlinked.length} {t(unlinked.length === 1 ? "vendedor de SAP sin relacionar con un usuario del CRM" : "vendedores de SAP sin relacionar con un usuario del CRM")}.{" "}
@@ -287,20 +296,15 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
             )}
           </div>
         </section>
-        {/* El mapa va al final: es la vista del mercado internacional, con su propio total. */}
-        {(data.by_country ?? []).length > 0 && (
-          <section className="card" data-tablero ref={globeCard}>
-            <div className="card-header flex-wrap gap-2">
-              <h3 className="card-title"><Tr>Ventas facturadas por país</Tr></h3>
-              <span className="text-xs text-muted"><Tr>Mercado internacional</Tr></span>
-            </div>
-            <div className="p-3">
-              <SalesMap key={topKey} items={data.by_country} intl={data.intl} grandTotal={Number(data.total)} usdFrom={data.usd_from} basis={basis}
-                from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
-            </div>
-          </section>
-        )}
       </div>
+      {/* El mapa va al final: es la vista del mercado internacional, con su propio total. Es un panel oscuro por sí
+          solo, sin tarjeta detrás, y no se atenúa mientras cargan los datos: avisa con una línea de luz arriba. */}
+      {(data.by_country ?? []).length > 0 && (
+        <section data-tablero ref={globeCard} aria-label={t("Ventas facturadas por país")}>
+          <SalesMap key={topKey} items={data.by_country} intl={data.intl} grandTotal={Number(data.total)} usdFrom={data.usd_from} basis={basis} loading={loading}
+            from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
+        </section>
+      )}
     </section>
   );
 }
