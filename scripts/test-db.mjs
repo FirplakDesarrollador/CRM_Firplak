@@ -3032,6 +3032,92 @@ await check('ajustes de fecha: un administrador mueve un pedido de un mes siguie
   await db.exec(`delete from sap_backlog; update sap_backlog_state set batch = null, row_count = 0, loaded_at = null; delete from sap_sellers where seller = 'VENDEDOR AJUSTE';`);
   await q(`delete from auth.users where id = $1`, [agente.id]);
 });
+await check('proyección estadística: promedio de 6 meses por cliente menos lo ya puesto, con bolsa de ocasionales', async () => {
+  const [{ mes, sig, lejos, pasado, hoy, factor }] = await q(`select
+    date_trunc('month', now() at time zone 'America/Bogota')::date::text mes,
+    (date_trunc('month', now() at time zone 'America/Bogota') + interval '1 month')::date::text sig,
+    (date_trunc('month', now() at time zone 'America/Bogota') + interval '7 month')::date::text lejos,
+    (date_trunc('month', now() at time zone 'America/Bogota') - interval '1 month')::date::text pasado,
+    (now() at time zone 'America/Bogota')::date::text hoy,
+    (business_days((now() at time zone 'America/Bogota')::date, (date_trunc('month', now() at time zone 'America/Bogota') + interval '1 month' - interval '1 day')::date)::float
+      / business_days(date_trunc('month', now() at time zone 'America/Bogota')::date, (date_trunc('month', now() at time zone 'America/Bogota') + interval '1 month' - interval '1 day')::date)) factor`);
+  assert.equal((await q(`select business_days('2026-11-02', '2026-11-08') n`))[0].n, 5);
+  assert.equal((await q(`select count(*)::int n from sap_sales where channel in ('Canal Distribución', 'Canal B2C')`))[0].n, 0);
+  // Seis meses completos de historia. Una cadena con dos sucursales (60 y 40 al mes: base 100), un cliente ocasional
+  // (120 en un solo mes: bolsa de 20), un cliente de B2C (30 al mes: bolsa de 30), y dos que no se proyectan: uno del
+  // exterior y un constructor.
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount)
+           select (date_trunc('month', now() at time zone 'America/Bogota') - make_interval(months => k) + interval '4 day')::date, 'PRY' || k || v.code, 'Factura',
+                  v.zone, v.terr, v.channel, v.seller, v.code, v.name, v.amount
+           from generate_series(1, 6) k
+           cross join (values ('CNP100-01', 'Cadena Proyectada Norte', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VEND PROY A', 60),
+                              ('CNP100-02', 'Cadena Proyectada Centro', 'CENTRO', 'Cundinamarca', 'Canal Distribución', 'VEND PROY B', 40),
+                              ('CNP300', 'Cliente B2C', 'ANTIOQUIA', 'Antioquia', 'Canal B2C', 'VEND PROY B', 30),
+                              ('CEP900', 'Distribuidor del exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VEND PROY B', 500),
+                              ('CNP400', 'Constructora', 'CENTRO', 'Cundinamarca', 'Canal Constructores', 'VEND PROY B', 700)) v(code, name, zone, terr, channel, seller, amount)`);
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount) values
+           ((date_trunc('month', now() at time zone 'America/Bogota') - interval '2 month' + interval '9 day')::date, 'PRYOCA', 'Factura', 'CENTRO', 'Cundinamarca', 'Canal Distribución', 'VEND PROY B', 'CNP200', 'Cliente ocasional', 120),
+           ($1::date, 'PRYHOY', 'Factura', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VEND PROY A', 'CNP100-01', 'Cadena Proyectada Norte', 40)`, [hoy]);
+  await q(`insert into sap_sellers (seller, user_id) values ('VEND PROY A', $1) on conflict (seller) do update set user_id = excluded.user_id`, [admin.id]);
+  const unidades = (inicio, usuario) => as(admin, () => q(`select key, name, pooled, months::int m, base::float b, placed::float p, projected::float y
+                                                          from forecast_stat_units('month', $1::date${usuario ? ', $2' : ''}) order by key`, usuario ? [inicio, usuario] : [inicio]));
+  const cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
+  // Mes siguiente, sin nada puesto: cada uno proyecta su promedio.
+  let u = await unidades(sig);
+  // La base de prueba puede traer algo ya puesto en ese mes para la bolsa de Distribución (una oportunidad abierta): se descuenta.
+  const ya = u[2].p;
+  assert.ok(ya >= 0 && ya < 20);
+  assert.deepEqual(u.map((r) => [r.key, r.pooled, r.m]), [['CNP100', false, 1], ['bolsa:Canal B2C', true, 1], ['bolsa:Canal Distribución', true, 1]]);
+  assert.equal(u[2].name, 'Ocasionales y nuevos · Canal Distribución');
+  [[100, 0, 100], [30, 0, 30], [20, ya, 20 - ya]].forEach(([b, pu, y], i) => { cerca(u[i].b, b); cerca(u[i].p, pu); cerca(u[i].y, y); });
+  const dias = async (inicio) => (await as(admin, () => q(`select coalesce(sum(projected), 0)::float y, count(*) filter (where projected > 0 and extract(isodow from day) > 5)::int finde
+                                                          from forecast_real_days('month', $1::date)`, [inicio])))[0];
+  cerca((await dias(sig)).y, 150 - ya);
+  assert.equal((await dias(sig)).finde, 0);
+  // Se reparte por zona y vendedor en la proporción de las ventas: la cadena, 60 % Antioquia y 40 % Centro.
+  const corte = async (dim) => Object.fromEntries((await as(admin, () => q(`select key, projected::float y from forecast_real_breakdown('month', $1::date) where dimension = $2 and projected > 0`, [sig, dim]))).map((r) => [r.key, r.y]));
+  const zonas = await corte('zone');
+  cerca(zonas.ANTIOQUIA, 90); cerca(zonas.CENTRO, 60 - ya);
+  const canales = await corte('channel');
+  cerca(canales['Canal Distribución'], 120 - ya); cerca(canales['Canal B2C'], 30);
+  assert.equal(Object.keys(await corte('country')).length, 0);
+  const clientes = await as(admin, () => q(`select key, name, projected::float y from forecast_real_breakdown_customers('month', $1::date, 'zone', 'ANTIOQUIA') order by key`, [sig]));
+  assert.deepEqual(clientes.map((c) => c.key), ['CNP100', 'bolsa:Canal B2C']);
+  cerca(clientes[0].y, 60);
+  // Quien solo lleva al vendedor A ve su parte.
+  const mia = await unidades(sig, admin.id);
+  assert.deepEqual(mia.map((r) => r.key), ['CNP100']);
+  cerca(mia[0].y, 60);
+  // Mes en curso: lo facturado hoy (40) se resta, y lo que falta se reduce por los días hábiles que quedan.
+  u = await unidades(mes);
+  cerca(u[0].p, 40); cerca(u[0].y, 60 * factor);
+  // Un pedido abierto del mes siguiente se resta de la proyección de ese cliente; si pasa del promedio, queda en cero
+  // y no le quita a los demás.
+  const [agente] = await q(`insert into auth.users (email) values ('agente.proyeccion@firplak.com') returning id`);
+  await q(`update profiles set permission_profile_id = (select id from permission_profiles where name = 'Integración SAP') where id = $1`, [agente.id]);
+  const [{ d1 }] = await q(`select ($1::date + 9)::text d1`, [sig]);
+  const pedido = (valor) => [['order', 8801, 0, '881', 'CNP100-01', 'Cadena Proyectada Norte', 'VEND PROY A', d1, valor, 'Sin POD', '']];
+  await as(agente, () => q(`select sap_agent_backlog_load('88888888-8888-4888-8888-888888888881', $1::jsonb, true)`, [JSON.stringify(pedido(30))]));
+  u = await unidades(sig);
+  cerca(u[0].p, 30); cerca(u[0].y, 70); cerca(u[2].y, 20 - ya);
+  await as(agente, () => q(`select sap_agent_backlog_load('88888888-8888-4888-8888-888888888882', $1::jsonb, true)`, [JSON.stringify(pedido(250))]));
+  u = await unidades(sig);
+  cerca(u[0].y, 0); cerca(u[1].y, 30); cerca(u[2].y, 20 - ya);
+  cerca((await dias(sig)).y, 50 - ya);
+  // Ni los meses pasados ni los de más de seis meses adelante llevan proyección.
+  assert.equal((await unidades(pasado)).length, 0);
+  assert.equal((await unidades(lejos)).length, 0);
+  // Un asesor sin permiso no la ve; el detalle interno no se llama desde la app.
+  assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_stat_units('month', $1::date)`, [sig])))[0].n, 0);
+  assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_stat_units('month', $1::date, $2)`, [sig, admin.id])))[0].n, 0);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_stat_units(text, date, uuid)', 'execute') ok`))[0].ok, false);
+  for (const f of ['forecast_stat_rows(text, date, uuid)', 'forecast_all_rows(text, date, uuid)']) {
+    assert.equal((await q(`select has_function_privilege('authenticated', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+  await db.exec(`delete from sap_backlog; update sap_backlog_state set batch = null, row_count = 0, loaded_at = null;
+                 delete from sap_sales where invoice like 'PRY%'; delete from sap_sellers where seller in ('VEND PROY A', 'VEND PROY B');`);
+  await q(`delete from auth.users where id = $1`, [agente.id]);
+});
 await check('una oportunidad borrada se descuenta de las fotos del pronóstico en las que sumaba', async () => {
   const [base] = await q(`select id from opportunities where not is_closed and owner_id is not null
                           and forecast_category in ('commit', 'best_case', 'pipeline') order by name limit 1`);

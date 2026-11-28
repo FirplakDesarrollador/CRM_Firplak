@@ -7,25 +7,25 @@ import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
 import { loadBreakdownCustomers, type BreakdownCustomer } from "@/lib/goals/actions";
-import { REAL_LAYERS } from "./real-layers";
+import { REAL_LAYERS, layerBackground } from "./real-layers";
 
-export type BreakdownRow = { key: string; invoiced: number; backlog: number; opportunities: number };
+export type BreakdownRow = { key: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 export type BreakdownTab = { id: string; label: string; href: string; active: boolean };
 
 const MAX_ROWS = 15;
-const total = (r: BreakdownRow) => r.invoiced + r.backlog + r.opportunities;
+const total = (r: BreakdownRow) => r.invoiced + r.backlog + r.opportunities + r.projected;
 const pct = (part: number, whole: number) => {
   if (!(whole > 0) || !(part > 0)) return "—";
   const p = (part / whole) * 100;
   return `${p >= 10 ? Math.round(p) : p.toFixed(1).replace(".", ",")} %`;
 };
 
-/** Barra con las tres capas de una fila, a la misma escala que las demás. */
+/** Barra con las capas de una fila, a la misma escala que las demás. */
 function Layers({ row, max, label }: { row: BreakdownRow; max: number; label: string }) {
   return (
     <span className="flex h-3 gap-[2px]" role="img" aria-label={label}>
       {REAL_LAYERS.map((l) => (row[l.key] > 0
-        ? <span key={l.key} className="h-full first:rounded-l-[3px] last:rounded-r-[3px]" style={{ width: `${(row[l.key] / max) * 100}%`, background: l.color }} />
+        ? <span key={l.key} className="h-full first:rounded-l-[3px] last:rounded-r-[3px]" style={{ width: `${(row[l.key] / max) * 100}%`, background: layerBackground(l) }} />
         : null))}
     </span>
   );
@@ -33,7 +33,7 @@ function Layers({ row, max, label }: { row: BreakdownRow; max: number; label: st
 
 /**
  * El pronóstico real del periodo repartido por un corte (zona, canal, subgrupo o segmento, vendedor o país): cada fila
- * con sus tres capas en una barra y en cifras, su total y su participación. Las pestañas cambian el corte, y la flecha
+ * con sus capas en una barra y en cifras, su total y su participación. Las pestañas cambian el corte, y la flecha
  * de cada fila la abre en sus clientes.
  */
 export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimension, userId }: {
@@ -47,8 +47,8 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
   const shown: (BreakdownRow & { rest?: boolean })[] = sorted.slice(0, MAX_ROWS);
   const rest = sorted.slice(MAX_ROWS);
   if (rest.length) {
-    shown.push(rest.reduce<BreakdownRow & { rest?: boolean }>((acc, r) => ({ ...acc, invoiced: acc.invoiced + r.invoiced, backlog: acc.backlog + r.backlog, opportunities: acc.opportunities + r.opportunities }),
-      { key: `${t("Otros")} (${rest.length})`, invoiced: 0, backlog: 0, opportunities: 0, rest: true }));
+    shown.push(rest.reduce<BreakdownRow & { rest?: boolean }>((acc, r) => ({ ...acc, invoiced: acc.invoiced + r.invoiced, backlog: acc.backlog + r.backlog, opportunities: acc.opportunities + r.opportunities, projected: acc.projected + r.projected }),
+      { key: `${t("Otros")} (${rest.length})`, invoiced: 0, backlog: 0, opportunities: 0, projected: 0, rest: true }));
   }
   const whole = sorted.reduce((n, r) => n + Math.max(0, total(r)), 0);
   const max = Math.max(1, ...shown.map((r) => total(r)));
@@ -108,9 +108,9 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
                     <td className="num text-right text-ink-2">{pct(sum, whole)}</td>
                   </tr>,
                   detail === "loading" ? (
-                    <tr key={`${r.key}/cargando`}><td colSpan={7} className="py-2 pl-9 text-xs text-muted"><Tr>Cargando…</Tr></td></tr>
+                    <tr key={`${r.key}/cargando`}><td colSpan={8} className="py-2 pl-9 text-xs text-muted"><Tr>Cargando…</Tr></td></tr>
                   ) : Array.isArray(detail) ? (detail.length === 0
-                    ? <tr key={`${r.key}/vacio`}><td colSpan={7} className="py-2 pl-9 text-xs text-muted"><Tr>Sin clientes en el periodo.</Tr></td></tr>
+                    ? <tr key={`${r.key}/vacio`}><td colSpan={8} className="py-2 pl-9 text-xs text-muted"><Tr>Sin clientes en el periodo.</Tr></td></tr>
                     : detail.map((c) => {
                       const cs = total(c);
                       return (

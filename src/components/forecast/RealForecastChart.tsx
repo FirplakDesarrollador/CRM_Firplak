@@ -4,13 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { formatCompactCurrency, formatCurrency, formatDate, formatMonth } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { REAL_LAYERS, type RealDay } from "./real-layers";
+import { REAL_LAYERS, layerBackground, type RealDay } from "./real-layers";
 import { niceScale } from "./scale";
 
 const PAD = { top: 30, right: 12, bottom: 44, left: 64 };
 const TOTAL = "var(--text)"; // la línea del total va en la tinta de la app, sobre los colores de siempre
 
-type Bucket = { key: string; label: string; start: string; end: string; invoiced: number; backlog: number; opportunities: number };
+type Bucket = { key: string; label: string; start: string; end: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 
 /**
  * Barras apiladas con los colores de la app (los de «Tendencia del pronóstico»: verde facturado, azul pedidos y entregas, y el tono de mejor caso para las oportunidades) dentro de una franja tenue
@@ -48,11 +48,11 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
       const first = days[i], end = days[Math.min(i + 6, days.length - 1)];
       const d1 = Number(first.date.slice(8)), sd = shortDate(end.date);
       const label = first.date === end.date ? sd : locale === "en" ? sd.replace(/(\d+)$/, `${d1}–$1`) : `${d1}–${sd}`;
-      buckets.push({ key: first.date, label, start: first.date, end: end.date, invoiced: end.invoiced, backlog: end.backlog, opportunities: end.opportunities });
+      buckets.push({ key: first.date, label, start: first.date, end: end.date, invoiced: end.invoiced, backlog: end.backlog, opportunities: end.opportunities, projected: end.projected });
     }
   } else {
     // Meses del periodo: lo que entra en cada uno (el acumulado a su cierre menos el del mes anterior).
-    let prev = { invoiced: 0, backlog: 0, opportunities: 0 };
+    let prev = { invoiced: 0, backlog: 0, opportunities: 0, projected: 0 };
     days.forEach((d, i) => {
       const next = days[i + 1];
       if (next && next.date.slice(0, 7) === d.date.slice(0, 7)) return;
@@ -60,6 +60,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
       buckets.push({
         key: ym, label: formatMonth(ym, locale).split(" ")[0], start: `${ym}-01`, end: d.date,
         invoiced: Math.max(0, d.invoiced - prev.invoiced), backlog: Math.max(0, d.backlog - prev.backlog), opportunities: Math.max(0, d.opportunities - prev.opportunities),
+        projected: Math.max(0, d.projected - prev.projected),
       });
       prev = d;
     });
@@ -67,7 +68,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
 
   const H = W < 560 ? 250 : 340;
   const last = buckets.length - 1;
-  const total = (b: Bucket) => b.invoiced + b.backlog + b.opportunities;
+  const total = (b: Bucket) => b.invoiced + b.backlog + b.opportunities + b.projected;
   const shownQuota = weeks ? quota : null; // la meta es del periodo completo: solo se compara contra el acumulado
   // Tope ajustado al dato (con un 4 % de aire para la etiqueta del valor más alto).
   const { max, ticks } = niceScale(Math.max(1, shownQuota ?? 0, ...buckets.map(total)) * 1.04);
@@ -92,7 +93,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
     <div>
       <ul className="mb-3 flex flex-wrap gap-2 text-xs text-ink-2" aria-label={t("Leyenda")}>
         {REAL_LAYERS.map((l) => (
-          <li key={l.key} className="chart-pastilla"><span className="h-2 w-2 rounded-full" style={{ background: l.color }} />{t(l.label)}</li>
+          <li key={l.key} className="chart-pastilla"><span className={l.hatch ? "h-2.5 w-3.5 rounded-[3px]" : "h-2 w-2 rounded-full"} style={{ background: layerBackground(l) }} />{t(l.label)}</li>
         ))}
         <li className="chart-pastilla"><span className="h-[3px] w-4 rounded-full" style={{ background: TOTAL }} />{t("Total proyectado")}</li>
       </ul>
@@ -112,6 +113,10 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
               <stop offset="0" stopColor={TOTAL} stopOpacity={0.14} />
               <stop offset="1" stopColor={TOTAL} stopOpacity={0.02} />
             </linearGradient>
+            <pattern id={`${id}-rayas`} width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width={6} height={6} fill="var(--chart-projected)" fillOpacity={0.38} />
+              <rect width={3} height={6} fill="var(--chart-projected)" />
+            </pattern>
           </defs>
           {ticks.map((v) => (
             <g key={v}>
@@ -131,7 +136,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
                   if (v <= 0) return null;
                   const top = y(base + v), height = Math.max(2, y(base) - top - (base > 0 ? 2 : 0));
                   base += v;
-                  return <rect key={l.key} x={x(i) - barW / 2} y={top} width={barW} height={height} rx={Math.min(5, barW / 3, height / 2)} fill={l.color} />;
+                  return <rect key={l.key} x={x(i) - barW / 2} y={top} width={barW} height={height} rx={Math.min(5, barW / 3, height / 2)} fill={l.hatch ? `url(#${id}-rayas)` : l.color} />;
                 })}
                 <text x={x(i)} y={H - 24} fontSize={11} textAnchor="middle" fill={i === todayIndex ? "var(--text)" : "var(--muted)"} fontWeight={i === todayIndex ? 600 : 400}>{axisLabel(b)}</text>
                 {i === todayIndex && <text x={x(i)} y={H - 8} fontSize={10} textAnchor="middle" fill="var(--muted)">{t("Hoy")}</text>}
@@ -168,7 +173,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
             <p className="mb-1 font-semibold text-ink">{buckets[hover].label}{when(buckets[hover])}</p>
             {REAL_LAYERS.map((l) => (
               <p key={l.key} className="flex items-center justify-between gap-2 text-ink-2">
-                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: l.color }} />{t(l.label)}</span>
+                <span className="flex items-center gap-1.5"><span className={l.hatch ? "h-2.5 w-3.5 rounded-[3px]" : "h-2 w-2 rounded-full"} style={{ background: layerBackground(l) }} />{t(l.label)}</span>
                 <span className="num whitespace-nowrap font-medium text-ink">{formatCompactCurrency(buckets[hover][l.key])}</span>
               </p>
             ))}

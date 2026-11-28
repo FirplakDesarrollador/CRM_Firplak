@@ -75,15 +75,15 @@ export async function saveBacklogOverride(docEntry: number, sourceMonth: string,
   return { ok: true, message: targetMonth ? "Ajuste guardado" : "Ajuste eliminado" };
 }
 
-export type BreakdownCustomer = { key: string; name: string; invoiced: number; backlog: number; opportunities: number };
+export type BreakdownCustomer = { key: string; name: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 
-/** Clientes de una fila de la composición del pronóstico (un corte y su valor), con sus tres capas. */
+/** Clientes de una fila de la composición del pronóstico (un corte y su valor), con sus capas. */
 export async function loadBreakdownCustomers(periodType: GoalPeriodType, start: string, dimension: string, key: string, userId: string | null): Promise<BreakdownCustomer[]> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("forecast_real_breakdown_customers", {
     p_period_type: periodType, p_period_start: start, p_dimension: dimension, p_key: key, p_user: userId ?? undefined,
   });
-  return (data ?? []).map((r) => ({ key: r.key, name: r.name, invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities) }));
+  return (data ?? []).map((r) => ({ key: r.key, name: r.name, invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) }));
 }
 
 /** Toma ahora la instantánea del pronóstico (también corre cada lunes con pg_cron). */

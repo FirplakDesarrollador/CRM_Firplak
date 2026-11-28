@@ -6,7 +6,7 @@ import { ObjectIcon } from "@/components/ui/icons";
 import { KpiTile } from "@/components/dashboard/Charts";
 import { RealForecastChart } from "@/components/forecast/RealForecastChart";
 import { RealBreakdown } from "@/components/forecast/RealBreakdown";
-import { REAL_LAYERS, type RealDay } from "@/components/forecast/real-layers";
+import { REAL_LAYERS, layerBackground, type RealDay } from "@/components/forecast/real-layers";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Tr } from "@/components/ui/Tr";
@@ -49,7 +49,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   const supabase = await createClient();
   // Pronóstico con lo real de SAP: la compañía para quien ve todas las ventas; si no, lo propio.
   const seesAll = user.access.isAdmin || can(user.access, "opportunities", "view_all");
-  const [{ data, error }, { data: companyGoal }, { data: trendData }, users, { data: realRows }, { data: realGoal }, { data: staleRows }, { data: breakdownRows }, { data: shiftRows }] = await Promise.all([
+  const [{ data, error }, { data: companyGoal }, { data: trendData }, users, { data: realRows }, { data: realGoal }, { data: staleRows }, { data: breakdownRows }, { data: shiftRows }, { data: statRows }] = await Promise.all([
     supabase.rpc("forecast_summary", { p_period_type: type, p_period_start: start }),
     supabase.from("sales_goals").select("target").is("user_id", null).eq("metric", "won_amount").eq("period_type", type).eq("period_start", start).maybeSingle(),
     supabase.rpc("forecast_trend", { p_period_type: type, p_period_start: start }),
@@ -66,7 +66,10 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
     supabase.rpc("forecast_real_breakdown", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }) }),
     // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.
     supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
+    // De dónde sale la proyección estadística: por cliente o bolsa, su promedio, lo ya puesto y lo que falta.
+    supabase.rpc("forecast_stat_units", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }) }),
   ]);
+  const stat = (statRows ?? []).map((r) => ({ ...r, base: Number(r.base), placed: Number(r.placed), projected: Number(r.projected) }));
   const shifted = (shiftRows ?? []).filter((r) => r.target_month && r.target_month >= start && r.target_month <= end
     && !(r.source_month >= start && r.source_month <= end));
   const shiftedTotal = shifted.reduce((n, r) => n + Number(r.amount), 0);
@@ -77,27 +80,28 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   ] as const;
   const cut = CUTS.find((c) => c.id === sp.corte) ?? CUTS[0];
   const breakdown = (breakdownRows ?? []).filter((r) => r.dimension === cut.dimension)
-    .map((r) => ({ key: r.key, invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities) }));
+    .map((r) => ({ key: r.key, invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) }));
   const stale = (staleRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) }));
   const staleTotal = stale.reduce((n, r) => n + r.amount, 0);
   // Acumulado día a día: lo facturado hasta cada día y lo que se espera facturar hasta él.
   const realToday = todayISO();
   const byDay = new Map((realRows ?? []).map((r) => [r.day, r]));
   const realDays: RealDay[] = [];
-  const acc = { invoiced: 0, backlog: 0, opportunities: 0 };
+  const acc = { invoiced: 0, backlog: 0, opportunities: 0, projected: 0 };
   for (let d = start; d <= end; d = nextDay(d)) {
     const r = byDay.get(d);
     if (r) {
       acc.invoiced += Number(r.invoiced);
       acc.backlog += Number(r.orders) + Number(r.deliveries);
       acc.opportunities += Number(r.opportunities);
+      acc.projected += Number(r.projected);
     }
     realDays.push({ date: d, ...acc });
   }
   const real = {
-    invoiced: acc.invoiced, backlog: acc.backlog, opportunities: acc.opportunities,
+    invoiced: acc.invoiced, backlog: acc.backlog, opportunities: acc.opportunities, projected: acc.projected,
     orders: (realRows ?? []).reduce((n, r) => n + Number(r.orders), 0), deliveries: (realRows ?? []).reduce((n, r) => n + Number(r.deliveries), 0),
-    total: acc.invoiced + acc.backlog + acc.opportunities,
+    total: acc.invoiced + acc.backlog + acc.opportunities + acc.projected,
   };
   const rows = ((data ?? []) as Row[]).map((r) => ({
     ...r,
@@ -224,7 +228,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <h2 className="card-title"><Tr>Pronóstico con lo real de SAP</Tr>{!seesAll && <span className="badge ml-2"><Tr>Lo tuyo</Tr></span>}</h2>
-            <p className="max-w-[70ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas: cada valor en la fecha en que se convierte en factura.</Tr></p>
+            <p className="max-w-[70ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Distribución y B2C nacional.</Tr></p>
           </div>
           <div className="text-right">
             <p className="eyebrow"><Tr>Pronóstico del periodo</Tr></p>
@@ -238,19 +242,20 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
         <div className="relative mt-4 flex h-5 gap-[2px]" role="img"
           aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(real[l.key])}`).join(", ")}>
           {REAL_LAYERS.map((l) => (real[l.key] > 0
-            ? <span key={l.key} className="h-full first:rounded-l-[5px] last:rounded-r-[5px]" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: l.color }} />
+            ? <span key={l.key} className="h-full first:rounded-l-[5px] last:rounded-r-[5px]" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
             : null))}
           {realQuota ? <span className="absolute -top-1 h-7 w-0.5 rounded bg-ink" style={{ left: `${Math.min(100, (realQuota / realScale) * 100)}%` }} title={t("Meta")} /> : null}
         </div>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+        <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {REAL_LAYERS.map((l) => (
             <div key={l.key} className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: l.color }} /><Tr>{l.label}</Tr></dt>
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted"><span className={`shrink-0 ${l.hatch ? "h-2.5 w-3.5 rounded-[3px]" : "h-2 w-2 rounded-full"}`} style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
               <dd className="num text-lg font-medium" data-testid={`real-${l.key}`}>{formatCompactCurrency(real[l.key])}</dd>
               <dd className="text-xs text-muted">
                 {l.key === "invoiced" ? <Tr>Ventas netas de SAP, en su fecha de factura.</Tr>
                   : l.key === "backlog" ? <>{t("Pedidos")} {formatCompactCurrency(real.orders)} · {t("Entregas sin facturar")} {formatCompactCurrency(real.deliveries)}. <Tr>Fecha de despacho o de entrega más 4 días; en Exterior y en pedidos «Sin POD», la misma fecha.</Tr></>
-                    : <Tr>Abiertas en el CRM, en su mes de entrega y facturación.</Tr>}
+                    : l.key === "opportunities" ? <Tr>Abiertas en el CRM, en su mes de entrega y facturación.</Tr>
+                      : <Tr>Distribución y B2C nacional: promedio de 6 meses de cada cliente menos lo que ya tiene puesto en el mes.</Tr>}
               </dd>
             </div>
           ))}
@@ -263,6 +268,39 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
             : <span className="text-xs text-muted"><Tr>Ningún pedido movido a este periodo.</Tr></span>}
           <Link href="/pronostico/ajustes" className="link text-xs"><Tr>Revisar pedidos de los meses siguientes</Tr></Link>
         </p>
+        {stat.length > 0 && (
+          <details className="group/proyeccion mt-3 border-t border-line pt-3" data-testid="real-proyeccion">
+            <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/proyeccion:rotate-90" />
+              <Tr>Proyección estadística</Tr>
+              <span className="num">{formatCompactCurrency(real.projected)}</span>
+              <span className="text-xs font-normal text-muted">· {stat.filter((r) => !r.pooled).length} {t(stat.filter((r) => !r.pooled).length === 1 ? "cliente uno por uno" : "clientes uno por uno")} · <Tr>el resto, en bolsa por canal</Tr></span>
+            </summary>
+            <p className="mt-2 max-w-[86ch] text-xs text-muted"><Tr>Para Canal Distribución y Canal B2C del mercado nacional, que casi no tienen oportunidades en el CRM. A cada cliente se le proyecta el promedio mensual de sus últimos 6 meses completos, menos lo que ya tiene facturado, en pedidos y entregas abiertos o en oportunidades de ese mes. En el mes en curso, lo que falta se reduce según los días hábiles que quedan. Se proyectan uno por uno los clientes de Distribución que compraron en 4 o más de los 6 meses; los ocasionales, los nuevos y todo B2C van como una bolsa por canal. Es una estimación: en las pruebas con 2026, el total nacional de Distribución se desvió 13 % en promedio.</Tr></p>
+            <div className="max-h-96 overflow-auto">
+              <table className="table mt-2">
+                <thead>
+                  <tr>
+                    <th><Tr>Cliente</Tr></th>
+                    <th className="text-right"><Tr>{type === "month" ? "Promedio mensual" : "Promedio por los meses proyectados"}</Tr></th>
+                    <th className="text-right"><Tr>Ya puesto</Tr></th>
+                    <th className="text-right"><Tr>Proyección</Tr></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stat.map((r) => (
+                    <tr key={r.key} data-testid="proyeccion-cliente">
+                      <td>{r.name}{r.pooled && <span className="badge ml-2"><Tr>Bolsa</Tr></span>}</td>
+                      <td className="num text-right">{formatCurrency(r.base)}</td>
+                      <td className="num text-right">{formatCurrency(r.placed)}</td>
+                      <td className="num text-right font-medium">{formatCurrency(r.projected)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
         {stale.length > 0 && (
           <details className="group/atrasado mt-3 border-t border-line pt-3" data-testid="real-atrasado">
             <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
@@ -304,7 +342,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
           <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
         </div>
         <p className="mt-2 text-xs text-muted">
-          <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM.</Tr>
+          <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va rayada y se reparte en los días hábiles que le quedan a cada mes.</Tr>
         </p>
       </section>
 

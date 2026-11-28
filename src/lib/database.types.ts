@@ -4620,6 +4620,13 @@ export type Database = {
         }
         Returns: string
       }
+      business_days: {
+        Args: {
+          p_from: string
+          p_to: string
+        }
+        Returns: number
+      }
       can_access_owner: {
         Args: {
           p_owner: string
@@ -4853,6 +4860,26 @@ export type Database = {
           reason: string
         }[]
       }
+      forecast_all_rows: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_user?: string
+        }
+        Returns: {
+          layer: string
+          amount: number
+          zone: string
+          channel: string
+          seller: string
+          territory: string
+          intl: boolean
+          subgroup: string
+          segment: string
+          card_code: string
+          customer_name: string
+        }[]
+      }
       forecast_items: {
         Args: {
           p_period_type: string
@@ -4883,6 +4910,7 @@ export type Database = {
           invoiced: number
           backlog: number
           opportunities: number
+          projected: number
         }[]
       }
       forecast_real_breakdown_customers: {
@@ -4900,6 +4928,7 @@ export type Database = {
           invoiced: number
           backlog: number
           opportunities: number
+          projected: number
         }[]
       }
       forecast_real_days: {
@@ -4914,6 +4943,7 @@ export type Database = {
           orders: number
           deliveries: number
           opportunities: number
+          projected: number
         }[]
       }
       forecast_real_rows: {
@@ -4972,6 +5002,56 @@ export type Database = {
           overdue_days: number
           due_date: string
         }[]
+      }
+      forecast_stat_horizon: {
+        Args: never
+        Returns: number
+      }
+      forecast_stat_min_months: {
+        Args: never
+        Returns: number
+      }
+      forecast_stat_rows: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_user?: string
+        }
+        Returns: {
+          month_start: string
+          unit_key: string
+          unit_name: string
+          pooled: boolean
+          channel: string
+          zone: string
+          seller: string
+          territory: string
+          subgroup: string
+          base: number
+          placed: number
+          amount: number
+        }[]
+      }
+      forecast_stat_units: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_user?: string
+        }
+        Returns: {
+          key: string
+          name: string
+          pooled: boolean
+          channel: string
+          months: number
+          base: number
+          placed: number
+          projected: number
+        }[]
+      }
+      forecast_stat_window: {
+        Args: never
+        Returns: number
       }
       forecast_summary: {
         Args: {
