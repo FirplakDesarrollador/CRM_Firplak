@@ -8,13 +8,13 @@ import { sesion } from "./ayuda";
 const hoy = new Date();
 const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
 const CSV = [
-  "Fecha,Mes,Año,# Factura,TipoVentas,Zona,Territorio,Grupo de Cliente,Vendedor Senior,Código Cliente,Nombre cliente,Valor Total",
-  `${mes}-01,x,${hoy.getFullYear()},9001,Nacional,CENTRO DEL PAIS,Meta,Canal Distribución,LUIS DEMO,CN900100200-67,MAXI S A S ACACIAS,5000000`,
-  `${mes}-01,x,${hoy.getFullYear()},9002,Nacional,TOLIMA GRANDE,Tolima,Canal Distribución,CAMILA ASESORA,CN900100200-74,MAXI S A S IBAGUE,3000000`,
-  `${mes}-01,x,${hoy.getFullYear()},9003,Excluido,CENTRO DEL PAIS,"Bogotá, D.C.",Canal Constructores,LUIS DEMO,C20001,ALMACENES CASA VIVA S.A.,2500000`,
-  `${mes}-01,x,${hoy.getFullYear()},9004,Nacional,CENTRO DEL PAIS,"Bogotá, D.C.",Canal Constructores,LUIS DEMO,C20001,ALMACENES CASA VIVA S.A.,-500000`,
+  "Fecha,Mes,Año,# Factura,TipoVentas,Zona,Territorio,Grupo de Cliente,Vendedor Senior,Código Cliente,Nombre cliente,Valor Total,Subgrupo de Cliente,Segmento del cliente,FAMILIA,Grupo de Artículo,Código Punto de Venta",
+  `${mes}-01,x,${hoy.getFullYear()},9001,Nacional,CENTRO DEL PAIS,Meta,Canal Distribución,LUIS DEMO,CN900100200-67,MAXI S A S ACACIAS,5000000,Detallistas Regional,N/A,BAÑO,PT,`,
+  `${mes}-01,x,${hoy.getFullYear()},9002,Nacional,TOLIMA GRANDE,Tolima,Canal Distribución,CAMILA ASESORA,CN900100200-74,MAXI S A S IBAGUE,3000000,Detallistas Regional,N/A,COCINAS,PT,`,
+  `${mes}-01,x,${hoy.getFullYear()},9003,Excluido,CENTRO DEL PAIS,"Bogotá, D.C.",Canal Constructores,LUIS DEMO,C20001,ALMACENES CASA VIVA S.A.,2500000,Obras Residenciales,Obras Estrato Alto,BAÑO,PT,`,
+  `${mes}-01,x,${hoy.getFullYear()},9004,Nacional,CENTRO DEL PAIS,"Bogotá, D.C.",Canal Constructores,LUIS DEMO,C20001,ALMACENES CASA VIVA S.A.,-500000,Obras Residenciales,,BAÑO,PT,`,
   // Mercado internacional: zona Exterior, cliente con código «CE»; el territorio es el país.
-  `${mes}-01,x,${hoy.getFullYear()},9005,Exterior,EXTERIOR,Panamá,Canal Distribución,LUIS DEMO,CE777001,ISTMO HOME CENTER,4000000`,
+  `${mes}-01,x,${hoy.getFullYear()},9005,Exterior,EXTERIOR,Panamá,Canal Distribución,LUIS DEMO,CE777001,ISTMO HOME CENTER,4000000,Mayorista Exterior,N/A,COCINAS,PT,`,
 ].join("\n");
 
 // El mismo mes del año pasado: la sucursal de Acacias vendió 4 millones; Casa Viva y la de Ibagué no compraron.
@@ -93,6 +93,16 @@ test.describe("ventas reales de SAP", () => {
     await ventas.getByRole("button", { name: /MAXI S A S/ }).click();
     await expect(ventas.getByRole("listitem").filter({ hasText: "CN900100200-67" }).last().getByTestId("participacion-sucursal")).toHaveText("63 %");
     await ventas.getByRole("button", { name: /MAXI S A S/ }).click();
+    // Por familia de productos: Baño 7 de 14 millones y Cocinas los otros 7.
+    const familias = ventas.getByRole("list", { name: "Ventas facturadas por familia de productos" });
+    await expect(familias.getByRole("listitem").filter({ hasText: "BAÑO" })).toContainText("50 %");
+    await expect(familias.getByRole("listitem").filter({ hasText: "COCINAS" })).toContainText("50 %");
+    // Por subgrupo; el constructor del mercado nacional sale por el segmento de su venta (la nota crédito no trae segmento).
+    const grupos = ventas.getByRole("list", { name: "Ventas facturadas por subgrupo o segmento" });
+    await expect(grupos.getByRole("listitem").filter({ hasText: "Detallistas Regional" })).toContainText("57 %");
+    await expect(grupos.getByRole("listitem").filter({ hasText: "Mayorista Exterior" })).toContainText("29 %");
+    await expect(grupos.getByRole("listitem").filter({ hasText: "Constructores · Obras Estrato Alto" })).toBeVisible();
+    await expect(grupos.getByRole("listitem").filter({ hasText: "Constructores · Sin segmento" })).toBeVisible();
     // Ventas por asesor: el vendedor de SAP, con su participación (Luis 11 de 14 = 79 %).
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
     await expect(asesores.getByRole("listitem").filter({ hasText: "LUIS DEMO" })).toContainText("79 %");

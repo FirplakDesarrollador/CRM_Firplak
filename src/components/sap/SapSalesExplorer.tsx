@@ -9,7 +9,7 @@ import { Fmt } from "@/components/ui/Fmt";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency, formatDate, formatMillions, formatMonth } from "@/lib/format";
 import { loadSalesSummary, type SalesFilters, type SalesMarket, type SalesSummary } from "@/lib/sap/sales";
-import { SalesBySeller } from "./SapSalesBreakdowns";
+import { SalesByFamily, SalesByGroup, SalesBySeller } from "./SapSalesBreakdowns";
 import { SalesMap } from "./SalesMap";
 import { Growth, SapSalesTop, type SalesGroup } from "./SapSalesTop";
 
@@ -149,6 +149,22 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null }: { 
           <section className="card">
             <div className="card-header"><h3 className="card-title"><Tr>Ventas facturadas por zona</Tr></h3></div>
             <div className="p-3"><PickBars title={t("Ventas facturadas por zona")} items={data.by_zone} picked={filters.zones} onToggle={(k) => toggle("zones", k)} color="var(--accent)" /></div>
+          </section>
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <section className="card">
+            <div className="card-header flex-wrap gap-2">
+              <h3 className="card-title"><Tr>Ventas facturadas por familia de productos</Tr></h3>
+              <span className="text-xs text-muted"><Tr>Familia del artículo en SAP</Tr></span>
+            </div>
+            <div className="p-4"><SalesByFamily items={data.by_family ?? []} basis={basis} /></div>
+          </section>
+          <section className="card">
+            <div className="card-header flex-wrap gap-2">
+              <h3 className="card-title"><Tr>Ventas facturadas por subgrupo o segmento</Tr></h3>
+              <span className="text-xs text-muted"><Tr>Constructores del mercado nacional, por segmento</Tr></span>
+            </div>
+            <div className="p-4"><SalesByGroup items={data.by_group ?? []} basis={basis} /></div>
           </section>
         </div>
         {(data.by_country ?? []).length > 0 && (

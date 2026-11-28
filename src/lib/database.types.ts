@@ -4219,11 +4219,16 @@ export type Database = {
           channel: string | null
           customer_name: string | null
           customer_root: string | null
+          family: string | null
           id: number
           invoice: string | null
+          item_group: string | null
           sale_date: string
           sale_type: string | null
+          segment: string | null
           seller: string | null
+          store_code: string | null
+          subgroup: string | null
           territory: string | null
           zone: string | null
         }
@@ -4233,11 +4238,16 @@ export type Database = {
           channel?: string | null
           customer_name?: string | null
           customer_root?: never
+          family?: string | null
           id?: number
           invoice?: string | null
+          item_group?: string | null
           sale_date: string
           sale_type?: string | null
+          segment?: string | null
           seller?: string | null
+          store_code?: string | null
+          subgroup?: string | null
           territory?: string | null
           zone?: string | null
         }
@@ -4247,11 +4257,16 @@ export type Database = {
           channel?: string | null
           customer_name?: string | null
           customer_root?: never
+          family?: string | null
           id?: number
           invoice?: string | null
+          item_group?: string | null
           sale_date?: string
           sale_type?: string | null
+          segment?: string | null
           seller?: string | null
+          store_code?: string | null
+          subgroup?: string | null
           territory?: string | null
           zone?: string | null
         }

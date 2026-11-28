@@ -20,16 +20,17 @@ export function share(part: number, whole: number) {
  * Lista ordenada de un corte de las ventas (por asesor o por país): cada fila con su barra, su valor, su participación
  * en el total del corte y su crecimiento. Con `onOpen`, la fila se abre para ver su detalle.
  */
-function SliceRows({ title, items, color, basis, detail }: {
-  title: string; items: SalesSlice[]; color: string; basis: string;
+function SliceRows({ title, items, color, basis, detail, columns = false }: {
+  title: string; items: SalesSlice[]; color: string; basis: string; columns?: boolean;
   detail?: { open: Record<string, SalesCountryCustomer[] | "loading">; toggle: (key: string) => void };
 }) {
   const t = useT();
-  const total = items.reduce((n, i) => n + Math.max(0, Number(i.amount)), 0);
+  // Sobre la venta neta del corte: una fila en negativo (notas crédito) resta, como en el total de ventas.
+  const total = items.reduce((n, i) => n + Number(i.amount), 0);
   const max = Math.max(1, ...items.map((i) => Number(i.amount)));
   if (!items.length) return <p className="py-6 text-center text-sm text-muted"><Tr>Sin datos en el periodo.</Tr></p>;
   return (
-    <AlVer><ul className={`gap-x-10 space-y-1.5 ${items.length > 6 ? "xl:columns-2" : ""}`} aria-label={title}>
+    <AlVer><ul className={`gap-x-10 space-y-1.5 ${columns && items.length > 6 ? "xl:columns-2" : ""}`} aria-label={title}>
       {items.map((item, i) => {
         const amount = Number(item.amount);
         const rows = detail?.open[item.key];
@@ -73,8 +74,20 @@ function SliceRows({ title, items, color, basis, detail }: {
   );
 }
 
+/** Ventas por familia de productos. */
+export function SalesByFamily({ items, basis }: { items: SalesSlice[]; basis: string }) {
+  const t = useT();
+  return <SliceRows title={t("Ventas facturadas por familia de productos")} items={items} color="var(--brand)" basis={basis} />;
+}
+
+/** Ventas por subgrupo de cliente; los constructores del mercado nacional, por segmento. */
+export function SalesByGroup({ items, basis }: { items: SalesSlice[]; basis: string }) {
+  const t = useT();
+  return <SliceRows title={t("Ventas facturadas por subgrupo o segmento")} items={items} color="var(--accent)" basis={basis} />;
+}
+
 /** Ventas por asesor: el vendedor de SAP de cada factura. */
 export function SalesBySeller({ items, basis }: { items: SalesSlice[]; basis: string }) {
   const t = useT();
-  return <SliceRows title={t("Ventas facturadas por asesor")} items={items} color="var(--brand)" basis={basis} />;
+  return <SliceRows title={t("Ventas facturadas por asesor")} items={items} color="var(--brand)" basis={basis} columns />;
 }

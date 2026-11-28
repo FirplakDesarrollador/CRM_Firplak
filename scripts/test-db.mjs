@@ -2800,15 +2800,16 @@ await check('ventas reales de SAP: carga por meses, dos años, visibilidad, sucu
 });
 await check('indicadores: mercado nacional o internacional, ventas por asesor, por país y clientes de un país', async () => {
   const y = new Date().getFullYear();
-  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount) values
-    ('${y}-02-03', 'M1', 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN500-01', 'NACIONAL UNO', 1000),
-    ('${y}-02-04', 'M2', 'Excluido', 'ANTIOQUIA', 'Antioquia', 'Canal Constructores', 'VENDEDOR UNO', 'CN501-01', 'EXCLUIDO', 300),
-    ('${y}-02-05', 'M3', 'Zona Franca', 'CENTRO DEL PAIS', 'Cundinamarca', 'Canal Distribución', 'VENDEDOR DOS', 'CN502-01', 'ZONA FRANCA', 200),
-    ('${y}-02-06', 'M4', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-01', 'ISTMO UNO', 4000),
-    ('${y}-02-07', 'M5', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-02', 'ISTMO DOS', 1000),
-    ('${y}-02-08', 'M6', 'Exterior', 'Exterior', 'Estados Unidos', 'Canal Distribución', 'VENDEDOR DOS', 'CE901-01', 'NORTE', 3000),
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+    ('${y}-02-03', 'M1', 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN500-01', 'NACIONAL UNO', 1000, 'BAÑO', 'Detallistas', 'N/A'),
+    ('${y}-02-04', 'M2', 'Excluido', 'ANTIOQUIA', 'Antioquia', 'Canal Constructores', 'VENDEDOR UNO', 'CN501-01', 'EXCLUIDO', 300, 'COCINAS', 'Obras Residenciales', 'Obras Vis/Vip'),
+    ('${y}-02-05', 'M3', 'Zona Franca', 'CENTRO DEL PAIS', 'Cundinamarca', 'Canal Distribución', 'VENDEDOR DOS', 'CN502-01', 'ZONA FRANCA', 200, 'BAÑO', 'Detallistas', null),
+    ('${y}-02-06', 'M4', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-01', 'ISTMO UNO', 4000, 'COCINAS', 'Mayorista Exterior', null),
+    ('${y}-02-07', 'M5', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-02', 'ISTMO DOS', 1000, 'ROPAS', 'Mayorista Exterior', null),
+    -- Un constructor del exterior va por su subgrupo, no por segmento.
+    ('${y}-02-08', 'M6', 'Exterior', 'Exterior', 'Estados Unidos', 'Canal Constructores', 'VENDEDOR DOS', 'CE901-01', 'NORTE', 3000, null, 'Mayorista Obras Exterior', 'Obras Estrato Alto'),
     -- Cliente del exterior por código, aunque la zona venga mal: es internacional.
-    ('${y}-02-09', 'M7', 'Nacional', 'ANTIOQUIA', 'Ecuador', 'Canal Distribución', 'VENDEDOR UNO', 'CE902-01', 'ANDINO', 500)`);
+    ('${y}-02-09', 'M7', 'Nacional', 'ANTIOQUIA', 'Ecuador', 'Canal Distribución', 'VENDEDOR UNO', 'CE902-01', 'ANDINO', 500, 'BAÑO', null, null)`);
   const resumen = async (mercado) => (await as(admin, () => q(`select sap_sales_summary('${y}-02-01', '${y}-02-28', 15, null, null, null, $1) r`, [mercado])))[0].r;
   const todo = await resumen(null), nal = await resumen('national'), int = await resumen('international');
   assert.equal(Number(todo.total), 10000);
@@ -2820,6 +2821,11 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   assert.deepEqual(todo.by_country.map((c) => c.key), ['Panamá', 'Estados Unidos', 'Ecuador']);
   assert.deepEqual(todo.by_seller.map((v) => [v.key, Number(v.amount), v.customers]), [['VENDEDOR DOS', 8200, 3], ['VENDEDOR UNO', 1800, 3]]);
   assert.deepEqual(nal.by_seller.map((v) => [v.key, Number(v.amount)]), [['VENDEDOR UNO', 1300], ['VENDEDOR DOS', 200]]);
+  // Por familia de productos, y por subgrupo (los constructores del mercado nacional, por segmento).
+  assert.deepEqual(todo.by_family.map((v) => [v.key, Number(v.amount)]), [['COCINAS', 4300], ['Sin familia', 3000], ['BAÑO', 1700], ['ROPAS', 1000]]);
+  assert.deepEqual(todo.by_group.map((v) => [v.key, Number(v.amount)]),
+    [['Mayorista Exterior', 5000], ['Mayorista Obras Exterior', 3000], ['Detallistas', 1200], ['Sin subgrupo', 500], ['Constructores · Obras Vis/Vip', 300]]);
+  assert.deepEqual(nal.by_family.map((v) => [v.key, Number(v.amount)]), [['BAÑO', 1200], ['COCINAS', 300]]);
   // Las sucursales de un grupo respetan el mercado.
   const suc = await as(admin, () => q(`select card_code, amount::float a from sap_sales_group('CE900', '${y}-02-01', '${y}-02-28', null, null, null, 'international')`));
   assert.deepEqual(suc.map((b) => [b.card_code, b.a]), [['CE900-01', 4000], ['CE900-02', 1000]]);

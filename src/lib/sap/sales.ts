@@ -30,6 +30,9 @@ export type SalesSummary = {
   by_channel: { key: string; amount: number }[];
   by_zone: { key: string; amount: number }[];
   by_seller: SalesSlice[];
+  /** Familia de productos, y subgrupo de cliente (segmento en constructores del mercado nacional). */
+  by_family: SalesSlice[];
+  by_group: SalesSlice[];
   /** Solo mercado internacional: el territorio de SAP es el país. */
   by_country: SalesSlice[];
   top: { key: string; amount: number; prev: number | null; branches: number; names: string[] | null; crm_name: string | null }[];

@@ -53,7 +53,7 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   await expect(composicion.getByRole("cell", { name: "Canal Constructores", exact: true })).toBeVisible();
   await composicion.getByRole("link", { name: "Subgrupo o segmento" }).click();
   await expect(composicion.getByRole("cell", { name: "Constructores · Vivienda No VIS", exact: true })).toBeVisible();
-  await expect(composicion).toContainText("Los constructores del mercado nacional van por el segmento del pedido");
+  await expect(composicion).toContainText("Los constructores del mercado nacional van por el segmento del pedido o de la venta");
   await composicion.getByRole("link", { name: "Vendedor", exact: true }).click();
   await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toBeVisible();
   await composicion.getByRole("link", { name: "País", exact: true }).click();

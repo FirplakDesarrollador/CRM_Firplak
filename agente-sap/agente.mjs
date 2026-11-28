@@ -591,6 +591,8 @@ function conLimite(promesa, ms, queEs) {
 }
 
 const COLUMNAS_VENTAS = ["Fecha", "# Factura", "TipoVentas", "Zona", "Territorio", "Grupo de Cliente", "Vendedor Senior", "Código Cliente", "Nombre cliente", "Valor Total"];
+// Desde nov-2026 el archivo trae además estas columnas al final; un archivo anterior, sin ellas, se carga igual.
+const COLUMNAS_VENTAS_EXTRA = ["Subgrupo de Cliente", "Segmento del cliente", "FAMILIA", "Grupo de Artículo", "Código Punto de Venta"];
 
 /**
  * Sube al CRM las ventas netas de los CSV mensuales («Ventas SAP AAAA-MM.csv», generados por el script
@@ -612,7 +614,11 @@ async function subirVentas(cfg, destino) {
     const encabezado = camposCsv(lineas[0] ?? "");
     const pos = COLUMNAS_VENTAS.map((c) => encabezado.indexOf(c));
     if (pos.some((i) => i < 0)) throw new Error(`${f}: faltan columnas (${COLUMNAS_VENTAS.filter((_, i) => pos[i] < 0).join(", ")})`);
-    const datos = lineas.slice(1).map(camposCsv).map((c) => pos.map((i, n) => (n === 9 ? Number(c[i]) || 0 : (c[i] ?? "").trim())));
+    const extra = COLUMNAS_VENTAS_EXTRA.map((c) => encabezado.indexOf(c));
+    const datos = lineas.slice(1).map(camposCsv).map((c) => [
+      ...pos.map((i, n) => (n === 9 ? Number(c[i]) || 0 : (c[i] ?? "").trim())),
+      ...extra.map((i) => (i < 0 ? "" : (c[i] ?? "").trim())),
+    ]);
     const partes = lotes(datos, 1000);
     if (partes.length === 0) partes.push([]);
     for (let i = 0; i < partes.length; i++) {
