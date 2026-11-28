@@ -2916,6 +2916,62 @@ await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y p
                  delete from sap_sales where invoice = 'K1'; delete from sap_sellers where seller in ('VENDEDOR CORTE', 'OTRO DEL CORTE');`);
   await q(`delete from auth.users where id = $1`, [agente.id]);
 });
+await check('ajustes de fecha: un administrador mueve un pedido de un mes siguiente al mes en curso, y se quita solo', async () => {
+  const [{ mes, sig, sig2, finMes }] = await q(`select
+    date_trunc('month', now() at time zone 'America/Bogota')::date::text mes,
+    (date_trunc('month', now() at time zone 'America/Bogota') + interval '1 month')::date::text sig,
+    (date_trunc('month', now() at time zone 'America/Bogota') + interval '2 month')::date::text sig2,
+    (date_trunc('month', now() at time zone 'America/Bogota') + interval '1 month' - interval '1 day')::date::text "finMes"`);
+  const [agente] = await q(`insert into auth.users (email) values ('agente.ajustes@firplak.com') returning id`);
+  await q(`update profiles set permission_profile_id = (select id from permission_profiles where name = 'Integración SAP') where id = $1`, [agente.id]);
+  const [{ d1, d2 }] = await q(`select ($1::date + 9)::text d1, ($2::date + 9)::text d2`, [sig, sig2]);
+  const lote = '66666666-6666-4666-8666-666666666666', lote2 = '77777777-7777-4777-8777-777777777777';
+  // Un pedido «Sin POD» con dos líneas el mes siguiente y una dentro de dos meses; y otro pedido del mes siguiente.
+  const filas = [
+    ['order', 7701, 0, '771', 'CN880-01', 'Constructora del ajuste', 'VENDEDOR AJUSTE', d1, 500, 'Sin POD', 'Obras Estrato Alto'],
+    ['order', 7701, 1, '771', 'CN880-01', 'Constructora del ajuste', 'VENDEDOR AJUSTE', d1, 300, 'Sin POD', 'Obras Estrato Alto'],
+    ['order', 7701, 2, '771', 'CN880-01', 'Constructora del ajuste', 'VENDEDOR AJUSTE', d2, 900, 'Sin POD', 'Obras Estrato Alto'],
+    ['order', 7702, 0, '772', 'CN881-01', 'Otro cliente', 'VENDEDOR AJUSTE', d1, 200, 'Sin POD', ''],
+  ];
+  await as(agente, () => q(`select sap_agent_backlog_load($1, $2::jsonb, true)`, [lote, JSON.stringify(filas)]));
+  const lista = () => as(admin, () => q(`select doc_num, source_month::text s, amount::float a, line_count::int n, target_month::text t, note, adjusted_by, can_adjust
+                                        from forecast_shift_candidates() where doc_num in ('771', '772') order by doc_num, source_month`));
+  assert.deepEqual((await lista()).map((r) => [r.doc_num, r.s, r.a, r.n, r.t]), [['771', sig, 800, 2, null], ['771', sig2, 900, 1, null], ['772', sig, 200, 1, null]]);
+  assert.equal((await lista())[0].can_adjust, true);
+  const delMes = async () => Number((await as(admin, () => q(`select coalesce(sum(orders), 0) o from forecast_real_days('month', $1::date)`, [mes])))[0].o);
+  const antes = await delMes();
+  // Solo un administrador ajusta; no se puede mover a un mes pasado, al mismo mes ni un pedido sin líneas en ese mes.
+  await assert.rejects(as(rep, () => q(`select set_backlog_override(7701, $1::date, $2::date, 'x')`, [sig, mes])), /Solo un administrador/);
+  await assert.rejects(as(admin, () => q(`select set_backlog_override(7701, $1::date, ($2::date - interval '1 month')::date, 'x')`, [sig, mes])), /ya pasó/);
+  await assert.rejects(as(admin, () => q(`select set_backlog_override(7701, $1::date, $1::date, 'x')`, [sig])), /ya está en ese mes/);
+  await assert.rejects(as(admin, () => q(`select set_backlog_override(9999, $1::date, $2::date, 'x')`, [sig, mes])), /no tiene líneas abiertas/);
+  // Adelanta al mes en curso las dos líneas del mes siguiente: cuentan el último día de este mes; la otra línea no se mueve.
+  await as(admin, () => q(`select set_backlog_override(7701, $1::date, $2::date, 'Planeación confirma despacho este mes')`, [sig, mes]));
+  assert.equal((await delMes()) - antes, 800);
+  const lineas = await q(`select forecast_date::text f, sap_date::text s, adjusted, amount::float a from sap_backlog_lines() where doc_num = '771' order by amount`);
+  assert.deepEqual(lineas.map((l) => [l.f, l.adjusted, l.a]), [[finMes, true, 300], [finMes, true, 500], [d2, false, 900]]);
+  assert.ok(lineas.every((l) => l.s !== finMes));
+  const ajustado = (await lista())[0];
+  assert.deepEqual([ajustado.t, ajustado.note], [mes, 'Planeación confirma despacho este mes']);
+  assert.ok(ajustado.adjusted_by);
+  // El asesor ve lo suyo pero no puede ajustar.
+  assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_shift_candidates()`)))[0].n, 0);
+  // Quitar el ajuste lo devuelve a su mes.
+  await as(admin, () => q(`select set_backlog_override(7701, $1::date, null)`, [sig]));
+  assert.equal((await delMes()) - antes, 0);
+  await as(admin, () => q(`select set_backlog_override(7701, $1::date, $2::date, 'otra vez')`, [sig, mes]));
+  await as(admin, () => q(`select set_backlog_override(7702, $1::date, $2::date, 'también')`, [sig, mes]));
+  // La carga siguiente de SAP ya no trae el pedido 772 (se facturó) y el 771 solo conserva su línea de dentro de dos
+  // meses (planeación corrigió las otras): los dos ajustes se quitan solos.
+  await as(agente, () => q(`select sap_agent_backlog_load($1, $2::jsonb, true)`, [lote2, JSON.stringify([filas[2]])]));
+  assert.equal((await q(`select count(*)::int n from sap_backlog_overrides`))[0].n, 0);
+  assert.equal((await as(admin, () => q(`select count(*)::int n from sap_backlog_overrides`)))[0].n, 0);
+  for (const f of ['forecast_shift_candidates(uuid)', 'set_backlog_override(bigint, date, date, text)']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+  await db.exec(`delete from sap_backlog; update sap_backlog_state set batch = null, row_count = 0, loaded_at = null; delete from sap_sellers where seller = 'VENDEDOR AJUSTE';`);
+  await q(`delete from auth.users where id = $1`, [agente.id]);
+});
 await check('una oportunidad borrada se descuenta de las fotos del pronóstico en las que sumaba', async () => {
   const [base] = await q(`select id from opportunities where not is_closed and owner_id is not null
                           and forecast_category in ('commit', 'best_case', 'pipeline') order by name limit 1`);

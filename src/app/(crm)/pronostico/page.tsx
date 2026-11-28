@@ -49,7 +49,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   const supabase = await createClient();
   // Pronóstico con lo real de SAP: la compañía para quien ve todas las ventas; si no, lo propio.
   const seesAll = user.access.isAdmin || can(user.access, "opportunities", "view_all");
-  const [{ data, error }, { data: companyGoal }, { data: trendData }, users, { data: realRows }, { data: realGoal }, { data: staleRows }, { data: breakdownRows }] = await Promise.all([
+  const [{ data, error }, { data: companyGoal }, { data: trendData }, users, { data: realRows }, { data: realGoal }, { data: staleRows }, { data: breakdownRows }, { data: shiftRows }] = await Promise.all([
     supabase.rpc("forecast_summary", { p_period_type: type, p_period_start: start }),
     supabase.from("sales_goals").select("target").is("user_id", null).eq("metric", "won_amount").eq("period_type", type).eq("period_start", start).maybeSingle(),
     supabase.rpc("forecast_trend", { p_period_type: type, p_period_start: start }),
@@ -64,7 +64,12 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
     supabase.rpc("forecast_stale_backlog", seesAll ? {} : { p_user: user.id }),
     // El pronóstico real repartido por zona, canal, subgrupo o segmento, vendedor y país.
     supabase.rpc("forecast_real_breakdown", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }) }),
+    // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.
+    supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
   ]);
+  const shifted = (shiftRows ?? []).filter((r) => r.target_month && r.target_month >= start && r.target_month <= end
+    && !(r.source_month >= start && r.source_month <= end));
+  const shiftedTotal = shifted.reduce((n, r) => n + Number(r.amount), 0);
   const CUTS = [
     { id: "zona", dimension: "zone", label: "Zona" }, { id: "canal", dimension: "channel", label: "Canal" },
     { id: "grupo", dimension: "group", label: "Subgrupo o segmento" }, { id: "vendedor", dimension: "seller", label: "Vendedor" },
@@ -250,8 +255,16 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
             </div>
           ))}
         </dl>
+        {/* Ajustes de fecha: cuánto de este periodo es decisión comercial, y la entrada para revisarlos. */}
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-2 border-t border-line pt-3 text-sm" data-testid="real-ajustes">
+          <span className="font-medium"><Tr>Ajustes de fecha</Tr></span>
+          {shifted.length > 0
+            ? <><span className="num">{formatCompactCurrency(shiftedTotal)}</span><span className="text-xs text-muted">· {shifted.length} {t(shifted.length === 1 ? "pedido" : "pedidos")} · <Tr>traídos a este periodo por decisión comercial</Tr></span></>
+            : <span className="text-xs text-muted"><Tr>Ningún pedido movido a este periodo.</Tr></span>}
+          <Link href="/pronostico/ajustes" className="link text-xs"><Tr>Revisar pedidos de los meses siguientes</Tr></Link>
+        </p>
         {stale.length > 0 && (
-          <details className="group/atrasado mt-4 border-t border-line pt-3" data-testid="real-atrasado">
+          <details className="group/atrasado mt-3 border-t border-line pt-3" data-testid="real-atrasado">
             <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
               <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/atrasado:rotate-90" />
               <Tr>Atrasado por revisar</Tr>

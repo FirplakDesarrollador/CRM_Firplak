@@ -4068,6 +4068,41 @@ export type Database = {
         Relationships: [
         ]
       }
+      sap_backlog_overrides: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          doc_entry: number
+          note: string | null
+          source_month: string
+          target_month: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          doc_entry: number
+          note?: string | null
+          source_month: string
+          target_month: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          doc_entry?: number
+          note?: string | null
+          source_month?: string
+          target_month?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sap_backlog_overrides_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sap_backlog_state: {
         Row: {
           batch: string | null
@@ -4858,6 +4893,29 @@ export type Database = {
           opportunities: number
         }[]
       }
+      forecast_shift_candidates: {
+        Args: {
+          p_user?: string
+        }
+        Returns: {
+          doc_entry: number
+          doc_num: string
+          customer_name: string
+          seller: string
+          channel: string
+          segment: string
+          source_month: string
+          amount: number
+          line_count: number
+          sap_first: string
+          sap_last: string
+          target_month: string
+          note: string
+          adjusted_by: string
+          adjusted_at: string
+          can_adjust: boolean
+        }[]
+      }
       forecast_stale_backlog: {
         Args: {
           p_user?: string
@@ -5434,6 +5492,9 @@ export type Database = {
           base_date: string
           segment: string
           store_code: string
+          doc_entry: number
+          sap_date: string
+          adjusted: boolean
         }[]
       }
       sap_customer_root: {
@@ -5568,6 +5629,15 @@ export type Database = {
           p_accept?: boolean
         }
         Returns: string
+      }
+      set_backlog_override: {
+        Args: {
+          p_doc_entry: number
+          p_source_month: string
+          p_target_month: string
+          p_note?: string
+        }
+        Returns: undefined
       }
       set_exchange_rate: {
         Args: {

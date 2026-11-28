@@ -60,6 +60,21 @@ export async function saveForecastAdjustment(userId: string, periodType: GoalPer
   return { ok: true, message: "Ajuste guardado" };
 }
 
+/**
+ * Ajuste de fecha de un pedido abierto de SAP: en qué mes debe contar en el pronóstico (vacío = quitar el ajuste y
+ * volver a la fecha de SAP). Solo lo puede hacer quien personaliza el sistema; no cambia nada en SAP.
+ */
+export async function saveBacklogOverride(docEntry: number, sourceMonth: string, targetMonth: string | null, note: string): Promise<FormState> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_backlog_override", {
+    p_doc_entry: docEntry, p_source_month: sourceMonth, p_target_month: (targetMonth ?? null) as unknown as string, p_note: note.trim() || undefined,
+  });
+  if (error) return { message: error.message };
+  revalidatePath("/pronostico");
+  revalidatePath("/pronostico/ajustes");
+  return { ok: true, message: targetMonth ? "Ajuste guardado" : "Ajuste eliminado" };
+}
+
 /** Toma ahora la instantánea del pronóstico (también corre cada lunes con pg_cron). */
 export async function takeForecastSnapshot(_prev?: FormState, _fd?: FormData): Promise<FormState> {
   const supabase = await createClient();
