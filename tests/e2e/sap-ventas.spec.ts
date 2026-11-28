@@ -44,7 +44,8 @@ test.describe("ventas reales de SAP", () => {
     // Sin cambios en el archivo no se vuelve a subir.
     expect(subirVentas()).toMatch(/sin cambios/);
 
-    const admin = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+    // Con «menos movimiento» el globo de ventas por país no se mece: sus puntos quedan quietos para tocarlos.
+    const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
     await admin.goto("/indicadores");
     const ventas = admin.getByRole("region", { name: "Ventas reales (SAP)" });
     await expect(ventas.getByRole("heading", { name: "Ventas reales (SAP)" })).toBeVisible();
@@ -111,7 +112,7 @@ test.describe("ventas reales de SAP", () => {
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
     await expect(asesores.getByRole("listitem").filter({ hasText: "LUIS DEMO" })).toContainText("79 %");
     await expect(asesores.getByRole("listitem").filter({ hasText: "CAMILA ASESORA" })).toContainText("21 %");
-    // Ventas por país sobre el mapa de América, solo mercado internacional: un punto por país con su participación.
+    // Ventas por país sobre el globo, solo mercado internacional: un punto por país con su participación.
     const mapa = ventas.getByRole("group", { name: "Mapa de ventas por país" });
     await expect(mapa.getByRole("button", { name: "Panamá, 100 %" })).toBeVisible();
     const paises = ventas.getByRole("list", { name: "Ventas facturadas por país" });
@@ -123,9 +124,10 @@ test.describe("ventas reales de SAP", () => {
     // … y los demás tableros muestran solo lo de ese país.
     await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
     await expect(familias.getByRole("button")).toHaveCount(1);
-    await expect.poll(async () => Number((await mapa.getAttribute("viewBox"))!.split(" ")[2])).toBeLessThan(200);
+    await expect.poll(async () => Number(await mapa.getAttribute("data-zoom"))).toBeGreaterThan(1.25);
     await ventas.getByRole("button", { name: "Volver a América" }).click();
     await expect(paises.getByRole("button")).toHaveCount(1);
+    await expect.poll(async () => Number(await mapa.getAttribute("data-zoom"))).toBeLessThan(1.1);
     // El punto del mapa también abre el país.
     await mapa.getByRole("button", { name: "Panamá, 100 %" }).click();
     await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toBeVisible();
