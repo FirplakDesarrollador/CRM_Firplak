@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { AlVer } from "@/components/dashboard/AlVer";
@@ -24,6 +24,15 @@ export function groupName(names: string[]) {
     if (words.every((w) => w[i]?.toUpperCase() === words[0][i].toUpperCase())) common.push(words[0][i]); else break;
   }
   return common.length ? common.join(" ") : names[0];
+}
+
+/** Quién desplaza la página alrededor de un elemento: el contenedor con barra propia más cercano, o la ventana. */
+function scroller(el: Element): Element | Window {
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight + 1) return p;
+  }
+  return window;
 }
 
 /** Barras que se pueden tocar para filtrar: lo elegido queda marcado y lo demás, atenuado. */
@@ -71,6 +80,39 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   // Nombre con el que se muestra cada cliente elegido (su clave es el código raíz de SAP).
   const [customerNames, setCustomerNames] = useState<Record<string, string>>({});
   const [loading, start] = useTransition();
+  // El tablero que la persona acaba de tocar se queda en el mismo sitio de la pantalla. Al filtrar (o quitar un filtro)
+  // los tableros de arriba cambian de alto y, sin esto, la página se corre y se termina viendo otro tablero; se nota
+  // sobre todo en el celular, donde van uno debajo del otro.
+  const anchor = useRef<{ el: Element; top: number; at: number } | null>(null);
+  const holdPlace = (e: React.PointerEvent | React.KeyboardEvent) => {
+    const el = (e.target as Element).closest("[data-tablero]");
+    if (el) anchor.current = { el, top: el.getBoundingClientRect().top, at: performance.now() };
+  };
+  const root = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // Vale para los cambios que siguen al toque: el filtro que aparece arriba, los datos nuevos que llegan después y
+    // los ajustes de alto que terminan un instante más tarde (listas que se vuelven a montar, el panel del globo).
+    const settle = () => {
+      const a = anchor.current;
+      if (!a || !a.el.isConnected || performance.now() - a.at > 6000) return;
+      const moved = a.el.getBoundingClientRect().top - a.top;
+      if (Math.abs(moved) >= 1) scroller(a.el).scrollBy({ top: moved, behavior: "instant" });
+    };
+    settle();
+    const el = root.current;
+    if (!el) return;
+    const ro = new ResizeObserver(settle);
+    ro.observe(el);
+    for (const card of el.querySelectorAll("[data-tablero]")) ro.observe(card);
+    return () => ro.disconnect();
+  });
+  // Si la persona desplaza la página por su cuenta, deja de sostenerse el tablero: manda su dedo.
+  useEffect(() => {
+    const release = () => { anchor.current = null; };
+    window.addEventListener("wheel", release, { passive: true });
+    window.addEventListener("touchmove", release, { passive: true });
+    return () => { window.removeEventListener("wheel", release); window.removeEventListener("touchmove", release); };
+  }, []);
 
   const apply = (next: SalesFilters) => {
     setFilters(next);
@@ -118,12 +160,12 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   const unlinked = (data.by_seller ?? []).filter((s) => !s.user && s.key !== "Sin vendedor");
 
   return (
-    <section className="space-y-4" aria-label={t("Ventas reales (SAP)")} aria-busy={loading}>
+    <section className="space-y-4" aria-label={t("Ventas reales (SAP)")} aria-busy={loading} ref={root} onPointerDownCapture={holdPlace} onKeyDownCapture={holdPlace}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-medium"><Tr>Ventas reales (SAP)</Tr></h2>
         <p className="text-xs text-muted"><Tr>Facturación neta: facturas menos notas crédito, sin IVA.</Tr> · <Tr>Actualizado</Tr> <Fmt datetime={data.loaded_at} /></p>
       </div>
-      <div className="flex min-h-8 flex-wrap items-center gap-2 text-sm" aria-live="polite">
+      <div className="flex min-h-8 flex-wrap items-center gap-2 text-sm" aria-live="polite" data-tablero>
         {active.length === 0 ? <span className="text-muted"><Tr>Toca cualquier barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.</Tr></span> : (
           <>
             <span className="text-muted"><Tr>Viendo solo</Tr>:</span>
@@ -137,7 +179,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
       </div>
       <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <section className="glass">
+          <section className="glass" data-tablero>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Ventas facturadas por mes</Tr></h3>
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -155,13 +197,13 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
               )}
             </div>
           </section>
-          <section className="card">
+          <section className="card" data-tablero>
             <div className="card-header"><h3 className="card-title"><Tr>Ventas facturadas por canal</Tr></h3></div>
             <div className="p-3"><PickBars title={t("Ventas facturadas por canal")} items={data.by_channel} picked={filters.channels} onToggle={(k) => toggle("channels", k)} color="var(--brand)" /></div>
           </section>
         </div>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <section className="card">
+          <section className="card" data-tablero>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Clientes que más compraron</Tr></h3>
               <span className="text-xs text-muted">{basis}</span>
@@ -172,20 +214,20 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
               <p className="mt-3 text-xs text-muted"><Tr>Las sucursales de un mismo cliente van sumadas; la flecha abre cada una.</Tr> <Tr>El porcentaje de cada cliente es su participación en las ventas del periodo; el de cada sucursal, su parte dentro del cliente.</Tr></p>
             </div>
           </section>
-          <section className="card">
+          <section className="card" data-tablero>
             <div className="card-header"><h3 className="card-title"><Tr>Ventas facturadas por zona</Tr></h3></div>
             <div className="p-3"><PickBars title={t("Ventas facturadas por zona")} items={data.by_zone} picked={filters.zones} onToggle={(k) => toggle("zones", k)} color="var(--accent)" /></div>
           </section>
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
-          <section className="card">
+          <section className="card" data-tablero>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Ventas facturadas por familia de productos</Tr></h3>
               <span className="text-xs text-muted"><Tr>Familia del artículo en SAP</Tr></span>
             </div>
             <div className="p-4"><SalesByFamily items={data.by_family ?? []} basis={basis} picked={filters.families} onToggle={(k) => toggle("families", k)} /></div>
           </section>
-          <section className="card">
+          <section className="card" data-tablero>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Ventas facturadas por subgrupo o segmento</Tr></h3>
               <span className="text-xs text-muted"><Tr>Constructores del mercado nacional, por segmento</Tr></span>
@@ -193,7 +235,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
             <div className="p-4"><SalesByGroup items={data.by_group ?? []} basis={basis} picked={filters.groups} onToggle={(k) => toggle("groups", k)} /></div>
           </section>
         </div>
-        <section className="card">
+        <section className="card" data-tablero>
           <div className="card-header flex-wrap gap-2">
             <h3 className="card-title"><Tr>Ventas facturadas por asesor</Tr></h3>
             <span className="text-xs text-muted"><Tr>Vendedor de SAP y su usuario del CRM</Tr></span>
@@ -212,7 +254,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
         </section>
         {/* El mapa va al final: es la vista del mercado internacional, con su propio total. */}
         {(data.by_country ?? []).length > 0 && (
-          <section className="card">
+          <section className="card" data-tablero>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Ventas facturadas por país</Tr></h3>
               <span className="text-xs text-muted"><Tr>Mercado internacional</Tr></span>

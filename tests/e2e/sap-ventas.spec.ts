@@ -180,4 +180,43 @@ test.describe("ventas reales de SAP", () => {
     await expect(cliente(suyas, /MAXI S A S IBAGUE/)).toBeVisible();
     await expect(suyas.getByText("2 sucursales")).toHaveCount(0);
   });
+
+  test("en el celular, al filtrar o quitar un filtro el tablero que se toca no se mueve de su sitio", async ({ browser }) => {
+    subirVentas();
+    // Un teléfono: los tableros van uno debajo del otro, y al filtrar cambian de alto los de arriba.
+    const page = await (await browser.newContext({ storageState: sesion("admin"), viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" })).newPage();
+    await page.goto("/indicadores");
+    await page.waitForLoadState("networkidle");
+    const ventas = page.getByRole("region", { name: "Ventas reales (SAP)" });
+    const arriba = async (tablero: Locator) => Math.round((await tablero.boundingBox())!.y);
+
+    // Por asesor: filtrar y volver a tocar para quitar el filtro.
+    const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
+    const tableroAsesores = ventas.locator("[data-tablero]").filter({ has: page.getByRole("list", { name: "Ventas facturadas por asesor" }) });
+    await asesores.getByRole("button", { name: /CAMILA ASESORA/ }).scrollIntoViewIfNeeded();
+    const y0 = await arriba(tableroAsesores);
+    await asesores.getByRole("button", { name: /CAMILA ASESORA/ }).click();
+    await expect(ventas.getByRole("button", { name: "Quitar filtro CAMILA ASESORA" })).toBeAttached();
+    await expect(ventas.getByTestId("cliente")).toHaveCount(1);
+    await expect.poll(() => arriba(tableroAsesores)).toBeGreaterThan(y0 - 4);
+    expect(Math.abs((await arriba(tableroAsesores)) - y0)).toBeLessThanOrEqual(3);
+    await asesores.getByRole("button", { name: /CAMILA ASESORA/ }).click();
+    await expect(ventas.getByRole("button", { name: "Quitar filtro CAMILA ASESORA" })).toHaveCount(0);
+    await expect(ventas.getByTestId("cliente")).toHaveCount(3);
+    expect(Math.abs((await arriba(tableroAsesores)) - y0)).toBeLessThanOrEqual(3);
+
+    // En el globo: elegir un país y volver.
+    const paises = ventas.getByRole("list", { name: "Ventas facturadas por país" });
+    const tableroPaises = ventas.locator("[data-tablero]").filter({ has: page.getByRole("group", { name: "Mapa de ventas por país" }) });
+    await paises.getByRole("button", { name: /Panamá/ }).scrollIntoViewIfNeeded();
+    const y1 = await arriba(tableroPaises);
+    await paises.getByRole("button", { name: /Panamá/ }).click();
+    await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toBeVisible();
+    await expect(ventas.getByTestId("cliente")).toHaveCount(1);
+    expect(Math.abs((await arriba(tableroPaises)) - y1)).toBeLessThanOrEqual(3);
+    await ventas.getByRole("button", { name: "Volver a América" }).click();
+    await expect(ventas.getByTestId("cliente")).toHaveCount(3);
+    expect(Math.abs((await arriba(tableroPaises)) - y1)).toBeLessThanOrEqual(3);
+    await page.context().close();
+  });
 });
