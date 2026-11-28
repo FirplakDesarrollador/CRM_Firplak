@@ -35,6 +35,27 @@ function scroller(el: Element): Element | Window {
   return window;
 }
 
+/**
+ * Cuánto tapan las barras fijas de la app arriba y abajo (la cabecera; en el celular, también la barra de navegación):
+ * lo que queda entre las dos es el espacio realmente visible.
+ */
+function fixedBars(): { top: number; bottom: number } {
+  const edge = (y: number) => {
+    for (const hit of document.elementsFromPoint(window.innerWidth / 2, y)) {
+      for (let el: Element | null = hit; el && el !== document.body; el = el.parentElement) {
+        const pos = getComputedStyle(el).position;
+        if (pos === "fixed" || pos === "sticky") return el.getBoundingClientRect();
+      }
+    }
+    return null;
+  };
+  const head = edge(2), foot = edge(window.innerHeight - 2);
+  return {
+    top: head && head.top <= 2 && head.height < window.innerHeight / 2 ? head.bottom : 0,
+    bottom: foot && foot.bottom >= window.innerHeight - 2 && foot.height < window.innerHeight / 2 ? window.innerHeight - foot.top : 0,
+  };
+}
+
 /** Barras que se pueden tocar para filtrar: lo elegido queda marcado y lo demás, atenuado. */
 function PickBars({ title, items, picked, onToggle, color }: {
   title: string; items: SalesSlice[]; picked: string[]; onToggle: (key: string) => void; color: string;
@@ -83,7 +104,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   // El tablero que la persona acaba de tocar se queda en el mismo sitio de la pantalla. Al filtrar (o quitar un filtro)
   // los tableros de arriba cambian de alto y, sin esto, la página se corre y se termina viendo otro tablero; se nota
   // sobre todo en el celular, donde van uno debajo del otro.
-  const anchor = useRef<{ el: Element; top: number; at: number } | null>(null);
+  const anchor = useRef<{ el: Element; top: number; at: number; frame?: boolean } | null>(null);
   const holdPlace = (e: React.PointerEvent | React.KeyboardEvent) => {
     const el = (e.target as Element).closest("[data-tablero]");
     if (el) anchor.current = { el, top: el.getBoundingClientRect().top, at: performance.now() };
@@ -95,7 +116,15 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
     const settle = () => {
       const a = anchor.current;
       if (!a || !a.el.isConnected || performance.now() - a.at > 6000) return;
-      const moved = a.el.getBoundingClientRect().top - a.top;
+      const box = a.el.getBoundingClientRect();
+      let goal = a.top;
+      if (a.frame) {
+        // El tablero del globo se encuadra: centrado si cabe entre las barras de la app; si no, pegado arriba.
+        const bars = fixedBars();
+        const room = window.innerHeight - bars.top - bars.bottom - 16;
+        goal = bars.top + 8 + (box.height <= room ? (room - box.height) / 2 : 0);
+      }
+      const moved = box.top - goal;
       if (Math.abs(moved) >= 1) scroller(a.el).scrollBy({ top: moved, behavior: "instant" });
     };
     settle();
@@ -126,7 +155,13 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
     apply({ ...filters, [dimension]: current.includes(key) ? current.filter((k) => k !== key) : [...current, key] });
   };
   /** El mapa elige un solo país a la vez (o ninguno). */
-  const pickCountry = (key: string | null) => apply({ ...filters, countries: key ? [key] : [] });
+  // Al elegir un país (o volver), el tablero del globo queda encuadrado en la pantalla: su contenido cambia de alto
+  // —de la lista de países al detalle de uno— y, si solo se sostuviera su borde, se terminaría viendo lo que sigue.
+  const globeCard = useRef<HTMLElement>(null);
+  const pickCountry = (key: string | null) => {
+    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
+    apply({ ...filters, countries: key ? [key] : [] });
+  };
 
   const c = data.compare;
   // Contra qué se compara el crecimiento, dicho en una línea.
@@ -254,7 +289,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
         </section>
         {/* El mapa va al final: es la vista del mercado internacional, con su propio total. */}
         {(data.by_country ?? []).length > 0 && (
-          <section className="card" data-tablero>
+          <section className="card" data-tablero ref={globeCard}>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Ventas facturadas por país</Tr></h3>
               <span className="text-xs text-muted"><Tr>Mercado internacional</Tr></span>

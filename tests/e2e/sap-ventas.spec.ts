@@ -205,18 +205,27 @@ test.describe("ventas reales de SAP", () => {
     await expect(ventas.getByTestId("cliente")).toHaveCount(3);
     expect(Math.abs((await arriba(tableroAsesores)) - y0)).toBeLessThanOrEqual(3);
 
-    // En el globo: elegir un país y volver.
+    // En el globo: al elegir un país y al volver, su tablero queda encuadrado en la pantalla (el contenido cambia de
+    // alto, y si solo se sostuviera su borde se terminaría viendo los tableros que siguen).
     const paises = ventas.getByRole("list", { name: "Ventas facturadas por país" });
+    const globo = ventas.getByRole("group", { name: "Mapa de ventas por país" });
     const tableroPaises = ventas.locator("[data-tablero]").filter({ has: page.getByRole("group", { name: "Mapa de ventas por país" }) });
+    const encuadrado = async () => {
+      const caja = (await tableroPaises.boundingBox())!;
+      // Empieza bajo la cabecera, cerca del borde de arriba, y el globo se ve.
+      expect(caja.y).toBeGreaterThan(40);
+      expect(caja.y).toBeLessThan(330);
+      await expect(globo).toBeInViewport({ ratio: 0.6 });
+    };
     await paises.getByRole("button", { name: /Panamá/ }).scrollIntoViewIfNeeded();
-    const y1 = await arriba(tableroPaises);
     await paises.getByRole("button", { name: /Panamá/ }).click();
     await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toBeVisible();
     await expect(ventas.getByTestId("cliente")).toHaveCount(1);
-    expect(Math.abs((await arriba(tableroPaises)) - y1)).toBeLessThanOrEqual(3);
+    await encuadrado();
+    await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toBeInViewport();
     await ventas.getByRole("button", { name: "Volver a América" }).click();
     await expect(ventas.getByTestId("cliente")).toHaveCount(3);
-    expect(Math.abs((await arriba(tableroPaises)) - y1)).toBeLessThanOrEqual(3);
+    await encuadrado();
     await page.context().close();
   });
 });
