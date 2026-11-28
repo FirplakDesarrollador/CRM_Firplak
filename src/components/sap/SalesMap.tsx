@@ -3,9 +3,9 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { ChevronLeft } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
-import { useT } from "@/lib/i18n/client";
-import { formatCompactCurrency, formatCurrency, formatMillions } from "@/lib/format";
-import { loadSalesCountry, type SalesCountryCustomer, type SalesFilters, type SalesSlice } from "@/lib/sap/sales";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { formatCompactCurrency, formatCompactUsd, formatCurrency, formatDate } from "@/lib/format";
+import { loadSalesCountry, type SalesCountryCustomer, type SalesFilters, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { COUNTRY_ALIASES, COUNTRY_POINTS, GRATICULE, HOME_PATH, LAND_PATH, MAP_H, MAP_W } from "./americas-map";
 import { groupName } from "./SapSalesExplorer";
 
@@ -31,7 +31,7 @@ const norm = (name: string) => {
 const pct = (part: number, whole: number) => {
   if (!(whole > 0) || !(part > 0)) return "";
   const p = (part / whole) * 100;
-  return `${p >= 10 ? p.toFixed(1).replace(".", ",").replace(",0", "") : p.toFixed(1).replace(".", ",")} %`;
+  return `${p.toFixed(1).replace(".", ",").replace(/,0$/, "")} %`;
 };
 const growth = (amount: number, prev: number | null) => {
   if (prev === null || prev <= 0) return null;
@@ -43,22 +43,41 @@ const growth = (amount: number, prev: number | null) => {
  * Ventas por país del mercado internacional sobre el mapa de América: un punto por país donde se vende, con su
  * participación. Al elegir un país (en el mapa o en la lista) el mapa se acerca y el panel muestra sus principales clientes.
  */
-export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }: {
-  items: SalesSlice[]; grandTotal: number; basis: string; from: string; to: string; owner: string | null; filters: SalesFilters;
+export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, owner, filters, selected, onSelect }: {
+  items: SalesSlice[]; intl: SalesSummary["intl"]; grandTotal: number; usdFrom: string | null; basis: string;
+  from: string; to: string; owner: string | null; filters: SalesFilters;
+  /** El país elegido lo lleva quien usa el mapa: al elegirlo, los demás tableros se filtran por él. */
+  selected: string | null; onSelect: (key: string | null) => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const uid = useId().replace(/:/g, "");
-  const total = items.reduce((n, i) => n + Math.max(0, Number(i.amount)), 0);
-  const max = Math.max(1, ...items.map((i) => Number(i.amount)));
-  const customers = items.reduce((n, i) => n + Number(i.customers), 0);
+  // En dólares (pesos de cada factura entre la TRM de su día) si hay TRM para todo el periodo; si no, en pesos.
+  const inUsd = items.length > 0 && items.every((i) => i.usd !== null && i.usd !== undefined);
+  const money = inUsd ? formatCompactUsd : formatCompactCurrency;
   const points = useMemo(() => items.map((item, rank) => {
     const key = norm(item.key);
     const p = COUNTRY_POINTS[key];
-    return { ...item, amount: Number(item.amount), rank, norm: key, x: p?.[0] ?? null, y: p?.[1] ?? null, span: p?.[2] ?? MAP_W };
-  }), [items]);
+    const amount = Number(item.amount);
+    // Con dólares, la comparación también va en dólares si el periodo de comparación tiene TRM.
+    const prevUsd = item.prev_usd === null || item.prev_usd === undefined ? null : Number(item.prev_usd);
+    const prevCop = item.prev === null ? null : Number(item.prev);
+    const usdCompare = inUsd && prevUsd !== null && (prevUsd > 0 || !(prevCop && prevCop > 0));
+    return {
+      ...item, amount, rank, norm: key, x: p?.[0] ?? null, y: p?.[1] ?? null, span: p?.[2] ?? MAP_W,
+      value: inUsd ? Number(item.usd) : amount,
+      growthNow: usdCompare ? Number(item.usd) : amount, growthPrev: usdCompare ? prevUsd : prevCop,
+    };
+  }), [items, inUsd]);
+  const total = points.reduce((n, c) => n + Math.max(0, c.value), 0);
+  const max = Math.max(1, ...points.map((c) => c.value));
   const home = COUNTRY_POINTS.colombia;
+  // Total del mercado internacional (con la selección de los demás tableros) y su crecimiento.
+  const marketValue = inUsd && intl?.usd !== null && intl?.usd !== undefined ? Number(intl.usd) : Number(intl?.amount ?? total);
+  const marketUsdCompare = inUsd && intl?.prev_usd !== null && intl?.prev_usd !== undefined && Number(intl.prev_usd) > 0;
+  const marketGrowth = intl ? growth(marketUsdCompare ? Number(intl.usd) : Number(intl.amount), marketUsdCompare ? Number(intl.prev_usd) : intl.prev === null ? null : Number(intl.prev)) : null;
+  const customers = Number(intl?.customers ?? 0);
 
-  const [selected, setSelected] = useState<string | null>(null);
   const [rows, setRows] = useState<SalesCountryCustomer[] | "loading">("loading");
   const [, start] = useTransition();
   const [box, setBox] = useState<Box>(FULL);
@@ -79,7 +98,10 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
   // Acercamiento suave hacia el país (o de vuelta a América); sin animación si la persona pidió menos movimiento.
   const flyTo = (target: Box) => {
     cancelAnimationFrame(frame.current);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { boxRef.current = target; setBox(target); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      frame.current = requestAnimationFrame(() => { boxRef.current = target; setBox(target); });
+      return;
+    }
     const origin = boxRef.current;
     let t0: number | null = null;
     const step = (now: number) => {
@@ -95,21 +117,29 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  const pick = (key: string | null) => {
-    setSelected(key);
-    const p = key ? points.find((c) => c.key === key) : null;
-    if (!p || p.x === null || p.y === null) flyTo(FULL);
+  const pick = (key: string | null) => onSelect(key);
+  // Al cambiar el país elegido (aquí o quitando el filtro arriba) el mapa se acerca o vuelve, y se cargan sus clientes
+  // con la selección de los demás tableros.
+  const filtersKey = JSON.stringify({ ...filters, countries: [], customers: [] });
+  const target = selected ? points.find((c) => c.key === selected) ?? null : null;
+  const tx = target?.x ?? null, ty = target?.y ?? null, tspan = target?.span ?? MAP_W;
+  useEffect(() => {
+    if (tx === null || ty === null) flyTo(FULL);
     else {
-      const w = Math.min(MAP_W, Math.max(60, p.span)), h = w * (MAP_H / MAP_W);
-      flyTo([Math.max(0, Math.min(MAP_W - w, p.x - w / 2)), Math.max(0, Math.min(MAP_H - h, p.y - h / 2)), w, h]);
+      const w = Math.min(MAP_W, Math.max(60, tspan)), h = w * (MAP_H / MAP_W);
+      flyTo([Math.max(0, Math.min(MAP_W - w, tx - w / 2)), Math.max(0, Math.min(MAP_H - h, ty - h / 2)), w, h]);
     }
-    if (!key) return;
-    setRows("loading");
+  }, [selected, tx, ty, tspan]);
+  useEffect(() => {
+    if (!selected) return;
+    let alive = true;
     start(async () => {
-      const data = await loadSalesCountry(key, from, to, owner, filters).catch(() => []);
-      setRows(data);
+      const data = await loadSalesCountry(selected, from, to, owner, filters).catch(() => []);
+      if (alive) setRows(data);
     });
-  };
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- los filtros entran por su texto
+  }, [selected, from, to, owner, filtersKey]);
 
   // Lo que se dibuja con tamaño fijo en pantalla se divide por el acercamiento.
   const zoom = MAP_W / box[2];
@@ -123,7 +153,6 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
   const labelled = new Set(onMap.slice(0, narrow ? 3 : 7).map((c) => c.key));
   // En pantallas angostas las etiquetas crecen (en unidades del mapa) para leerse, y sus guías con ellas.
   const lf = Math.max(1, MAP_W / pxW / 1.15);
-  const big = formatMillions(total);
 
   return (
     <div className="mapa-hud relative grid gap-5 overflow-hidden rounded-2xl p-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"
@@ -150,7 +179,7 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
           {!zoomed && <text x={home[0] + 8} y={home[1] + 16} fill={C.soft} fontSize={7.5 * lf} letterSpacing="0.14em">{t("ORIGEN")} · COLOMBIA</text>}
         </g>
         {onMap.map((c) => {
-          const r = u(2.6 + Math.sqrt(c.amount / Math.max(1, total)) * 9);
+          const r = u(2.6 + Math.sqrt(Math.max(0, c.value) / Math.max(1, total)) * 9);
           const on = selected === c.key;
           const showLabel = zoomed ? true : labelled.has(c.key) || hover === c.key;
           // En el celular las guías son cortas y hacia donde hay espacio: las largas se salen del mapa.
@@ -160,7 +189,7 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
           return (
             // El botón es solo el punto; la etiqueta va aparte para no agrandar su zona de clic.
             <g key={c.key}>
-            <g role="button" tabIndex={0} aria-label={`${c.key}, ${pct(c.amount, total)}`} aria-pressed={on} className="cursor-pointer outline-none"
+            <g role="button" tabIndex={0} aria-label={`${c.key}, ${pct(c.value, total)}`} aria-pressed={on} className="cursor-pointer outline-none"
               onClick={() => pick(on ? null : c.key)} onMouseEnter={() => setHover(c.key)} onMouseLeave={() => setHover(null)}
               onFocus={() => setHover(c.key)} onBlur={() => setHover(null)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(on ? null : c.key); } }}>
@@ -174,13 +203,13 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
               {showLabel && !zoomed && (
                 <g aria-hidden="true" pointerEvents="none">
                   <path d={`M${c.x},${c.y} L${c.x! + dx},${c.y! + dy} h${right ? hook : -hook}`} fill="none" stroke={C.glow} strokeOpacity="0.6" strokeWidth={u(0.8)} />
-                  <text x={c.x! + dx + (right ? gap : -gap)} y={c.y! + dy - 2 * lf} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={13 * lf} fontWeight="600">{pct(c.amount, total)}</text>
+                  <text x={c.x! + dx + (right ? gap : -gap)} y={c.y! + dy - 2 * lf} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={13 * lf} fontWeight="600">{pct(c.value, total)}</text>
                   <text x={c.x! + dx + (right ? gap : -gap)} y={c.y! + dy + 11 * lf} textAnchor={right ? "start" : "end"} fill={C.soft} fontSize={7.5 * lf} letterSpacing="0.14em">{c.key.toUpperCase()}</text>
                 </g>
               )}
               {zoomed && (
                 <text aria-hidden="true" pointerEvents="none" x={c.x! + r + u(5)} y={c.y! + u(3)} fill={on ? C.text : C.soft} fontSize={u(narrow ? 10 : 9.5)} fontWeight={on ? 600 : 400} letterSpacing="0.1em">
-                  {c.key.toUpperCase()} · {pct(c.amount, total)}
+                  {c.key.toUpperCase()} · {pct(c.value, total)}
                 </text>
               )}
             </g>
@@ -192,25 +221,35 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
         {!current ? (
           <>
             <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Mercado internacional</Tr></p>
-            <p className="num mt-1 text-4xl font-light" style={{ color: C.text }}>{big.value}<span className="ml-2 text-sm font-normal" style={{ color: C.soft }}>{big.unit}</span></p>
+            <p className="num mt-1 text-4xl font-light" style={{ color: C.text }} data-testid="mapa-total">{money(marketValue)}</p>
+            {inUsd
+              ? <p className="num text-xs" style={{ color: C.soft }}>{formatCompactCurrency(Number(intl?.amount ?? 0))} COP · <Tr>en dólares con la TRM del día de cada factura</Tr></p>
+              : usdFrom ? <p className="text-xs" style={{ color: C.dim }}>{t("En pesos: solo hay TRM para pasar a dólares desde")} {formatDate(usdFrom, locale)}.</p> : null}
             <dl className="my-4 flex flex-wrap gap-x-7 gap-y-2 border-b pb-4" style={{ borderColor: "rgba(111,180,224,.18)" }}>
-              {[[String(items.length), t(items.length === 1 ? "País" : "Países")], [String(customers), t(customers === 1 ? "Cliente" : "Clientes")], [pct(total, grandTotal) || "—", t("De la venta del periodo")]].map(([v, l]) => (
+              {[[String(items.length), t(items.length === 1 ? "País" : "Países")], [String(customers), t(customers === 1 ? "Cliente" : "Clientes")],
+                [pct(Number(intl?.amount ?? 0), grandTotal) || "—", t("De la venta del periodo")]].map(([v, l]) => (
                 <div key={l}><dd className="num text-xl" style={{ color: C.text }}>{v}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{l}</dt></div>
               ))}
+              {marketGrowth && (
+                <div title={basis} data-testid="mapa-crecimiento">
+                  <dd className="num text-xl" style={{ color: marketGrowth.up ? C.up : C.down }}>{marketGrowth.text}</dd>
+                  <dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt>
+                </div>
+              )}
             </dl>
             <ul aria-label={t("Ventas facturadas por país")} className="max-h-[26rem] overflow-y-auto pr-1">
               {points.map((c) => (
                 <li key={c.key}>
                   <button type="button" onClick={() => pick(c.key)} onMouseEnter={() => setHover(c.key)} onMouseLeave={() => setHover(null)}
                     className="grid w-full grid-cols-[1.4rem_minmax(0,7.5rem)_minmax(1rem,1fr)_auto_3.4rem] items-center gap-2.5 rounded-md border-b px-1 py-1.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]"
-                    style={{ borderColor: "rgba(111,180,224,.08)" }} title={formatCurrency(c.amount)}>
+                    style={{ borderColor: "rgba(111,180,224,.08)" }} title={formatCurrency(c.amount)} aria-pressed={selected === c.key}>
                     <span className="num text-[10px] opacity-70" style={{ color: C.line }}>{String(c.rank + 1).padStart(2, "0")}</span>
                     <span className="truncate" style={{ color: "#d5e3ed" }}>{c.key}</span>
                     <span className="h-[3px] rounded-full" style={{ background: "rgba(111,180,224,.12)" }} aria-hidden>
-                      <span className="chart-crece-x block h-full rounded-full" style={{ width: `${Math.max(2, (Math.max(0, c.amount) / max) * 100)}%`, background: "linear-gradient(90deg,#3f86b4,#7fd0ff)", "--i": c.rank } as React.CSSProperties} />
+                      <span className="chart-crece-x block h-full rounded-full" style={{ width: `${Math.max(2, (Math.max(0, c.value) / max) * 100)}%`, background: "linear-gradient(90deg,#3f86b4,#7fd0ff)", "--i": c.rank } as React.CSSProperties} />
                     </span>
-                    <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{formatCompactCurrency(c.amount)}</span>
-                    <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(c.amount, total)}</span>
+                    <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{money(c.value)}</span>
+                    <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(c.value, total)}</span>
                   </button>
                 </li>
               ))}
@@ -228,10 +267,11 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
               <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>País seleccionado</Tr></p>
               <h4 className="text-2xl" style={{ color: C.text }}>{current.key}</h4>
               <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
-                <div><dd className="num text-xl" style={{ color: C.text }} title={formatCurrency(current.amount)}>{formatCompactCurrency(current.amount)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt></div>
-                <div><dd className="num text-xl" style={{ color: C.text }}>{pct(current.amount, total)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Participación</Tr></dt></div>
+                <div><dd className="num text-xl" style={{ color: C.text }} title={formatCurrency(current.amount)}>{money(current.value)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt>
+                  {inUsd && <dd className="num text-[11px]" style={{ color: C.dim }}>{formatCompactCurrency(current.amount)} COP</dd>}</div>
+                <div><dd className="num text-xl" style={{ color: C.text }}>{pct(current.value, total)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Participación</Tr></dt></div>
                 <div><dd className="num text-xl" style={{ color: C.text }}>{current.customers}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{t(current.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
-                {(() => { const g = growth(current.amount, current.prev === null ? null : Number(current.prev)); return g ? (
+                {(() => { const g = growth(current.growthNow, current.growthPrev); return g ? (
                   <div title={basis}><dd className="num text-xl" style={{ color: g.up ? C.up : C.down }}>{g.text}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>
                 ) : null; })()}
               </dl>
@@ -245,7 +285,7 @@ export function SalesMap({ items, grandTotal, basis, from, to, owner, filters }:
                   <li key={r.key} className="grid grid-cols-[1.4rem_minmax(0,1fr)_auto_3.4rem] items-baseline gap-2.5 border-b px-1 py-2 text-[13px]" style={{ borderColor: "rgba(111,180,224,.08)" }}>
                     <span className="num text-[10px] opacity-70" style={{ color: C.line }}>{String(i + 1).padStart(2, "0")}</span>
                     <span className="truncate" style={{ color: "#d5e3ed" }}>{groupName(r.names ?? []) || r.key}{r.branches > 1 && <span className="ml-2 text-[11px]" style={{ color: C.dim }}>{r.branches} {t("sucursales")}</span>}</span>
-                    <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }} title={formatCurrency(r.amount)}>{formatCompactCurrency(r.amount)}</span>
+                    <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }} title={formatCurrency(r.amount)}>{inUsd && r.usd !== null ? formatCompactUsd(r.usd) : formatCompactCurrency(r.amount)}</span>
                     <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(r.amount, current.amount)}</span>
                   </li>
                 ))}

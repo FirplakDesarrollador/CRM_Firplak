@@ -2839,7 +2839,59 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   for (const f of ['sap_sales_summary(date, date, int, uuid, text[], text[], text)', 'sap_sales_group(text, date, date, uuid, text[], text[], text)', 'sap_sales_country(text, date, date, uuid, text[], int)']) {
     assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
   }
-  await db.exec(`delete from sap_sales where invoice in ('M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7')`);
+  // Tableros que se filtran entre sí: cada uno muestra lo de la selección de los demás, no la suya.
+  await q(`insert into exchange_rates (currency, valid_from, rate, source) values ('USD', '${y}-01-01', 4000, 'Prueba') on conflict (currency, valid_from) do update set rate = 4000`);
+  const tablero = async (filtros, mercado = null) => (await as(admin, () => q(`select sap_sales_dashboard('${y}-02-01', '${y}-02-28', 15, null, $1, $2::jsonb) r`, [mercado, JSON.stringify(filtros)])))[0].r;
+  const libre = await tablero({});
+  assert.equal(Number(libre.total), 10000);
+  assert.equal(libre.customers, 6);
+  assert.deepEqual(libre.by_family.map((v) => [v.key, Number(v.amount)]), [['COCINAS', 4300], ['Sin familia', 3000], ['BAÑO', 1700], ['ROPAS', 1000]]);
+  // Con una familia elegida: el total, los asesores y los clientes son los de esa familia; el tablero de familias sigue completo.
+  const cocinas = await tablero({ families: ['COCINAS'] });
+  assert.equal(Number(cocinas.total), 4300);
+  assert.equal(cocinas.by_family.length, 4);
+  assert.deepEqual(cocinas.by_seller.map((v) => [v.key, Number(v.amount), v.user]), [['VENDEDOR DOS', 4000, null], ['VENDEDOR UNO', 300, null]]);
+  assert.deepEqual(cocinas.top.map((c) => [c.key, Number(c.amount)]), [['CE900', 4000], ['CN501', 300]]);
+  assert.deepEqual(cocinas.by_channel.map((v) => v.key).sort(), ['Canal Constructores', 'Canal Distribución']);
+  // Con un cliente elegido: todo es de ese cliente, y la lista de clientes sigue completa para elegir otro.
+  const cliente = await tablero({ customers: ['CE900'] });
+  assert.equal(Number(cliente.total), 5000);
+  assert.equal(cliente.top.length, 6);
+  // La participación de cada cliente se mide contra todos los clientes, no contra el elegido.
+  assert.equal(Number(cliente.top_total), 10000);
+  assert.deepEqual(cliente.by_family.map((v) => [v.key, Number(v.amount)]), [['COCINAS', 4000], ['ROPAS', 1000]]);
+  assert.deepEqual(cliente.by_country.map((v) => [v.key, Number(v.amount)]), [['Panamá', 5000]]);
+  // Con un país elegido: lo demás es de ese país; el mapa conserva los tres países y el total internacional.
+  const panama = await tablero({ countries: ['Panamá'] });
+  assert.equal(Number(panama.total), 5000);
+  assert.equal(panama.by_country.length, 3);
+  assert.equal(Number(panama.intl.amount), 8500);
+  assert.equal(panama.intl.customers, 3);
+  // En dólares, con la TRM del día de cada factura (4.000): Panamá 5.000 / 4.000.
+  assert.equal(Number(panama.by_country.find((c) => c.key === 'Panamá').usd), 1.25);
+  assert.equal(Number(panama.intl.usd), 2.125);
+  assert.equal(panama.usd_from <= `${y}-01-01`, true);
+  // Selecciones combinadas, y con el mercado.
+  assert.equal(Number((await tablero({ families: ['BAÑO'], sellers: ['VENDEDOR UNO'] })).total), 1500);
+  assert.equal(Number((await tablero({ families: ['BAÑO'] }, 'national')).total), 1200);
+  assert.equal(Number((await tablero({ groups: ['Constructores · Obras Vis/Vip'] })).total), 300);
+  // El vendedor relacionado con un usuario del CRM sale con su nombre.
+  await q(`insert into sap_sellers (seller, user_id) values ('VENDEDOR UNO', $1) on conflict (seller) do update set user_id = excluded.user_id`, [admin.id]);
+  assert.ok((await tablero({})).by_seller.find((v) => v.key === 'VENDEDOR UNO').user);
+  // Sucursales y clientes de un país respetan la selección.
+  const sucursales = await as(admin, () => q(`select card_code, amount::float a from sap_sales_branches('CE900', '${y}-02-01', '${y}-02-28', null, null, $1::jsonb)`, [JSON.stringify({ families: ['ROPAS'] })]));
+  assert.deepEqual(sucursales.map((b) => [b.card_code, b.a]), [['CE900-02', 1000]]);
+  const delPais = await as(admin, () => q(`select key, amount::float a, usd::float u, branches::int b from sap_sales_country_detail('Panamá', '${y}-02-01', '${y}-02-28')`));
+  assert.deepEqual(delPais.map((c) => [c.key, c.a, c.u, c.b]), [['CE900', 5000, 1.25, 2]]);
+  // Un asesor sin vendedor relacionado no ve nada; nadie sin sesión llama estas funciones.
+  assert.equal(Number((await as(rep, () => q(`select sap_sales_dashboard('${y}-02-01', '${y}-02-28') r`)))[0].r.total), 0);
+  for (const f of ['sap_sales_dashboard(date, date, int, uuid, text, jsonb)', 'sap_sales_branches(text, date, date, uuid, text, jsonb)',
+                   'sap_sales_country_detail(text, date, date, uuid, jsonb, int)', 'backfill_exchange_rates(date)']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+  await assert.rejects(as(rep, () => q(`select backfill_exchange_rates('2025-01-01')`)), /No autorizado/);
+  await db.exec(`delete from sap_sales where invoice in ('M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'); delete from sap_sellers where seller = 'VENDEDOR UNO';
+                 delete from exchange_rates where source = 'Prueba';`);
 });
 await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y país, con el maestro de clientes de SAP', async () => {
   const [{ hoy, ini }] = await q(`select (now() at time zone 'America/Bogota')::date::text hoy,
@@ -2901,6 +2953,14 @@ await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y p
   // País: solo el mercado internacional.
   assert.deepEqual(todo['country/Panamá'], [0, 900]);
   assert.equal((await as(admin, () => q(`select count(*)::int n from forecast_real_breakdown('year', $1::date) where dimension = 'country' and key in ('Antioquia', 'Cundinamarca')`, [ini])))[0].n, 0);
+  // Cada fila se abre en sus clientes, con las tres capas.
+  const clientesDe = (dim, clave) => as(admin, () => q(`select key, name, invoiced::float i, backlog::float b from forecast_real_breakdown_customers('year', $1::date, $2, $3)`, [ini, dim, clave]));
+  assert.deepEqual((await clientesDe('zone', 'ANTIOQUIA')).map((c) => [c.key, c.name, c.i, c.b]), [['CN700', 'Distribuidor', 1000, 400]]);
+  assert.deepEqual((await clientesDe('group', 'Constructores · Vivienda VIS')).map((c) => [c.key, c.b]), [['CN701', 700]]);
+  assert.deepEqual((await clientesDe('zone', 'COSTA ATLÁNTICA')).map((c) => [c.key, c.b]), [['CN750', 250]]);
+  assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_real_breakdown_customers('year', $1::date, 'zone', 'ANTIOQUIA')`, [ini])))[0].n, 0);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_breakdown_customers(text, date, text, text, uuid, int)', 'execute') ok`))[0].ok, false);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_real_rows(text, date, uuid)', 'execute') ok`))[0].ok, false);
   // Por persona: lo de su vendedor de SAP, sin lo del otro.
   const mio = await corte(admin.id);
   assert.deepEqual(mio['seller/VENDEDOR CORTE'], [1000, 1400]);

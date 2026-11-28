@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { AlVer } from "@/components/dashboard/AlVer";
 import { Tr } from "@/components/ui/Tr";
+import { useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
 import { loadSalesGroup, type SalesBranch, type SalesFilters, type SalesMarket } from "@/lib/sap/sales";
 
@@ -24,26 +25,28 @@ function pct(part: number, whole: number) {
 export function Growth({ amount, prev, basis }: { amount: number; prev: number | null; basis: string }) {
   if (prev === null) return null;
   if (prev <= 0) return amount > 0 ? <span className="badge badge-info shrink-0" title={basis}><Tr>Nuevo</Tr></span> : null;
-  const pct = ((amount - prev) / prev) * 100;
-  const text = `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct) >= 10 ? Math.round(Math.abs(pct)) : Math.abs(pct).toFixed(1).replace(".", ",")} %`;
+  const p = ((amount - prev) / prev) * 100;
+  const text = `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p) >= 10 ? Math.round(Math.abs(p)) : Math.abs(p).toFixed(1).replace(".", ",")} %`;
   return (
-    <span className={`num shrink-0 whitespace-nowrap text-xs font-semibold ${pct < 0 ? "text-danger" : "text-success"}`} title={`${basis}: ${formatCurrency(prev)}`}>
+    <span className={`num shrink-0 whitespace-nowrap text-xs font-semibold ${p < 0 ? "text-danger" : "text-success"}`} title={`${basis}: ${formatCurrency(prev)}`}>
       {text}
     </span>
   );
 }
 
 /**
- * Clientes que más compraron, con las sucursales de un mismo cliente sumadas en una sola fila
- * (la gerencia ve el grupo); al abrir la fila se ve cada sucursal con su vendedor (el detalle del asesor).
+ * Clientes que más compraron, con las sucursales de un mismo cliente sumadas en una sola fila. La fila se toca para
+ * filtrar los demás tableros por ese cliente; la flecha abre sus sucursales, cada una con su vendedor.
  */
-export function SapSalesTop({ groups, total, from, to, owner, filters, market = null, basis }: {
+export function SapSalesTop({ groups, total, from, to, owner, filters, market = null, basis, picked, onToggle }: {
   groups: SalesGroup[]; total: number; from: string; to: string; owner: string | null; filters: SalesFilters; market?: SalesMarket; basis: string;
+  picked: string[]; onToggle: (key: string) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState<Record<string, SalesBranch[] | "loading">>({});
   const [, start] = useTransition();
   const max = Math.max(1, ...groups.map((g) => g.amount));
-  const toggle = (key: string) => {
+  const expand = (key: string) => {
     if (open[key]) return setOpen(({ [key]: _closed, ...rest }) => rest);
     setOpen((prev) => ({ ...prev, [key]: "loading" }));
     start(async () => {
@@ -53,26 +56,33 @@ export function SapSalesTop({ groups, total, from, to, owner, filters, market = 
   };
   if (!groups.length) return <p className="py-6 text-center text-sm text-muted"><Tr>Sin ventas en el periodo.</Tr></p>;
   return (
-    <AlVer><ul className="space-y-1.5">
+    <AlVer><ul className="space-y-1.5" aria-label={t("Clientes que más compraron")}>
       {groups.map((g, i) => {
         const detail = open[g.key];
+        const on = picked.includes(g.key);
+        const dim = picked.length > 0 && !on;
         return (
           <li key={g.key}>
-            <button type="button" onClick={() => toggle(g.key)} aria-expanded={Boolean(detail)}
-              className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto_3rem_4.5rem] items-center gap-2 rounded-lg px-1 py-1 text-left hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)]">
-              {detail ? <ChevronDown size={15} className="text-muted" /> : <ChevronRight size={15} className="text-muted" />}
-              <span className="min-w-0">
-                <span className="flex items-baseline gap-2">
-                  <span className="num w-5 shrink-0 text-xs text-muted">{i + 1}</span>
-                  <span className="truncate text-sm font-medium">{g.name}</span>
-                  {g.branches > 1 && <span className="badge shrink-0">{g.branches} <Tr>sucursales</Tr></span>}
+            <div className={`grid grid-cols-[1.75rem_minmax(0,1fr)] items-center rounded-lg transition-opacity ${on ? "bg-[color-mix(in_srgb,var(--brand)_10%,transparent)]" : ""} ${dim ? "opacity-45" : ""}`}>
+              <button type="button" onClick={() => expand(g.key)} aria-expanded={Boolean(detail)} aria-label={`${t("Ver sucursales de")} ${g.name}`}
+                className="flex h-8 w-7 items-center justify-center rounded-md text-muted hover:bg-[color-mix(in_srgb,var(--brand)_10%,transparent)]">
+                {detail ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              </button>
+              <button type="button" data-testid="cliente" onClick={() => onToggle(g.key)} aria-pressed={on} title={`${formatCurrency(g.amount)} · ${t(on ? "Toca para quitar el filtro" : "Toca para filtrar")}`}
+                className="grid w-full grid-cols-[minmax(0,1fr)_auto_3rem_4.5rem] items-center gap-2 rounded-lg px-1 py-1 text-left hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)]">
+                <span className="min-w-0">
+                  <span className="flex items-baseline gap-2">
+                    <span className="num w-5 shrink-0 text-xs text-muted">{i + 1}</span>
+                    <span className={`truncate text-sm ${on ? "font-semibold" : "font-medium"}`}>{g.name}</span>
+                    {g.branches > 1 && <span className="badge shrink-0">{g.branches} <Tr>sucursales</Tr></span>}
+                  </span>
+                  <span className="chart-crece-x mt-1 block h-[6px] rounded-full bg-brand" style={{ width: `${Math.max(1.5, (g.amount / max) * 100)}%`, "--i": i } as React.CSSProperties} aria-hidden />
                 </span>
-                <span className="chart-crece-x mt-1 block h-[6px] rounded-full bg-brand" style={{ width: `${Math.max(1.5, (g.amount / max) * 100)}%`, "--i": i } as React.CSSProperties} aria-hidden />
-              </span>
-              <span className="num whitespace-nowrap text-sm font-semibold" title={formatCurrency(g.amount)}>{formatCompactCurrency(g.amount)}</span>
-              <span className="num whitespace-nowrap text-right text-xs font-medium text-ink-2" data-testid="participacion">{pct(g.amount, total)}</span>
-              <span className="text-right"><Growth amount={g.amount} prev={g.prev} basis={basis} /></span>
-            </button>
+                <span className="num whitespace-nowrap text-sm font-semibold">{formatCompactCurrency(g.amount)}</span>
+                <span className="num whitespace-nowrap text-right text-xs font-medium text-ink-2" data-testid="participacion">{pct(g.amount, total)}</span>
+                <span className="text-right"><Growth amount={g.amount} prev={g.prev} basis={basis} /></span>
+              </button>
+            </div>
             {detail === "loading" && <p className="py-1 pl-9 text-xs text-muted"><Tr>Cargando…</Tr></p>}
             {Array.isArray(detail) && (
               <ul className="mb-2 ml-9 space-y-1 border-l border-line pl-3">

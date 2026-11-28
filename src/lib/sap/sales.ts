@@ -14,11 +14,20 @@ import { todayISO } from "@/lib/format";
 const upToToday = (to: string) => { const today = todayISO(); return to > today ? today : to; };
 
 export type SalesBranch = { card_code: string; customer_name: string | null; seller: string | null; amount: number; prev: number | null; account_id: string | null };
-export type SalesFilters = { channels: string[]; zones: string[] };
+/** Lo elegido en cada tablero: los demás tableros muestran solo lo de esta selección. */
+export type SalesFilters = {
+  channels: string[]; zones: string[]; sellers: string[]; families: string[]; groups: string[]; countries: string[]; customers: string[];
+};
 /** Mercado: nacional, internacional (zona Exterior o cliente del exterior) o todo. */
 export type SalesMarket = "national" | "international" | null;
-export type SalesSlice = { key: string; amount: number; prev: number | null; customers: number };
-export type SalesCountryCustomer = { key: string; names: string[] | null; amount: number; branches: number };
+export type SalesSlice = {
+  key: string; amount: number; prev: number | null; customers: number;
+  /** Solo en países: el valor en dólares, con la TRM del día de cada factura. */
+  usd?: number | null; prev_usd?: number | null;
+  /** Solo en asesores: el usuario del CRM relacionado con ese vendedor de SAP. */
+  user?: string | null;
+};
+export type SalesCountryCustomer = { key: string; names: string[] | null; amount: number; usd: number | null; branches: number };
 export type SalesSummary = {
   total: number; total_prev: number | null; invoices: number; customers: number; loaded_at: string | null;
   /**
@@ -27,24 +36,28 @@ export type SalesSummary = {
    */
   compare: { mode: "year" | "average"; from: string; to: string; months: number; available: boolean; day_from: number; day_to: number };
   by_month: { month: string; amount: number }[];
-  by_channel: { key: string; amount: number }[];
-  by_zone: { key: string; amount: number }[];
+  by_channel: SalesSlice[];
+  by_zone: SalesSlice[];
   by_seller: SalesSlice[];
   /** Familia de productos, y subgrupo de cliente (segmento en constructores del mercado nacional). */
   by_family: SalesSlice[];
   by_group: SalesSlice[];
   /** Solo mercado internacional: el territorio de SAP es el país. */
   by_country: SalesSlice[];
+  /** Total del mercado internacional con la selección de los demás tableros. */
+  intl: { amount: number; usd: number | null; prev: number | null; prev_usd: number | null; customers: number } | null;
+  /** Desde qué fecha hay TRM para pasar a dólares. */
+  usd_from: string | null;
   top: { key: string; amount: number; prev: number | null; branches: number; names: string[] | null; crm_name: string | null }[];
+  /** Venta de todos los clientes con la selección de los demás tableros: base de la participación de cada cliente. */
+  top_total: number;
 };
 
-/** Resumen de ventas reales del periodo, con la selección de canales y zonas (lo que la persona puede ver). */
+/** Resumen de ventas reales del periodo, con la selección de los tableros (lo que la persona puede ver). */
 export async function loadSalesSummary(from: string, to: string, owner: string | null, filters: SalesFilters, market: SalesMarket = null): Promise<SalesSummary | null> {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("sap_sales_summary", {
-    p_from: from, p_to: upToToday(to), p_top: 15, p_owner: owner ?? undefined,
-    p_channels: filters.channels.length ? filters.channels : undefined, p_zones: filters.zones.length ? filters.zones : undefined,
-    p_market: market ?? undefined,
+  const { data } = await supabase.rpc("sap_sales_dashboard", {
+    p_from: from, p_to: upToToday(to), p_top: 15, p_owner: owner ?? undefined, p_market: market ?? undefined, p_filters: filters,
   });
   return (data as unknown as SalesSummary | null) ?? null;
 }
@@ -52,22 +65,19 @@ export async function loadSalesSummary(from: string, to: string, owner: string |
 /** Sucursales de un grupo de clientes con su venta del periodo y su comparación. */
 export async function loadSalesGroup(key: string, from: string, to: string, owner: string | null, filters: SalesFilters, market: SalesMarket = null): Promise<SalesBranch[]> {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("sap_sales_group", {
-    p_key: key, p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined,
-    p_channels: filters.channels.length ? filters.channels : undefined, p_zones: filters.zones.length ? filters.zones : undefined,
-    p_market: market ?? undefined,
+  const { data } = await supabase.rpc("sap_sales_branches", {
+    p_key: key, p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined, p_market: market ?? undefined, p_filters: filters,
   });
   return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount), prev: r.prev === null ? null : Number(r.prev) }));
 }
 
-/** Principales clientes de un país del mercado internacional en el periodo. */
+/** Principales clientes de un país del mercado internacional en el periodo, en pesos y en dólares. */
 export async function loadSalesCountry(country: string, from: string, to: string, owner: string | null, filters: SalesFilters): Promise<SalesCountryCustomer[]> {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("sap_sales_country", {
-    p_country: country, p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined,
-    p_channels: filters.channels.length ? filters.channels : undefined,
+  const { data } = await supabase.rpc("sap_sales_country_detail", {
+    p_country: country, p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined, p_filters: filters,
   });
-  return (data ?? []).map((r) => ({ key: r.key, names: r.names, amount: Number(r.amount), branches: Number(r.branches) }));
+  return (data ?? []).map((r) => ({ key: r.key, names: r.names, amount: Number(r.amount), usd: r.usd === null ? null : Number(r.usd), branches: Number(r.branches) }));
 }
 
 /** Relaciona un vendedor de SAP con un usuario del CRM: a ese usuario se le cuentan sus ventas. */

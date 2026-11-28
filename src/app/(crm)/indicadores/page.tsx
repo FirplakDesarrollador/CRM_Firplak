@@ -171,7 +171,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
       {/* Es la consulta más pesada de la página (cerca de 1 s con el año completo): el resto se muestra sin esperarla. */}
       <Suspense key={`${from}/${to}/${owner ?? ""}`}
         fallback={<div className="skeleton h-80 w-full" aria-busy="true" aria-label={t("Cargando ventas de SAP")} />}>
-        <SapSalesSection from={from} to={to} owner={owner} market={market} />
+        <SapSalesSection from={from} to={to} owner={owner} market={market} canLinkSellers={canSystem(user.access, "customize")} />
       </Suspense>
 
       <section className="card overflow-hidden">

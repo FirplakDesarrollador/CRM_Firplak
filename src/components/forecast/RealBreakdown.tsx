@@ -1,6 +1,12 @@
+"use client";
+
+import { useState, useTransition } from "react";
 import Link from "next/link";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
+import { useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
+import { loadBreakdownCustomers, type BreakdownCustomer } from "@/lib/goals/actions";
 import { REAL_LAYERS } from "./real-layers";
 
 export type BreakdownRow = { key: string; invoiced: number; backlog: number; opportunities: number };
@@ -14,21 +20,48 @@ const pct = (part: number, whole: number) => {
   return `${p >= 10 ? Math.round(p) : p.toFixed(1).replace(".", ",")} %`;
 };
 
+/** Barra con las tres capas de una fila, a la misma escala que las demás. */
+function Layers({ row, max, label }: { row: BreakdownRow; max: number; label: string }) {
+  return (
+    <span className="flex h-3 gap-[2px]" role="img" aria-label={label}>
+      {REAL_LAYERS.map((l) => (row[l.key] > 0
+        ? <span key={l.key} className="h-full first:rounded-l-[3px] last:rounded-r-[3px]" style={{ width: `${(row[l.key] / max) * 100}%`, background: l.color }} />
+        : null))}
+    </span>
+  );
+}
+
 /**
  * El pronóstico real del periodo repartido por un corte (zona, canal, subgrupo o segmento, vendedor o país): cada fila
- * con sus tres capas en una barra y en cifras, su total y su participación. Las pestañas cambian el corte.
+ * con sus tres capas en una barra y en cifras, su total y su participación. Las pestañas cambian el corte, y la flecha
+ * de cada fila la abre en sus clientes.
  */
-export function RealBreakdown({ rows, tabs, note, t }: { rows: BreakdownRow[]; tabs: BreakdownTab[]; note?: string; t: (s: string) => string }) {
+export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimension, userId }: {
+  rows: BreakdownRow[]; tabs: BreakdownTab[]; note?: string;
+  periodType: "month" | "quarter" | "year"; periodStart: string; dimension: string; userId: string | null;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState<Record<string, BreakdownCustomer[] | "loading">>({});
+  const [, start] = useTransition();
   const sorted = [...rows].sort((a, b) => total(b) - total(a));
-  const shown = sorted.slice(0, MAX_ROWS);
+  const shown: (BreakdownRow & { rest?: boolean })[] = sorted.slice(0, MAX_ROWS);
   const rest = sorted.slice(MAX_ROWS);
   if (rest.length) {
-    shown.push(rest.reduce<BreakdownRow>((acc, r) => ({ ...acc, invoiced: acc.invoiced + r.invoiced, backlog: acc.backlog + r.backlog, opportunities: acc.opportunities + r.opportunities }),
-      { key: `${t("Otros")} (${rest.length})`, invoiced: 0, backlog: 0, opportunities: 0 }));
+    shown.push(rest.reduce<BreakdownRow & { rest?: boolean }>((acc, r) => ({ ...acc, invoiced: acc.invoiced + r.invoiced, backlog: acc.backlog + r.backlog, opportunities: acc.opportunities + r.opportunities }),
+      { key: `${t("Otros")} (${rest.length})`, invoiced: 0, backlog: 0, opportunities: 0, rest: true }));
   }
   const whole = sorted.reduce((n, r) => n + Math.max(0, total(r)), 0);
   const max = Math.max(1, ...shown.map((r) => total(r)));
   const active = tabs.find((x) => x.active);
+  const layersLabel = (r: BreakdownRow) => REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(r[l.key])}`).join(", ");
+  const toggle = (key: string) => {
+    if (open[key]) return setOpen(({ [key]: _closed, ...others }) => others);
+    setOpen((prev) => ({ ...prev, [key]: "loading" }));
+    start(async () => {
+      const customers = await loadBreakdownCustomers(periodType, periodStart, dimension, key, userId).catch(() => []);
+      setOpen((prev) => (prev[key] ? { ...prev, [key]: customers } : prev));
+    });
+  };
   return (
     <section id="composicion" className="card scroll-mt-24" aria-label={t("Composición del pronóstico")}>
       <div className="card-header flex-wrap gap-2">
@@ -57,28 +90,47 @@ export function RealBreakdown({ rows, tabs, note, t }: { rows: BreakdownRow[]; t
             <tbody>
               {shown.map((r) => {
                 const sum = total(r);
-                return (
+                const detail = open[r.key];
+                return [
                   <tr key={r.key}>
-                    <td className="max-w-[11rem] truncate font-medium sm:max-w-56" title={r.key}>{r.key}</td>
-                    <td className="hidden sm:table-cell">
-                      <span className="flex h-3 gap-[2px]" role="img"
-                        aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(r[l.key])}`).join(", ")}>
-                        {REAL_LAYERS.map((l) => (r[l.key] > 0
-                          ? <span key={l.key} className="h-full first:rounded-l-[3px] last:rounded-r-[3px]" style={{ width: `${(r[l.key] / max) * 100}%`, background: l.color }} />
-                          : null))}
-                      </span>
+                    <td className="max-w-[12rem] font-medium sm:max-w-64">
+                      {r.rest ? <span className="block truncate pl-7" title={r.key}>{r.key}</span> : (
+                        <button type="button" onClick={() => toggle(r.key)} aria-expanded={Boolean(detail)} title={t(detail ? "Ocultar clientes" : "Ver clientes")}
+                          className="flex w-full items-center gap-1.5 rounded-md py-0.5 text-left hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)]">
+                          {detail ? <ChevronDown size={15} className="shrink-0 text-muted" aria-hidden /> : <ChevronRight size={15} className="shrink-0 text-muted" aria-hidden />}
+                          <span className="truncate">{r.key}</span>
+                        </button>
+                      )}
                     </td>
+                    <td className="hidden sm:table-cell"><Layers row={r} max={max} label={layersLabel(r)} /></td>
                     {REAL_LAYERS.map((l) => <td key={l.key} className="num hidden text-right md:table-cell" title={formatCurrency(r[l.key])}>{r[l.key] ? formatCompactCurrency(r[l.key]) : "—"}</td>)}
                     <td className="num text-right font-semibold" title={formatCurrency(sum)}>{formatCompactCurrency(sum)}</td>
                     <td className="num text-right text-ink-2">{pct(sum, whole)}</td>
-                  </tr>
-                );
+                  </tr>,
+                  detail === "loading" ? (
+                    <tr key={`${r.key}/cargando`}><td colSpan={7} className="py-2 pl-9 text-xs text-muted"><Tr>Cargando…</Tr></td></tr>
+                  ) : Array.isArray(detail) ? (detail.length === 0
+                    ? <tr key={`${r.key}/vacio`}><td colSpan={7} className="py-2 pl-9 text-xs text-muted"><Tr>Sin clientes en el periodo.</Tr></td></tr>
+                    : detail.map((c) => {
+                      const cs = total(c);
+                      return (
+                        <tr key={`${r.key}/${c.key}`} className="bg-[color-mix(in_srgb,var(--brand)_3%,transparent)] text-sm" data-testid="cliente-del-corte">
+                          <td className="max-w-[12rem] truncate pl-9 sm:max-w-64" title={c.name}>{c.name}</td>
+                          <td className="hidden sm:table-cell"><Layers row={c} max={max} label={layersLabel(c)} /></td>
+                          {REAL_LAYERS.map((l) => <td key={l.key} className="num hidden text-right md:table-cell" title={formatCurrency(c[l.key])}>{c[l.key] ? formatCompactCurrency(c[l.key]) : "—"}</td>)}
+                          <td className="num text-right" title={formatCurrency(cs)}>{formatCompactCurrency(cs)}</td>
+                          {/* Participación del cliente dentro de su fila (zona, canal…). */}
+                          <td className="num text-right text-muted">{pct(cs, sum)}</td>
+                        </tr>
+                      );
+                    })) : null,
+                ];
               })}
             </tbody>
           </table>
         </div>
       )}
-      {note && <p className="px-4 pb-3 pt-2 text-xs text-muted">{note}</p>}
+      {note && <p className="px-4 pb-3 pt-2 text-xs text-muted">{note} <Tr>La flecha de cada fila la abre en sus clientes (hasta 25); su porcentaje es dentro de la fila.</Tr></p>}
     </section>
   );
 }

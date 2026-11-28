@@ -4607,6 +4607,12 @@ export type Database = {
         }
         Returns: string
       }
+      backfill_exchange_rates: {
+        Args: {
+          p_from: string
+        }
+        Returns: number
+      }
       billing_date: {
         Args: {
           p_delivery: string
@@ -4879,6 +4885,23 @@ export type Database = {
           opportunities: number
         }[]
       }
+      forecast_real_breakdown_customers: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_dimension: string
+          p_key: string
+          p_user?: string
+          p_top?: number
+        }
+        Returns: {
+          key: string
+          name: string
+          invoiced: number
+          backlog: number
+          opportunities: number
+        }[]
+      }
       forecast_real_days: {
         Args: {
           p_period_type: string
@@ -4891,6 +4914,26 @@ export type Database = {
           orders: number
           deliveries: number
           opportunities: number
+        }[]
+      }
+      forecast_real_rows: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_user?: string
+        }
+        Returns: {
+          layer: string
+          amount: number
+          zone: string
+          channel: string
+          seller: string
+          territory: string
+          intl: boolean
+          subgroup: string
+          segment: string
+          card_code: string
+          customer_name: string
         }[]
       }
       forecast_shift_candidates: {
@@ -5033,6 +5076,12 @@ export type Database = {
       is_sap_agent: {
         Args: never
         Returns: boolean
+      }
+      jsonb_texts: {
+        Args: {
+          p: Json
+        }
+        Returns: string[]
       }
       jsonb_to_date: {
         Args: {
@@ -5538,6 +5587,24 @@ export type Database = {
         }
         Returns: string
       }
+      sap_sales_branches: {
+        Args: {
+          p_key: string
+          p_from: string
+          p_to: string
+          p_owner?: string
+          p_market?: string
+          p_filters?: Json
+        }
+        Returns: {
+          card_code: string
+          customer_name: string
+          seller: string
+          amount: number
+          prev: number
+          account_id: string
+        }[]
+      }
       sap_sales_country: {
         Args: {
           p_country: string
@@ -5553,6 +5620,34 @@ export type Database = {
           amount: number
           branches: number
         }[]
+      }
+      sap_sales_country_detail: {
+        Args: {
+          p_country: string
+          p_from: string
+          p_to: string
+          p_owner?: string
+          p_filters?: Json
+          p_top?: number
+        }
+        Returns: {
+          key: string
+          names: string[]
+          amount: number
+          usd: number
+          branches: number
+        }[]
+      }
+      sap_sales_dashboard: {
+        Args: {
+          p_from: string
+          p_to: string
+          p_top?: number
+          p_owner?: string
+          p_market?: string
+          p_filters?: Json
+        }
+        Returns: Json
       }
       sap_sales_group: {
         Args: {
@@ -5572,6 +5667,16 @@ export type Database = {
           prev: number
           account_id: string
         }[]
+      }
+      sap_sales_group_label: {
+        Args: {
+          p_channel: string
+          p_zone: string
+          p_card_code: string
+          p_segment: string
+          p_subgroup: string
+        }
+        Returns: string
       }
       sap_sales_reference: {
         Args: {

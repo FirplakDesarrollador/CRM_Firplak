@@ -89,7 +89,7 @@ export default async function SapAdminPage() {
       </section>
 
       <section className="card space-y-3 p-4">
-        <h2 className="card-title"><Tr>Ventas reales y vendedores</Tr></h2>
+        <h2 id="vendedores" className="card-title scroll-mt-24"><Tr>Ventas reales y vendedores</Tr></h2>
         <p className="text-sm text-muted"><Tr>El agente sube las ventas netas de SAP del año en curso y del anterior. Cada venta se le cuenta al usuario del CRM relacionado con su vendedor de SAP: revisa aquí esa relación.</Tr></p>
         {!months?.length ? <p className="text-sm text-muted"><Tr>Todavía no se han cargado ventas.</Tr></p> : (
           <p className="text-sm">{months.length} {t("meses cargados")} · {months.reduce((n, m) => n + m.row_count, 0).toLocaleString("es-CO")} {t("líneas")} · {t("Actualizado")} <Fmt datetime={months.map((m) => m.loaded_at).sort().at(-1)!} /></p>

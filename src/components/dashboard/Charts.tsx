@@ -178,8 +178,26 @@ export function Funnel({ stages }: { stages: { id: string; name: string; color: 
 }
 
 /** Columnas verticales (una serie) para categorías ordenadas, con eje Y redondeado y tooltip. */
-export function ColumnChart({ items, format }: { items: { key: string; label: string; value: number }[]; format: (v: number) => string }) {
+/** Recta de tendencia (mínimos cuadrados) sobre los valores dados; devuelve el valor de la recta en cada posición. */
+function trendLine(values: number[], fitCount: number): number[] | null {
+  const n = Math.min(fitCount, values.length);
+  if (n < 3) return null;
+  const xs = Array.from({ length: n }, (_, i) => i);
+  const mx = (n - 1) / 2, my = values.slice(0, n).reduce((a, b) => a + b, 0) / n;
+  const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  const slope = xs.reduce((a, x) => a + (x - mx) * (values[x] - my), 0) / den;
+  return values.map((_, i) => my + slope * (i - mx));
+}
+
+/**
+ * Columnas con eje redondeado y tooltip. Con `trend`, dibuja encima la recta de tendencia, tenue: ayuda a ver si la
+ * serie sube o baja. `trend.skipLast` deja fuera del cálculo la última columna (un mes en curso, todavía incompleto).
+ */
+export function ColumnChart({ items, format, trend }: {
+  items: { key: string; label: string; value: number }[]; format: (v: number) => string; trend?: { label: string; skipLast?: boolean };
+}) {
   const max = niceMax(Math.max(0, ...items.map((i) => i.value)));
+  const line = trend ? trendLine(items.map((i) => i.value), items.length - (trend.skipLast ? 1 : 0)) : null;
   const ticks = [max, max / 2, 0];
   if (!items.length) return <p className="py-6 text-center text-sm text-muted"><Tr>Sin datos.</Tr></p>;
   return (
@@ -202,6 +220,15 @@ export function ColumnChart({ items, format }: { items: { key: string; label: st
             </div>
           ))}
         </div>
+        {line && (
+          // La recta va de centro a centro de la primera y la última columna, sobre la misma escala del eje.
+          <svg className="chart-tendencia pointer-events-none absolute inset-x-0 top-0 bottom-10 h-[calc(100%-2.5rem)] w-full" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+            aria-label={`${trend!.label}: ${format(Math.max(0, line[0]))} → ${format(Math.max(0, line[line.length - 1]))}`}>
+            <line x1={50 / items.length} y1={100 - (Math.min(max, Math.max(0, line[0])) / max) * 100}
+              x2={100 - 50 / items.length} y2={100 - (Math.min(max, Math.max(0, line[line.length - 1])) / max) * 100}
+              vectorEffect="non-scaling-stroke" />
+          </svg>
+        )}
         <div className="absolute inset-x-0 bottom-0 flex h-10 justify-around text-[0.72rem] text-muted">
           {items.map((d) => <span key={d.key} className="line-clamp-2 flex-1 px-0.5 pt-1 text-center leading-tight"><Val>{d.label}</Val></span>)}
         </div>

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { sesion } from "./ayuda";
 
 // Ventas reales de SAP: el agente sube el CSV del mes y el CRM las muestra en Indicadores (con las
@@ -34,6 +34,10 @@ const subirVentas = () => {
   });
 };
 
+// En «Clientes que más compraron» la fila del cliente filtra los demás tableros y su flecha abre las sucursales.
+const cliente = (zona: Locator, nombre: RegExp) => zona.getByTestId("cliente").filter({ hasText: nombre });
+const sucursales = (zona: Locator, nombre: RegExp) => zona.getByRole("button", { name: new RegExp(`Ver sucursales de .*${nombre.source}`, "i") });
+
 test.describe("ventas reales de SAP", () => {
   test("la dirección ve el total con las sucursales agrupadas; el detalle, al abrir el grupo", async ({ browser }) => {
     expect(subirVentas()).toMatch(/2 meses actualizados, 6 líneas/);
@@ -46,26 +50,26 @@ test.describe("ventas reales de SAP", () => {
     await expect(ventas.getByRole("heading", { name: "Ventas reales (SAP)" })).toBeVisible();
     // 5 + 3 + 2,5 − 0,5 + 4 = 14 millones: «Excluido», la nota crédito y la venta de Exterior cuentan.
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
-    const grupo = ventas.getByRole("button", { name: /MAXI S A S/ });
+    const grupo = cliente(ventas, /MAXI S A S/);
     await expect(grupo).toContainText("2 sucursales");
     await expect(ventas.getByText("MAXI S A S ACACIAS")).toHaveCount(0);
-    await grupo.click();
+    await sucursales(ventas, /MAXI S A S/).click();
     await expect(ventas.getByText("MAXI S A S ACACIAS")).toBeVisible();
     await expect(ventas.getByText(/CN900100200-74 · CAMILA ASESORA/)).toBeVisible();
     // Un cliente que ya es cuenta del CRM sale con el nombre del CRM y enlaza a su ficha.
-    await ventas.getByRole("button", { name: /Almacenes Casa Viva/ }).click();
+    await sucursales(ventas, /Almacenes Casa Viva/).click();
     await ventas.getByRole("link", { name: "ALMACENES CASA VIVA S.A." }).click();
     await expect(admin.getByRole("heading", { name: "Ventas facturadas, últimos 12 meses" })).toBeVisible();
 
     // Crecimiento frente a las mismas fechas del año anterior: el grupo duplicó (4 → 8 millones) y Casa Viva es nuevo.
     await admin.goto("/indicadores");
     await expect(ventas.getByText(/Frente al mismo periodo del año anterior/)).toBeVisible();
-    await expect(ventas.getByRole("button", { name: /MAXI S A S/ })).toContainText("+100 %");
-    await expect(ventas.getByRole("button", { name: /Almacenes Casa Viva/ })).toContainText("Nuevo");
+    await expect(cliente(ventas, /MAXI S A S/)).toContainText("+100 %");
+    await expect(cliente(ventas, /Almacenes Casa Viva/)).toContainText("Nuevo");
     // Al abrir el grupo, cada sucursal trae el suyo: Acacias creció 25 % y la de Ibagué es nueva.
-    await ventas.getByRole("button", { name: /MAXI S A S/ }).click();
+    await sucursales(ventas, /MAXI S A S/).click();
     await expect(ventas.getByRole("listitem").filter({ hasText: "CN900100200-67" }).last()).toContainText("+25 %");
-    await ventas.getByRole("button", { name: /MAXI S A S/ }).click();
+    await sucursales(ventas, /MAXI S A S/).click();
 
     // Los gráficos se filtran entre sí: al tocar un canal, las zonas y los clientes son los de ese canal.
     const canales = ventas.getByRole("list", { name: "Ventas facturadas por canal" });
@@ -73,7 +77,7 @@ test.describe("ventas reales de SAP", () => {
     await expect(zonas.getByRole("button")).toHaveCount(3);
     await canales.getByRole("button", { name: /Canal Constructores/ }).click();
     await expect(ventas.getByRole("button", { name: /MAXI S A S/ })).toHaveCount(0);
-    await expect(ventas.getByRole("button", { name: /Almacenes Casa Viva/ })).toBeVisible();
+    await expect(cliente(ventas, /Almacenes Casa Viva/)).toBeVisible();
     await expect(zonas.getByRole("button")).toHaveCount(1);
     await expect(ventas.getByText(/2 facturas · 1 clientes/)).toBeVisible();
     // El gráfico de canales sigue completo, con el elegido marcado.
@@ -83,16 +87,16 @@ test.describe("ventas reales de SAP", () => {
     await ventas.getByRole("button", { name: "Quitar filtro Canal Constructores" }).click();
     await canales.getByRole("button", { name: /Canal Distribución/ }).click();
     await zonas.getByRole("button", { name: /TOLIMA GRANDE/ }).click();
-    await expect(ventas.getByRole("button", { name: /MAXI S A S IBAGUE/ })).toBeVisible();
+    await expect(cliente(ventas, /MAXI S A S IBAGUE/)).toBeVisible();
     await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
     await ventas.getByRole("button", { name: "Quitar filtros" }).click();
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
 
     // Participación: el grupo MAXI vendió 8 de 14 millones (57 %); dentro del grupo, Acacias es 5 de 8 (63 %).
-    await expect(ventas.getByRole("button", { name: /MAXI S A S/ }).getByTestId("participacion")).toHaveText("57 %");
-    await ventas.getByRole("button", { name: /MAXI S A S/ }).click();
+    await expect(cliente(ventas, /MAXI S A S/).getByTestId("participacion")).toHaveText("57 %");
+    await sucursales(ventas, /MAXI S A S/).click();
     await expect(ventas.getByRole("listitem").filter({ hasText: "CN900100200-67" }).last().getByTestId("participacion-sucursal")).toHaveText("63 %");
-    await ventas.getByRole("button", { name: /MAXI S A S/ }).click();
+    await sucursales(ventas, /MAXI S A S/).click();
     // Por familia de productos: Baño 7 de 14 millones y Cocinas los otros 7.
     const familias = ventas.getByRole("list", { name: "Ventas facturadas por familia de productos" });
     await expect(familias.getByRole("listitem").filter({ hasText: "BAÑO" })).toContainText("50 %");
@@ -116,6 +120,9 @@ test.describe("ventas reales de SAP", () => {
     await paises.getByRole("button", { name: /Panamá/ }).click();
     await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toContainText("ISTMO HOME CENTER");
     await expect(mapa.getByRole("button", { name: "Panamá, 100 %" })).toHaveAttribute("aria-pressed", "true");
+    // … y los demás tableros muestran solo lo de ese país.
+    await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
+    await expect(familias.getByRole("button")).toHaveCount(1);
     await expect.poll(async () => Number((await mapa.getAttribute("viewBox"))!.split(" ")[2])).toBeLessThan(200);
     await ventas.getByRole("button", { name: "Volver a América" }).click();
     await expect(paises.getByRole("button")).toHaveCount(1);
@@ -133,6 +140,30 @@ test.describe("ventas reales de SAP", () => {
     await admin.getByLabel("Mercado", { exact: true }).selectOption("all");
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
 
+    // Todos los tableros se filtran entre sí. Al tocar la familia Cocinas: quedan sus 2 facturas, sus 2 clientes y
+    // solo el canal que las vendió; el tablero de familias sigue completo para elegir otra.
+    await familias.getByRole("button", { name: /COCINAS/ }).click();
+    await expect(ventas.getByText(/2 facturas · 2 clientes/)).toBeVisible();
+    await expect(familias.getByRole("button")).toHaveCount(2);
+    await expect(canales.getByRole("button")).toHaveCount(1);
+    await expect(cliente(ventas, /Almacenes Casa Viva/)).toHaveCount(0);
+    await expect(ventas.getByRole("button", { name: "Quitar filtro COCINAS" })).toBeVisible();
+    await ventas.getByRole("button", { name: "Quitar filtros" }).click();
+    await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
+    // Al tocar un cliente: las familias, los subgrupos y los asesores son los de ese cliente; la lista de clientes
+    // sigue completa. Casa Viva solo compró Baño, por el canal Constructores, con Luis.
+    await cliente(ventas, /Almacenes Casa Viva/).click();
+    await expect(ventas.getByText(/2 facturas · 1 clientes/)).toBeVisible();
+    await expect(familias.getByRole("button")).toHaveCount(1);
+    await expect(familias.getByRole("button", { name: /BAÑO/ })).toBeVisible();
+    await expect(asesores.getByRole("button")).toHaveCount(1);
+    await expect(ventas.getByRole("list", { name: "Clientes que más compraron" }).getByRole("button", { pressed: true })).toHaveCount(1);
+    await expect(cliente(ventas, /MAXI S A S/)).toBeVisible();
+    await ventas.getByRole("button", { name: /Quitar filtro Almacenes Casa Viva/i }).click();
+    await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
+    // El asesor sale con su usuario del CRM.
+    await expect(asesores.getByRole("button", { name: /LUIS DEMO/ })).toContainText("Luis Demo");
+
     // Cada vendedor de SAP queda relacionado con el usuario del mismo nombre, y se puede cambiar.
     await admin.goto("/configuracion/sap");
     await expect(admin.getByLabel("Usuario del CRM para LUIS DEMO")).toHaveValue(/.+/);
@@ -144,7 +175,7 @@ test.describe("ventas reales de SAP", () => {
     await asesora.goto("/indicadores");
     const suyas = asesora.getByRole("region", { name: "Ventas reales (SAP)" });
     await expect(suyas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
-    await expect(suyas.getByRole("button", { name: /MAXI S A S IBAGUE/ })).toBeVisible();
+    await expect(cliente(suyas, /MAXI S A S IBAGUE/)).toBeVisible();
     await expect(suyas.getByText("2 sucursales")).toHaveCount(0);
   });
 });

@@ -48,6 +48,12 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   await expect(composicion.getByRole("link", { name: "Zona", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(composicion.getByRole("cell", { name: "ANTIOQUIA", exact: true })).toBeVisible();
   await expect(composicion.getByRole("columnheader", { name: "Participación" })).toBeVisible();
+  // La flecha de una fila la abre en sus clientes, con las mismas tres capas.
+  await composicion.getByRole("button", { name: "ANTIOQUIA" }).click();
+  await expect(composicion.getByTestId("cliente-del-corte").first()).toBeVisible();
+  await expect(composicion.getByTestId("cliente-del-corte").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toBeVisible();
+  await composicion.getByRole("button", { name: "ANTIOQUIA" }).click();
+  await expect(composicion.getByTestId("cliente-del-corte")).toHaveCount(0);
   await composicion.getByRole("link", { name: "Canal", exact: true }).click();
   await expect(composicion.getByRole("link", { name: "Canal", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(composicion.getByRole("cell", { name: "Canal Constructores", exact: true })).toBeVisible();

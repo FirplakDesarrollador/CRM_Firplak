@@ -1542,6 +1542,25 @@ tr[data-peek] > td { background: var(--brand-soft); }
   :root:not([data-theme="light"]) { --table-head: #12161b; }
 }
 
+/* Línea de tendencia de los gráficos de columnas: naranja suave con un brillo apenas perceptible, para que acompañe
+   a las columnas sin competir con ellas. */
+.chart-tendencia line {
+  stroke: #f2a868;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 3px rgba(242, 168, 104, 0.45));
+}
+.chart-tendencia-muestra {
+  display: inline-block;
+  width: 1.1rem;
+  height: 2px;
+  border-radius: 2px;
+  background: #f2a868;
+  box-shadow: 0 0 4px rgba(242, 168, 104, 0.5);
+  vertical-align: middle;
+}
+
 /* Solo brillo, sin cambiar de tamaño: el punto es un botón y su borde no debe moverse. */
 @keyframes mapa-pulso {
   0%, 100% { opacity: 0.45; }

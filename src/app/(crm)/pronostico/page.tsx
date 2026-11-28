@@ -308,7 +308,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
         </p>
       </section>
 
-      <RealBreakdown t={t} rows={breakdown}
+      <RealBreakdown rows={breakdown} periodType={type} periodStart={start} dimension={cut.dimension} userId={seesAll ? null : user.id}
         tabs={CUTS.map((c) => ({ id: c.id, label: t(c.label), href: `${qs({ corte: c.id })}#composicion`, active: c.id === cut.id }))}
         note={cut.id === "grupo" ? t("Subgrupo del cliente en SAP. Los constructores del mercado nacional van por el segmento del pedido o de la venta.")
           : cut.id === "pais" ? t("Solo el mercado internacional: el país es el territorio del cliente en SAP.")

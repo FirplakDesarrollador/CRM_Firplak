@@ -3,6 +3,7 @@
 const numberFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const integerFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const oneDecimalFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+const twoDecimalFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const negative = (text: string, n: number) => (n < 0 ? `(${text})` : text);
 
@@ -40,6 +41,18 @@ export function formatMillions(value: number | string | null | undefined) {
   const abs = Math.abs(n) / 1e6;
   const text = abs >= 100 ? integerFmt.format(abs) : oneDecimalFmt.format(abs);
   return { value: negative(text, n), unit: "Millones COP" };
+}
+
+/** Dólares abreviados, para las ventas del mercado internacional: «US$1.35 M», «US$420 mil». */
+export function formatCompactUsd(value: number | string | null | undefined) {
+  if (value === null || value === undefined) return "—";
+  const n = Number(value);
+  const abs = Math.abs(n);
+  let text: string;
+  if (abs >= 1e6) text = `US$${(abs >= 1e8 ? integerFmt : twoDecimalFmt).format(abs / 1e6)} M`;
+  else if (abs >= 1e3) text = `US$${integerFmt.format(abs / 1e3)} mil`;
+  else text = `US$${integerFmt.format(abs)}`;
+  return negative(text, n);
 }
 
 /** Abreviado para espacios reducidos: "$3,684 M", "$850 mil". */
