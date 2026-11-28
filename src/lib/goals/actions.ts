@@ -91,10 +91,12 @@ export async function saveStatDismissal(unitKey: string, month: string, dismisse
 export type BreakdownCustomer = { key: string; name: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 
 /** Clientes de una fila de la composición del pronóstico (un corte y su valor), con sus capas. */
-export async function loadBreakdownCustomers(periodType: GoalPeriodType, start: string, dimension: string, key: string, userId: string | null): Promise<BreakdownCustomer[]> {
+export async function loadBreakdownCustomers(periodType: GoalPeriodType, start: string, dimension: string, key: string, userId: string | null,
+  market: string | null = null, channel: string | null = null): Promise<BreakdownCustomer[]> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("forecast_real_breakdown_customers", {
     p_period_type: periodType, p_period_start: start, p_dimension: dimension, p_key: key, p_user: userId ?? undefined,
+    p_market: market === "nacional" || market === "internacional" ? market : undefined, p_channel: channel ?? undefined,
   });
   return (data ?? []).map((r) => ({ key: r.key, name: r.name, invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) }));
 }

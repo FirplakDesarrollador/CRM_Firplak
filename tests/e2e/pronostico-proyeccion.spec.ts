@@ -25,6 +25,8 @@ const lineas = (mes: string, k: number) => [
   ...(k === 4 ? [`${mes}-09,x,${mes.slice(0, 4)},7799,Nacional,ANTIOQUIA,Antioquia,Canal Distribución,LUIS DEMO,CN800900200,DEPOSITO OCASIONAL,6000000,Detallistas Regional,N/A,BAÑO,PT,`] : []),
   ...([9, 5, 1].includes(k) ? [exterior(mes, `78${k}1`, "CE800700100", "ISLA DEPOT LIMITED", "Jamaica", 30000000)] : []),
   ...([11, 8, 5].includes(k) ? [exterior(mes, `79${k}1`, "CE800700200", "ANDES TRADING CIA", "Ecuador", 20000000)] : []),
+  // Una sola compra en los 12 meses: no se proyecta uno por uno, queda «fuera del análisis».
+  ...(k === 11 ? [exterior(mes, "7701", "CE800700300", "CARIBE UNICO LTD", "Aruba", 5000000)] : []),
 ];
 const nacional = (mes: string, i: number) =>
   `${mes}-28,x,${mes.slice(0, 4)},77${i}1,Nacional,ANTIOQUIA,Antioquia,Canal Distribución,LUIS DEMO,CN800900100-01,FERRETERIA PROYECTADA NORTE,12000000,Detallistas Regional,N/A,BAÑO,PT,`;
@@ -47,7 +49,7 @@ test.describe("proyección estadística del pronóstico", () => {
   test.afterAll(() => { subir(false); });
 
   test("la dirección ve la proyección de Distribución como una capa aparte, con su explicación y sus clientes", async ({ browser }) => {
-    expect(subir(true)).toMatch(/8 meses actualizados, 11 líneas/);
+    expect(subir(true)).toMatch(/8 meses actualizados, 12 líneas/);
     const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
     // El mes siguiente: todavía sin nada puesto, cada cliente proyecta su promedio.
     await page.goto(`/pronostico?tipo=month&inicio=${mesDe(1)}-01`);
@@ -76,11 +78,16 @@ test.describe("proyección estadística del pronóstico", () => {
     await expect(seccion.getByRole("list", { name: "Leyenda" })).toContainText("Proyección estadística");
     await seccion.getByText("Ver datos en tabla").click();
     await expect(seccion.getByRole("columnheader", { name: "Proyección estadística" })).toBeVisible();
-    // En la composición por canal, Distribución trae la proyección y se abre en sus clientes.
+    // En la composición por canal, Distribución trae la proyección y se abre en sus mercados; por vendedor, en sus clientes.
     const composicion = page.getByRole("region", { name: "Composición del pronóstico" });
     await composicion.getByRole("link", { name: "Canal", exact: true }).click();
     await expect(composicion.getByRole("columnheader", { name: "Proyección estadística" })).toBeVisible();
     await composicion.getByRole("button", { name: "Canal Distribución" }).click();
+    await expect(composicion.getByTestId("mercado-del-corte").filter({ hasText: /^Nacional/ })).toBeVisible();
+    await composicion.getByLabel("Canal", { exact: true }).selectOption("Canal Distribución");
+    await expect(page).toHaveURL(/canal=Canal/);
+    await composicion.getByRole("link", { name: "Vendedor", exact: true }).click();
+    await composicion.getByRole("button", { name: "LUIS DEMO" }).click();
     await expect(composicion.getByTestId("cliente-del-corte").filter({ hasText: "FERRETERIA PROYECTADA NORTE" })).toBeVisible();
     // Un mes que ya pasó no lleva proyección.
     await page.goto(`/pronostico?tipo=month&inicio=${mesDe(-1)}-01`);
@@ -112,6 +119,13 @@ test.describe("proyección estadística del pronóstico", () => {
     await lista.getByLabel("Solo los que deben pedir ya").check();
     await expect(lista.getByTestId("cliente-por-pedir")).toHaveCount(1);
     await lista.getByLabel("Solo los que deben pedir ya").uncheck();
+    // Fuera del análisis: el que compró una sola vez en 12 meses no se proyecta uno por uno y sale en su lista.
+    await expect(lista.getByTestId("cliente-por-pedir").filter({ hasText: "CARIBE UNICO LTD" })).toHaveCount(0);
+    await expect(page.getByTestId("por-pedir-fuera")).not.toHaveText("0");
+    const fuera = page.getByRole("region", { name: "Fuera del análisis" }).getByTestId("cliente-fuera").filter({ hasText: "CARIBE UNICO LTD" });
+    await expect(fuera).toContainText("Nuevo");
+    await expect(fuera).toContainText("Aruba");
+    await expect(fuera).toContainText("11 meses sin comprar");
     // Baja del mes en curso: deja de proyectarse este mes y pasa al siguiente.
     const antes = await atrasado.getByTestId("le-toca").innerText();
     await atrasado.getByLabel("Razón · ANDES TRADING CIA").fill("Confirmó que pide el otro mes");

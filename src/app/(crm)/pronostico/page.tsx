@@ -22,6 +22,7 @@ import { saveForecastAdjustment, takeForecastSnapshot } from "@/lib/goals/action
 import { makeT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/session";
+import { INDUSTRIES } from "@/lib/objects/picklists";
 
 import { Val } from "@/components/ui/Val";
 export const metadata: Metadata = { title: "Pronóstico" };
@@ -46,6 +47,9 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   const start = periodStart(type, typeof sp.inicio === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.inicio) ? sp.inicio : todayISO());
   const end = periodEnd(type, start);
 
+  // Filtros de la composición: mercado y canal.
+  const market = sp.mercado === "nacional" || sp.mercado === "internacional" ? sp.mercado : null;
+  const channel = typeof sp.canal === "string" && INDUSTRIES.includes(sp.canal) ? sp.canal : null;
   const supabase = await createClient();
   // Pronóstico con lo real de SAP: la compañía para quien ve todas las ventas; si no, lo propio.
   const seesAll = user.access.isAdmin || can(user.access, "opportunities", "view_all");
@@ -63,7 +67,8 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
     // Pedidos y entregas vencidos hace más de 30 días: no suman al pronóstico, se listan para revisarlos en SAP.
     supabase.rpc("forecast_stale_backlog", seesAll ? {} : { p_user: user.id }),
     // El pronóstico real repartido por zona, canal, subgrupo o segmento, vendedor y país.
-    supabase.rpc("forecast_real_breakdown", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }) }),
+    supabase.rpc("forecast_real_breakdown", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }),
+      ...(market ? { p_market: market } : {}), ...(channel ? { p_channel: channel } : {}) }),
     // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.
     supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
     // De dónde sale la proyección estadística: por cliente o bolsa, su promedio, lo ya puesto y lo que falta.
@@ -79,8 +84,15 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
     { id: "pais", dimension: "country", label: "País" },
   ] as const;
   const cut = CUTS.find((c) => c.id === sp.corte) ?? CUTS[0];
-  const breakdown = (breakdownRows ?? []).filter((r) => r.dimension === cut.dimension)
-    .map((r) => ({ key: r.key, invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) }));
+  const layers = (r: NonNullable<typeof breakdownRows>[number]) => ({ invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) });
+  const breakdown = (breakdownRows ?? []).filter((r) => r.dimension === cut.dimension).map((r) => ({ key: r.key, ...layers(r) }));
+  // Cada canal, abierto en mercado nacional e internacional.
+  const channelMarkets: Record<string, { key: string; invoiced: number; backlog: number; opportunities: number; projected: number }[]> = {};
+  for (const r of (breakdownRows ?? []).filter((x) => x.dimension === "channel_market")) {
+    const [ch, mk] = r.key.split("|");
+    (channelMarkets[ch] ??= []).push({ key: mk, ...layers(r) });
+  }
+  for (const list of Object.values(channelMarkets)) list.sort((a, b) => a.key.localeCompare(b.key) * -1);
   const stale = (staleRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) }));
   const staleTotal = stale.reduce((n, r) => n + r.amount, 0);
   // Acumulado día a día: lo facturado hasta cada día y lo que se espera facturar hasta él.
@@ -348,7 +360,9 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
       </section>
 
       <RealBreakdown rows={breakdown} periodType={type} periodStart={start} dimension={cut.dimension} userId={seesAll ? null : user.id}
-        tabs={CUTS.map((c) => ({ id: c.id, label: t(c.label), href: `${qs({ corte: c.id })}#composicion`, active: c.id === cut.id }))}
+        tabs={CUTS.map((c) => ({ id: c.id, label: t(c.label), href: `${qs({ corte: c.id, ...(market ? { mercado: market } : {}), ...(channel ? { canal: channel } : {}) })}#composicion`, active: c.id === cut.id }))}
+        filters={{ market, channel, channels: INDUSTRIES, baseHref: qs({ corte: cut.id }) }}
+        expand={cut.id === "zona" ? "none" : cut.id === "canal" ? "markets" : "customers"} markets={channelMarkets}
         note={cut.id === "grupo" ? t("Subgrupo del cliente en SAP. Los constructores del mercado nacional van por el segmento del pedido o de la venta.")
           : cut.id === "pais" ? t("Solo el mercado internacional: el país es el territorio del cliente en SAP.")
             : t("Los pedidos y entregas abiertos se clasifican con el maestro de clientes de SAP.")} />

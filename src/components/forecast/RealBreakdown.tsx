@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
@@ -12,7 +13,11 @@ import { REAL_LAYERS, layerBackground } from "./real-layers";
 export type BreakdownRow = { key: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 export type BreakdownTab = { id: string; label: string; href: string; active: boolean };
 
+export type BreakdownFilters = { market: "nacional" | "internacional" | null; channel: string | null; channels: string[]; baseHref: string };
+
 const MAX_ROWS = 15;
+/** El segmento de un constructor se guarda con su prefijo; en pantalla va solo el segmento. */
+const cleanKey = (key: string) => key.replace(/^Constructores · /, "");
 const total = (r: BreakdownRow) => r.invoiced + r.backlog + r.opportunities + r.projected;
 const pct = (part: number, whole: number) => {
   if (!(whole > 0) || !(part > 0)) return "—";
@@ -36,11 +41,20 @@ function Layers({ row, max, label }: { row: BreakdownRow; max: number; label: st
  * con sus capas en una barra y en cifras, su total y su participación. Las pestañas cambian el corte, y la flecha
  * de cada fila la abre en sus clientes.
  */
-export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimension, userId }: {
+export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimension, userId, filters, expand, markets }: {
   rows: BreakdownRow[]; tabs: BreakdownTab[]; note?: string;
   periodType: "month" | "quarter" | "year"; periodStart: string; dimension: string; userId: string | null;
+  filters: BreakdownFilters;
+  /** Qué abre la flecha de cada fila: sus clientes, su reparto por mercado (ya cargado) o nada. */
+  expand: "customers" | "markets" | "none"; markets?: Record<string, BreakdownRow[]>;
 }) {
   const t = useT();
+  const router = useRouter();
+  const go = (patch: { market?: string; channel?: string }) => {
+    const market = patch.market ?? filters.market ?? "";
+    const channel = patch.channel ?? filters.channel ?? "";
+    router.push(`${filters.baseHref}${market ? `&mercado=${market}` : ""}${channel ? `&canal=${encodeURIComponent(channel)}` : ""}#composicion`, { scroll: false });
+  };
   const [open, setOpen] = useState<Record<string, BreakdownCustomer[] | "loading">>({});
   const [, start] = useTransition();
   const sorted = [...rows].sort((a, b) => total(b) - total(a));
@@ -56,9 +70,10 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
   const layersLabel = (r: BreakdownRow) => REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(r[l.key])}`).join(", ");
   const toggle = (key: string) => {
     if (open[key]) return setOpen(({ [key]: _closed, ...others }) => others);
+    if (expand === "markets") return setOpen((prev) => ({ ...prev, [key]: (markets?.[key] ?? []).map((m) => ({ ...m, name: m.key })) }));
     setOpen((prev) => ({ ...prev, [key]: "loading" }));
     start(async () => {
-      const customers = await loadBreakdownCustomers(periodType, periodStart, dimension, key, userId).catch(() => []);
+      const customers = await loadBreakdownCustomers(periodType, periodStart, dimension, key, userId, filters.market, filters.channel).catch(() => []);
       setOpen((prev) => (prev[key] ? { ...prev, [key]: customers } : prev));
     });
   };
@@ -66,6 +81,17 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
     <section id="composicion" className="card scroll-mt-24" aria-label={t("Composición del pronóstico")}>
       <div className="card-header flex-wrap gap-2">
         <h2 className="card-title"><Tr>Composición del pronóstico</Tr></h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="select select-compact w-auto" aria-label={t("Mercado")} value={filters.market ?? ""} onChange={(e) => go({ market: e.target.value })}>
+            <option value="">{t("Todos los mercados")}</option>
+            <option value="nacional">{t("Nacional")}</option>
+            <option value="internacional">{t("Internacional")}</option>
+          </select>
+          <select className="select select-compact w-auto" aria-label={t("Canal")} value={filters.channel ?? ""} onChange={(e) => go({ channel: e.target.value })}>
+            <option value="">{t("Todos los canales")}</option>
+            {filters.channels.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
         <nav aria-label={t("Corte")} className="segmented max-w-full flex-wrap">
           {tabs.map((tab) => (
             <Link key={tab.id} href={tab.href} scroll={false} aria-current={tab.active ? "page" : undefined}
@@ -94,11 +120,12 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
                 return [
                   <tr key={r.key}>
                     <td className="max-w-[12rem] font-medium sm:max-w-64">
-                      {r.rest ? <span className="block truncate pl-7" title={r.key}>{r.key}</span> : (
-                        <button type="button" onClick={() => toggle(r.key)} aria-expanded={Boolean(detail)} title={t(detail ? "Ocultar clientes" : "Ver clientes")}
+                      {r.rest || expand === "none" ? <span className={`block truncate ${expand === "none" ? "" : "pl-7"}`} title={cleanKey(r.key)}>{cleanKey(r.key)}</span> : (
+                        <button type="button" onClick={() => toggle(r.key)} aria-expanded={Boolean(detail)}
+                          title={t(expand === "markets" ? (detail ? "Ocultar mercados" : "Ver mercados") : (detail ? "Ocultar clientes" : "Ver clientes"))}
                           className="flex w-full items-center gap-1.5 rounded-md py-0.5 text-left hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)]">
                           {detail ? <ChevronDown size={15} className="shrink-0 text-muted" aria-hidden /> : <ChevronRight size={15} className="shrink-0 text-muted" aria-hidden />}
-                          <span className="truncate">{r.key}</span>
+                          <span className="truncate">{cleanKey(r.key)}</span>
                         </button>
                       )}
                     </td>
@@ -110,12 +137,12 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
                   detail === "loading" ? (
                     <tr key={`${r.key}/cargando`}><td colSpan={8} className="py-2 pl-9 text-xs text-muted"><Tr>Cargando…</Tr></td></tr>
                   ) : Array.isArray(detail) ? (detail.length === 0
-                    ? <tr key={`${r.key}/vacio`}><td colSpan={8} className="py-2 pl-9 text-xs text-muted"><Tr>Sin clientes en el periodo.</Tr></td></tr>
+                    ? <tr key={`${r.key}/vacio`}><td colSpan={8} className="py-2 pl-9 text-xs text-muted"><Tr>{expand === "markets" ? "Sin datos en el periodo." : "Sin clientes en el periodo."}</Tr></td></tr>
                     : detail.map((c) => {
                       const cs = total(c);
                       return (
-                        <tr key={`${r.key}/${c.key}`} className="bg-[color-mix(in_srgb,var(--brand)_3%,transparent)] text-sm" data-testid="cliente-del-corte">
-                          <td className="max-w-[12rem] truncate pl-9 sm:max-w-64" title={c.name}>{c.name}</td>
+                        <tr key={`${r.key}/${c.key}`} className="bg-[color-mix(in_srgb,var(--brand)_3%,transparent)] text-sm" data-testid={expand === "markets" ? "mercado-del-corte" : "cliente-del-corte"}>
+                          <td className="max-w-[12rem] truncate pl-9 sm:max-w-64" title={c.name}>{expand === "markets" ? t(c.name) : c.name}</td>
                           <td className="hidden sm:table-cell"><Layers row={c} max={max} label={layersLabel(c)} /></td>
                           {REAL_LAYERS.map((l) => <td key={l.key} className="num hidden text-right md:table-cell" title={formatCurrency(c[l.key])}>{c[l.key] ? formatCompactCurrency(c[l.key]) : "—"}</td>)}
                           <td className="num text-right" title={formatCurrency(cs)}>{formatCompactCurrency(cs)}</td>
@@ -130,7 +157,9 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
           </table>
         </div>
       )}
-      {note && <p className="px-4 pb-3 pt-2 text-xs text-muted">{note} <Tr>La flecha de cada fila la abre en sus clientes (hasta 25); su porcentaje es dentro de la fila.</Tr></p>}
+      {note && <p className="px-4 pb-3 pt-2 text-xs text-muted">{note}{" "}
+        {expand === "customers" && <Tr>La flecha de cada fila la abre en sus clientes (hasta 25); su porcentaje es dentro de la fila.</Tr>}
+        {expand === "markets" && <Tr>La flecha de cada canal lo abre en mercado nacional e internacional; su porcentaje es dentro del canal.</Tr>}</p>}
     </section>
   );
 }

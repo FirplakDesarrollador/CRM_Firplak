@@ -49,19 +49,36 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   await expect(composicion.getByRole("cell", { name: "ANTIOQUIA", exact: true })).toBeVisible();
   await expect(composicion.getByRole("columnheader", { name: "Participación" })).toBeVisible();
   // La flecha de una fila la abre en sus clientes, con las mismas tres capas.
-  await composicion.getByRole("button", { name: "ANTIOQUIA" }).click();
-  await expect(composicion.getByTestId("cliente-del-corte").first()).toBeVisible();
-  await expect(composicion.getByTestId("cliente-del-corte").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toBeVisible();
-  await composicion.getByRole("button", { name: "ANTIOQUIA" }).click();
-  await expect(composicion.getByTestId("cliente-del-corte")).toHaveCount(0);
+  // La hoja de zona no se abre en clientes.
+  await expect(composicion.getByRole("button", { name: "ANTIOQUIA" })).toHaveCount(0);
   await composicion.getByRole("link", { name: "Canal", exact: true }).click();
   await expect(composicion.getByRole("link", { name: "Canal", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(composicion.getByRole("cell", { name: "Canal Constructores", exact: true })).toBeVisible();
+  // Cada canal se abre en mercado nacional e internacional, no en clientes.
+  await composicion.getByRole("button", { name: "Canal Constructores" }).click();
+  await expect(composicion.getByTestId("mercado-del-corte").filter({ hasText: /^Nacional/ })).toBeVisible();
+  await expect(composicion.getByTestId("cliente-del-corte")).toHaveCount(0);
   await composicion.getByRole("link", { name: "Subgrupo o segmento" }).click();
-  await expect(composicion.getByRole("cell", { name: "Constructores · Vivienda No VIS", exact: true })).toBeVisible();
+  await expect(composicion.getByRole("cell", { name: "Vivienda No VIS", exact: true })).toBeVisible();
+  await expect(composicion).not.toContainText("Constructores ·");
   await expect(composicion).toContainText("Los constructores del mercado nacional van por el segmento del pedido o de la venta");
   await composicion.getByRole("link", { name: "Vendedor", exact: true }).click();
   await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toBeVisible();
+  // El vendedor se abre en sus clientes, y los filtros de mercado y canal aplican a la hoja y a sus clientes.
+  await composicion.getByRole("button", { name: "VENDEDOR DEMO" }).click();
+  await expect(composicion.getByTestId("cliente-del-corte").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toBeVisible();
+  await composicion.getByRole("button", { name: "VENDEDOR DEMO" }).click();
+  await expect(composicion.getByTestId("cliente-del-corte")).toHaveCount(0);
+  await composicion.getByLabel("Canal", { exact: true }).selectOption("Canal Constructores");
+  await expect(page).toHaveURL(/canal=Canal/);
+  await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toBeVisible();
+  await composicion.getByLabel("Mercado", { exact: true }).selectOption("internacional");
+  await expect(page).toHaveURL(/mercado=internacional/);
+  await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toHaveCount(0);
+  await composicion.getByLabel("Mercado", { exact: true }).selectOption("");
+  await expect(page).not.toHaveURL(/mercado=/);
+  await composicion.getByLabel("Canal", { exact: true }).selectOption("");
+  await expect(page).not.toHaveURL(/canal=|mercado=/);
   await composicion.getByRole("link", { name: "País", exact: true }).click();
   await expect(composicion).toContainText("Solo el mercado internacional");
   // Mes: barras acumuladas por semana, y la última termina en el pronóstico del periodo.

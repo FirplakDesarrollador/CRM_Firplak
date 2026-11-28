@@ -4953,11 +4953,31 @@ export type Database = {
           close_date: string
         }[]
       }
+      forecast_outside_customers: {
+        Args: {
+          p_user?: string
+        }
+        Returns: {
+          unit_key: string
+          name: string
+          country: string
+          seller: string
+          reason: string
+          first_month: string
+          last_month: string
+          months_since: number
+          purchase_months: number
+          sales_12: number
+          sales_total: number
+        }[]
+      }
       forecast_real_breakdown: {
         Args: {
           p_period_type: string
           p_period_start: string
           p_user?: string
+          p_market?: string
+          p_channel?: string
         }
         Returns: {
           dimension: string
@@ -4976,6 +4996,8 @@ export type Database = {
           p_key: string
           p_user?: string
           p_top?: number
+          p_market?: string
+          p_channel?: string
         }
         Returns: {
           key: string

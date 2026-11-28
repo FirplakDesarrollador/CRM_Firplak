@@ -2959,7 +2959,7 @@ await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y p
   assert.deepEqual((await clientesDe('group', 'Constructores · Vivienda VIS')).map((c) => [c.key, c.b]), [['CN701', 700]]);
   assert.deepEqual((await clientesDe('zone', 'COSTA ATLÁNTICA')).map((c) => [c.key, c.b]), [['CN750', 250]]);
   assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_real_breakdown_customers('year', $1::date, 'zone', 'ANTIOQUIA')`, [ini])))[0].n, 0);
-  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_breakdown_customers(text, date, text, text, uuid, int)', 'execute') ok`))[0].ok, false);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_breakdown_customers(text, date, text, text, uuid, int, text, text)', 'execute') ok`))[0].ok, false);
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_real_rows(text, date, uuid)', 'execute') ok`))[0].ok, false);
   // Por persona: lo de su vendedor de SAP, sin lo del otro.
   const mio = await corte(admin.id);
@@ -2969,7 +2969,7 @@ await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y p
   // Un asesor no ve la compañía ni a otra persona.
   assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_real_breakdown('year', $1::date)`, [ini])))[0].n, 0);
   assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_real_breakdown('year', $1::date, $2)`, [ini, admin.id])))[0].n, 0);
-  for (const f of ['forecast_real_breakdown(text, date, uuid)', 'sap_agent_customers_load(uuid, jsonb, boolean)']) {
+  for (const f of ['forecast_real_breakdown(text, date, uuid, text, text)', 'sap_agent_customers_load(uuid, jsonb, boolean)']) {
     assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
   }
   await db.exec(`delete from sap_backlog; update sap_backlog_state set batch = null, row_count = 0, loaded_at = null; delete from sap_customers;
@@ -3134,6 +3134,9 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   await venta('CEQ200-02', 'Periódico al día 2', 'Jamaica', 'VEND EXT A', [4], 20);
   await venta('CEO300', 'Periódico atrasado', 'Ecuador', 'VEND EXT B', [5, 8, 11], 200);
   await venta('CEX400', 'Ocasional del exterior', 'Ecuador', 'VEND EXT B', [3], 120);
+  // Fuera de la ventana de 12 meses: el ocasional ya había comprado hace 14, y otro compró hace 15 y 20 y no volvió.
+  await venta('CEX400', 'Ocasional del exterior', 'Ecuador', 'VEND EXT B', [14], 80);
+  await venta('CEV500', 'Inactivo del exterior', 'Perú', 'VEND EXT A', [15, 20], 500);
   // Una venta de hoy de otro canal: el archivo de ventas va al día.
   await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount)
            values ($1::date, 'INTHOY', 'Factura', 'CENTRO', 'Cundinamarca', 'Canal Constructores', 'VEND EXT B', 'CNZ999', 'Constructora', 1)`, [hoy]);
@@ -3166,6 +3169,27 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   // En la composición sale por país, como mercado internacional.
   const paises = Object.fromEntries((await as(admin, () => q(`select key, projected::float y from forecast_real_breakdown('month', $1::date) where dimension = 'country' and projected > 0`, [m3]))).map((r) => [r.key, r.y]));
   cerca(paises.Jamaica, 920 / 3); cerca(paises.Panamá, 120);
+  // Filtros de la composición: por mercado y por canal; y cada canal abierto en nacional e internacional.
+  const comp = async (mercado, canal) => Object.fromEntries((await as(admin, () => q(`select dimension || '/' || key k, projected::float y from forecast_real_breakdown('month', $1::date, null, $2, $3)`, [m3, mercado, canal]))).map((r) => [r.k, r.y]));
+  const todo = await comp(null, null);
+  const ext = await comp('internacional', null);
+  cerca(ext['channel/Canal Distribución'], todo['channel_market/Canal Distribución|Internacional']);
+  cerca(ext['country/Jamaica'], 920 / 3);
+  cerca(todo['channel/Canal Distribución'], todo['channel_market/Canal Distribución|Internacional'] + (todo['channel_market/Canal Distribución|Nacional'] ?? 0));
+  assert.equal(Object.keys(await comp('nacional', null)).filter((k) => k.startsWith('country/')).length, 0);
+  assert.equal(Object.keys(await comp('internacional', 'Canal Constructores')).filter((k) => k.startsWith('country/Jamaica')).length, 0);
+  const cliPais = (mercado, canal) => as(admin, () => q(`select key from forecast_real_breakdown_customers('month', $1::date, 'country', 'Jamaica', null, 25, $2, $3)`, [m3, mercado, canal]));
+  assert.deepEqual((await cliPais('internacional', 'Canal Distribución')).map((r) => r.key), ['CEQ200']);
+  assert.equal((await cliPais('nacional', null)).length, 0);
+  // Fuera del análisis: el que no compra hace más de 12 meses y el de una sola compra en 12; los proyectados no salen.
+  const fuera = async (usuario) => (await as(admin, () => q(`select unit_key k, name, country, seller, reason, last_month::text lm, months_since::int ms, purchase_months::int np, sales_12::float s12, sales_total::float tot
+      from forecast_outside_customers(${usuario ? '$1' : ''})`, usuario ? [usuario] : [])));
+  const f = await fuera();
+  assert.deepEqual(f.map((r) => [r.k, r.reason, r.ms, r.np, r.s12, r.tot]), [['CEV500', 'inactive', 15, 2, 0, 1000], ['CEX400', 'single', 3, 2, 120, 200]]);
+  assert.deepEqual([f[0].name, f[0].country, f[0].seller], ['Inactivo del exterior', 'Perú', 'VEND EXT A']);
+  assert.deepEqual((await fuera(admin.id)).map((r) => r.k), ['CEX400']);
+  assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_outside_customers()`)))[0].n, 0);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_outside_customers(uuid)', 'execute') ok`))[0].ok, false);
   // Baja: el atrasado no va a pedir este mes. Pasa al mes siguiente; solo un administrador, y no en un mes pasado.
   await assert.rejects(as(rep, () => q(`select set_stat_dismissal('CEO300', $1::date, true, 'x')`, [mes])), /Solo un administrador/);
   await assert.rejects(as(admin, () => q(`select set_stat_dismissal('CEO300', $1::date, true, 'x')`, [pasado])), /ya pasó/);
