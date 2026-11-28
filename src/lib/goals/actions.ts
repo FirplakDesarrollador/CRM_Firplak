@@ -75,6 +75,19 @@ export async function saveBacklogOverride(docEntry: number, sourceMonth: string,
   return { ok: true, message: targetMonth ? "Ajuste guardado" : "Ajuste eliminado" };
 }
 
+/**
+ * Da de baja (o restaura) a un cliente del exterior en la proyección estadística de un mes: ese mes no se proyecta y,
+ * si compra cada cierto tiempo, pasa al mes siguiente. Solo quien personaliza el sistema.
+ */
+export async function saveStatDismissal(unitKey: string, month: string, dismissed: boolean, note: string): Promise<FormState> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_stat_dismissal", { p_unit_key: unitKey, p_month: month, p_dismissed: dismissed, p_note: note.trim() || undefined });
+  if (error) return { message: error.message };
+  revalidatePath("/pronostico");
+  revalidatePath("/pronostico/clientes-por-pedir");
+  return { ok: true, message: dismissed ? "Baja guardada" : "Baja quitada" };
+}
+
 export type BreakdownCustomer = { key: string; name: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 
 /** Clientes de una fila de la composición del pronóstico (un corte y su valor), con sus capas. */

@@ -1585,6 +1585,38 @@ export type Database = {
           },
         ]
       }
+      forecast_stat_dismissals: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          month_start: string
+          note: string | null
+          unit_key: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          month_start: string
+          note?: string | null
+          unit_key: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          month_start?: string
+          note?: string | null
+          unit_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forecast_stat_dismissals_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       import_jobs: {
         Row: {
           created: number
@@ -4880,6 +4912,29 @@ export type Database = {
           customer_name: string
         }[]
       }
+      forecast_due_customers: {
+        Args: {
+          p_user?: string
+        }
+        Returns: {
+          unit_key: string
+          name: string
+          country: string
+          seller: string
+          kind: string
+          interval_months: number
+          ticket: number
+          last_month: string
+          due_month: string
+          ordered_month: string
+          next_month: string
+          status: string
+          placed: number
+          projected: number
+          dismissals: Json
+          can_adjust: boolean
+        }[]
+      }
       forecast_items: {
         Args: {
           p_period_type: string
@@ -4964,6 +5019,7 @@ export type Database = {
           segment: string
           card_code: string
           customer_name: string
+          day: string
         }[]
       }
       forecast_shift_candidates: {
@@ -5006,6 +5062,26 @@ export type Database = {
       forecast_stat_horizon: {
         Args: never
         Returns: number
+      }
+      forecast_stat_intl_plan: {
+        Args: never
+        Returns: {
+          unit_key: string
+          unit_name: string
+          kind: string
+          interval_months: number
+          ticket: number
+          last_month: string
+          due_month: string
+          ordered_month: string
+          next_month: string
+          month_start: string
+          base: number
+          placed: number
+          amount: number
+          dismissed: boolean
+          dismiss_note: string
+        }[]
       }
       forecast_stat_min_months: {
         Args: never
@@ -5836,6 +5912,15 @@ export type Database = {
         Args: {
           p_opportunity: string
           p_splits: Json
+        }
+        Returns: undefined
+      }
+      set_stat_dismissal: {
+        Args: {
+          p_unit_key: string
+          p_month: string
+          p_dismissed: boolean
+          p_note?: string
         }
         Returns: undefined
       }

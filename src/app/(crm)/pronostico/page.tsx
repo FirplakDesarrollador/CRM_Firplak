@@ -228,7 +228,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <h2 className="card-title"><Tr>Pronóstico con lo real de SAP</Tr>{!seesAll && <span className="badge ml-2"><Tr>Lo tuyo</Tr></span>}</h2>
-            <p className="max-w-[70ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Distribución y B2C nacional.</Tr></p>
+            <p className="max-w-[70ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
           </div>
           <div className="text-right">
             <p className="eyebrow"><Tr>Pronóstico del periodo</Tr></p>
@@ -255,7 +255,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
                 {l.key === "invoiced" ? <Tr>Ventas netas de SAP, en su fecha de factura.</Tr>
                   : l.key === "backlog" ? <>{t("Pedidos")} {formatCompactCurrency(real.orders)} · {t("Entregas sin facturar")} {formatCompactCurrency(real.deliveries)}. <Tr>Fecha de despacho o de entrega más 4 días; en Exterior y en pedidos «Sin POD», la misma fecha.</Tr></>
                     : l.key === "opportunities" ? <Tr>Abiertas en el CRM, en su mes de entrega y facturación.</Tr>
-                      : <Tr>Distribución y B2C nacional: promedio de 6 meses de cada cliente menos lo que ya tiene puesto en el mes.</Tr>}
+                      : <Tr>Canal Distribución y B2C: lo que cada cliente viene comprando, menos lo que ya tiene puesto en el mes.</Tr>}
               </dd>
             </div>
           ))}
@@ -267,6 +267,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
             ? <><span className="num">{formatCompactCurrency(shiftedTotal)}</span><span className="text-xs text-muted">· {shifted.length} {t(shifted.length === 1 ? "pedido" : "pedidos")} · <Tr>traídos a este periodo por decisión comercial</Tr></span></>
             : <span className="text-xs text-muted"><Tr>Ningún pedido movido a este periodo.</Tr></span>}
           <Link href="/pronostico/ajustes" className="link text-xs"><Tr>Revisar pedidos de los meses siguientes</Tr></Link>
+          <Link href="/pronostico/clientes-por-pedir" className="link text-xs"><Tr>Clientes por pedir</Tr></Link>
         </p>
         {stat.length > 0 && (
           <details className="group/proyeccion mt-3 border-t border-line pt-3" data-testid="real-proyeccion">
@@ -276,7 +277,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
               <span className="num">{formatCompactCurrency(real.projected)}</span>
               <span className="text-xs font-normal text-muted">· {stat.filter((r) => !r.pooled).length} {t(stat.filter((r) => !r.pooled).length === 1 ? "cliente uno por uno" : "clientes uno por uno")} · <Tr>el resto, en bolsa por canal</Tr></span>
             </summary>
-            <p className="mt-2 max-w-[86ch] text-xs text-muted"><Tr>Para Canal Distribución y Canal B2C del mercado nacional, que casi no tienen oportunidades en el CRM. A cada cliente se le proyecta el promedio mensual de sus últimos 6 meses completos, menos lo que ya tiene facturado, en pedidos y entregas abiertos o en oportunidades de ese mes. En el mes en curso, lo que falta se reduce según los días hábiles que quedan. Se proyectan uno por uno los clientes de Distribución que compraron en 4 o más de los 6 meses; los ocasionales, los nuevos y todo B2C van como una bolsa por canal. Es una estimación: en las pruebas con 2026, el total nacional de Distribución se desvió 13 % en promedio.</Tr></p>
+            <p className="mt-2 max-w-[86ch] text-xs text-muted"><Tr>Para Canal Distribución y Canal B2C del mercado nacional, que casi no tienen oportunidades en el CRM. A cada cliente se le proyecta el promedio mensual de sus últimos 6 meses completos, menos lo que ya tiene facturado, en pedidos y entregas abiertos o en oportunidades de ese mes. En el mes en curso, lo que falta se reduce según los días hábiles que quedan. Se proyectan uno por uno los clientes de Distribución que compraron en 4 o más de los 6 meses; los ocasionales, los nuevos y todo B2C van como una bolsa por canal. Es una estimación: en las pruebas con 2026, el total nacional de Distribución se desvió 13 % en promedio.</Tr> <Tr>Canal Distribución del exterior va por frecuencia de compra, con 12 meses de historia: el que compra casi todos los meses se proyecta cada mes, y el que compra cada cierto tiempo, en el mes en que le toca.</Tr> <Link href="/pronostico/clientes-por-pedir" className="link"><Tr>Ver clientes por pedir</Tr></Link></p>
             <div className="max-h-96 overflow-auto">
               <table className="table mt-2">
                 <thead>

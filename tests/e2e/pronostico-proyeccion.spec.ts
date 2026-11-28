@@ -14,15 +14,24 @@ const mesDe = (n: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 const CABECERA = "Fecha,Mes,Año,# Factura,TipoVentas,Zona,Territorio,Grupo de Cliente,Vendedor Senior,Código Cliente,Nombre cliente,Valor Total,Subgrupo de Cliente,Segmento del cliente,FAMILIA,Grupo de Artículo,Código Punto de Venta";
-const MESES = [-4, -3, -2, -1].map(mesDe);
-const lineas = (mes: string, i: number) => [
-  `${mes}-28,x,${mes.slice(0, 4)},77${i}1,Nacional,ANTIOQUIA,Antioquia,Canal Distribución,LUIS DEMO,CN800900100-01,FERRETERIA PROYECTADA NORTE,12000000,Detallistas Regional,N/A,BAÑO,PT,`,
-  ...(i === 0 ? [`${mes}-09,x,${mes.slice(0, 4)},7799,Nacional,ANTIOQUIA,Antioquia,Canal Distribución,LUIS DEMO,CN800900200,DEPOSITO OCASIONAL,6000000,Detallistas Regional,N/A,BAÑO,PT,`] : []),
+// Meses con historia: los cuatro del distribuidor nacional y los de dos distribuidores del exterior. Uno compra cada
+// 4 meses y va al día (hace 9, 5 y 1 meses: le toca dentro de 3); el otro también, pero va atrasado (hace 11, 8 y 5).
+const ATRAS = [11, 9, 8, 5, 4, 3, 2, 1];
+const MESES = ATRAS.map((n) => mesDe(-n));
+const exterior = (mes: string, factura: string, codigo: string, nombre: string, pais: string, valor: number) =>
+  `${mes}-28,x,${mes.slice(0, 4)},${factura},Exterior,EXTERIOR,${pais},Canal Distribución,LUIS DEMO,${codigo},${nombre},${valor},Mayorista Exterior,N/A,BAÑO,PT,`;
+const lineas = (mes: string, k: number) => [
+  ...(k <= 4 ? [nacional(mes, k)] : []),
+  ...(k === 4 ? [`${mes}-09,x,${mes.slice(0, 4)},7799,Nacional,ANTIOQUIA,Antioquia,Canal Distribución,LUIS DEMO,CN800900200,DEPOSITO OCASIONAL,6000000,Detallistas Regional,N/A,BAÑO,PT,`] : []),
+  ...([9, 5, 1].includes(k) ? [exterior(mes, `78${k}1`, "CE800700100", "ISLA DEPOT LIMITED", "Jamaica", 30000000)] : []),
+  ...([11, 8, 5].includes(k) ? [exterior(mes, `79${k}1`, "CE800700200", "ANDES TRADING CIA", "Ecuador", 20000000)] : []),
 ];
+const nacional = (mes: string, i: number) =>
+  `${mes}-28,x,${mes.slice(0, 4)},77${i}1,Nacional,ANTIOQUIA,Antioquia,Canal Distribución,LUIS DEMO,CN800900100-01,FERRETERIA PROYECTADA NORTE,12000000,Detallistas Regional,N/A,BAÑO,PT,`;
 
 const subir = (conVentas: boolean) => {
   const cfg = JSON.parse(readFileSync("test-results/agente-sap-demo.json", "utf8"));
-  MESES.forEach((mes, i) => writeFileSync(`${cfg.ventasCsvDir}/Ventas SAP ${mes}.csv`, `﻿${[CABECERA, ...(conVentas ? lineas(mes, i) : [])].join("\n")}\n`));
+  MESES.forEach((mes, i) => writeFileSync(`${cfg.ventasCsvDir}/Ventas SAP ${mes}.csv`, `﻿${[CABECERA, ...(conVentas ? lineas(mes, ATRAS[i]) : [])].join("\n")}\n`));
   return execFileSync(process.execPath, ["agente-sap/agente.mjs", "ventas"], {
     encoding: "utf8",
     env: { ...process.env, AGENTE_SAP_CONFIG: "test-results/agente-sap-demo.json", AGENTE_SAP_PASSWORD: cfg.demoSapPassword, AGENTE_CRM_PASSWORD: cfg.demoCrmPassword },
@@ -38,12 +47,12 @@ test.describe("proyección estadística del pronóstico", () => {
   test.afterAll(() => { subir(false); });
 
   test("la dirección ve la proyección de Distribución como una capa aparte, con su explicación y sus clientes", async ({ browser }) => {
-    expect(subir(true)).toMatch(/4 meses actualizados, 5 líneas/);
+    expect(subir(true)).toMatch(/8 meses actualizados, 11 líneas/);
     const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
     // El mes siguiente: todavía sin nada puesto, cada cliente proyecta su promedio.
     await page.goto(`/pronostico?tipo=month&inicio=${mesDe(1)}-01`);
     const seccion = page.getByRole("region", { name: "Pronóstico con lo real de SAP" });
-    await expect(seccion).toContainText("y la proyección estadística de Distribución y B2C nacional");
+    await expect(seccion).toContainText("y la proyección estadística de Canal Distribución y B2C");
     const proyectado = millones(await seccion.getByTestId("real-projected").innerText());
     // 8 del distribuidor y hasta 1 de la bolsa (menos lo que la demostración ya tenga puesto en ese mes).
     expect(proyectado).toBeGreaterThanOrEqual(7.9);
@@ -79,6 +88,49 @@ test.describe("proyección estadística del pronóstico", () => {
     await page.context().close();
   });
 
+  test("clientes por pedir: el exterior se proyecta cuando le toca, y un administrador da de baja un mes", async ({ browser }) => {
+    subir(true);
+    const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+    // En el mes en que le toca al que va al día (dentro de 3 meses) sale su compra usual, y en el corte por país.
+    await page.goto(`/pronostico?tipo=month&inicio=${mesDe(3)}-01&corte=pais`);
+    const detalle = page.getByTestId("real-proyeccion");
+    await detalle.locator("summary").click();
+    await expect(detalle).toContainText("Canal Distribución del exterior va por frecuencia de compra");
+    await expect(detalle.getByTestId("proyeccion-cliente").filter({ hasText: "ISLA DEPOT LIMITED" })).toContainText("30,000,000");
+    await expect(page.getByRole("region", { name: "Composición del pronóstico" }).getByRole("cell", { name: "Jamaica", exact: true })).toBeVisible();
+    await detalle.getByRole("link", { name: "Ver clientes por pedir" }).click();
+    await expect(page.getByRole("heading", { name: "Clientes por pedir" })).toBeVisible();
+    // La lista: el que va al día compra cada 4 meses y le toca más adelante; el otro va atrasado.
+    const lista = page.getByRole("region", { name: "Clientes por pedir" });
+    const alDia = lista.getByTestId("cliente-por-pedir").filter({ hasText: "ISLA DEPOT LIMITED" });
+    await expect(alDia).toContainText("Cada 4 meses");
+    await expect(alDia).toContainText("Más adelante");
+    const atrasado = lista.getByTestId("cliente-por-pedir").filter({ hasText: "ANDES TRADING CIA" });
+    await expect(atrasado).toContainText("Atrasado");
+    await expect(atrasado).toContainText("Le tocaba en");
+    await expect(page.getByTestId("por-pedir-atrasados").locator("xpath=..")).toContainText("1 cliente");
+    await lista.getByLabel("Solo los que deben pedir ya").check();
+    await expect(lista.getByTestId("cliente-por-pedir")).toHaveCount(1);
+    await lista.getByLabel("Solo los que deben pedir ya").uncheck();
+    // Baja del mes en curso: deja de proyectarse este mes y pasa al siguiente.
+    const antes = await atrasado.getByTestId("le-toca").innerText();
+    await atrasado.getByLabel("Razón · ANDES TRADING CIA").fill("Confirmó que pide el otro mes");
+    await atrasado.getByRole("button", { name: /Dar de baja en/ }).click();
+    await expect(atrasado.getByTestId("baja")).toContainText("Confirmó que pide el otro mes");
+    await expect(atrasado.getByTestId("le-toca")).not.toHaveText(antes, { ignoreCase: true });
+    await expect(page.getByTestId("por-pedir-bajas")).toHaveText("1");
+    // Restaurar lo devuelve a su mes.
+    await atrasado.getByRole("button", { name: "Restaurar" }).click();
+    await expect(atrasado.getByTestId("baja")).toHaveCount(0);
+    await expect(atrasado.getByTestId("le-toca")).toHaveText(antes, { ignoreCase: true });
+    await page.context().close();
+    // Una asesora sin esos clientes no ve la lista ni puede dar de baja.
+    const asesora = await (await browser.newContext({ storageState: sesion("asesora") })).newPage();
+    await asesora.goto("/pronostico/clientes-por-pedir");
+    await expect(asesora.getByTestId("cliente-por-pedir")).toHaveCount(0);
+    await asesora.context().close();
+  });
+
   test("en el celular la proyección y su tabla caben sin desbordar la página", async ({ browser }) => {
     subir(true);
     const page = await (await browser.newContext({ storageState: sesion("admin"), viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
@@ -86,6 +138,9 @@ test.describe("proyección estadística del pronóstico", () => {
     const detalle = page.getByTestId("real-proyeccion");
     await detalle.locator("summary").click();
     await expect(detalle.getByTestId("proyeccion-cliente").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await page.goto("/pronostico/clientes-por-pedir");
+    await expect(page.getByTestId("cliente-por-pedir").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await page.context().close();
   });

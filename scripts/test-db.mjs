@@ -3053,7 +3053,7 @@ await check('proyección estadística: promedio de 6 meses por cliente menos lo 
            cross join (values ('CNP100-01', 'Cadena Proyectada Norte', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VEND PROY A', 60),
                               ('CNP100-02', 'Cadena Proyectada Centro', 'CENTRO', 'Cundinamarca', 'Canal Distribución', 'VEND PROY B', 40),
                               ('CNP300', 'Cliente B2C', 'ANTIOQUIA', 'Antioquia', 'Canal B2C', 'VEND PROY B', 30),
-                              ('CEP900', 'Distribuidor del exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VEND PROY B', 500),
+                              ('CEP900', 'Cliente B2C del exterior', 'EXTERIOR', 'Panamá', 'Canal B2C', 'VEND PROY B', 500),
                               ('CNP400', 'Constructora', 'CENTRO', 'Cundinamarca', 'Canal Constructores', 'VEND PROY B', 700)) v(code, name, zone, terr, channel, seller, amount)`);
   await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount) values
            ((date_trunc('month', now() at time zone 'America/Bogota') - interval '2 month' + interval '9 day')::date, 'PRYOCA', 'Factura', 'CENTRO', 'Cundinamarca', 'Canal Distribución', 'VEND PROY B', 'CNP200', 'Cliente ocasional', 120),
@@ -3116,6 +3116,100 @@ await check('proyección estadística: promedio de 6 meses por cliente menos lo 
   }
   await db.exec(`delete from sap_backlog; update sap_backlog_state set batch = null, row_count = 0, loaded_at = null;
                  delete from sap_sales where invoice like 'PRY%'; delete from sap_sellers where seller in ('VEND PROY A', 'VEND PROY B');`);
+  await q(`delete from auth.users where id = $1`, [agente.id]);
+});
+await check('proyección internacional: por frecuencia de compra, con atrasados, pedidos que cuentan como la compra y bajas por mes', async () => {
+  const M = (n) => `(date_trunc('month', now() at time zone 'America/Bogota') + make_interval(months => ${n}))::date`;
+  const [{ mes, sig, m3, m4, m5, pasado, hoy, factor }] = await q(`select ${M(0)}::text mes, ${M(1)}::text sig, ${M(3)}::text m3, ${M(4)}::text m4, ${M(5)}::text m5, ${M(-1)}::text pasado,
+    (now() at time zone 'America/Bogota')::date::text hoy,
+    (business_days((now() at time zone 'America/Bogota')::date, (${M(1)} - 1))::float / business_days(${M(0)}, (${M(1)} - 1))) factor`);
+  // Doce meses de historia de Canal Distribución en el exterior:
+  //  · mensual: 120 todos los meses.  · periódico al día: 300 hace 9, 5 y 1 meses, más una factura pequeña (20) hace 4.
+  //  · periódico atrasado: 200 hace 11, 8 y 5 meses (le tocaba el mes pasado).  · ocasional: 120 hace 3 meses (bolsa de 10).
+  const venta = (codigo, nombre, pais, vendedor, meses, valor) => q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount)
+     select (date_trunc('month', now() at time zone 'America/Bogota') - make_interval(months => k) + interval '4 day')::date, 'INT' || k || $1, 'Factura', 'EXTERIOR', $3, 'Canal Distribución', $4, $1, $2, $6::numeric
+     from unnest($5::int[]) k`, [codigo, nombre, pais, vendedor, meses, valor]);
+  await venta('CEM100', 'Mensual del exterior', 'Panamá', 'VEND EXT A', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 120);
+  await venta('CEQ200-01', 'Periódico al día', 'Jamaica', 'VEND EXT A', [1, 5, 9], 300);
+  await venta('CEQ200-02', 'Periódico al día 2', 'Jamaica', 'VEND EXT A', [4], 20);
+  await venta('CEO300', 'Periódico atrasado', 'Ecuador', 'VEND EXT B', [5, 8, 11], 200);
+  await venta('CEX400', 'Ocasional del exterior', 'Ecuador', 'VEND EXT B', [3], 120);
+  // Una venta de hoy de otro canal: el archivo de ventas va al día.
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount)
+           values ($1::date, 'INTHOY', 'Factura', 'CENTRO', 'Cundinamarca', 'Canal Constructores', 'VEND EXT B', 'CNZ999', 'Constructora', 1)`, [hoy]);
+  await q(`insert into sap_sellers (seller, user_id) values ('VEND EXT B', $1) on conflict (seller) do update set user_id = excluded.user_id`, [admin.id]);
+  const cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
+  const proy = async (inicio) => Object.fromEntries((await as(admin, () => q(`select key, projected::float y from forecast_stat_units('month', $1::date)`, [inicio]))).map((r) => [r.key, r.y]));
+  const lista = async (usuario) => Object.fromEntries((await as(admin, () => q(`select unit_key k, name, country, seller, kind, interval_months::int iv, ticket::float tk, last_month::text lm, due_month::text due,
+      ordered_month::text om, next_month::text nx, status, projected::float y, dismissals, can_adjust from forecast_due_customers(${usuario ? '$1' : ''})`, usuario ? [usuario] : []))).map((r) => [r.k, r]));
+  // La lista: el mensual, el periódico al día (cada 4 meses, le toca en 3) y el atrasado (le toca ya). El ocasional no sale.
+  let l = await lista();
+  assert.deepEqual(Object.keys(l).sort(), ['CEM100', 'CEO300', 'CEQ200']);
+  assert.deepEqual([l.CEM100.kind, l.CEM100.status, l.CEM100.nx], ['monthly', 'monthly', mes]);
+  cerca(l.CEM100.tk, 120);
+  // La factura pequeña no cuenta como otra compra: tres compras al año, cada 4 meses, de 306,67 (920 / 3).
+  assert.deepEqual([l.CEQ200.kind, l.CEQ200.iv, l.CEQ200.lm, l.CEQ200.due, l.CEQ200.nx, l.CEQ200.status], ['periodic', 4, pasado, m3, m3, 'upcoming']);
+  cerca(l.CEQ200.tk, 920 / 3); cerca(l.CEQ200.y, 920 / 3);
+  assert.equal(l.CEQ200.name, 'Periódico al día');
+  assert.equal(l.CEQ200.country, 'Jamaica');
+  assert.deepEqual([l.CEO300.iv, l.CEO300.due, l.CEO300.nx, l.CEO300.status, l.CEO300.can_adjust], [4, pasado, mes, 'overdue', true]);
+  cerca(l.CEO300.y, 200 * factor);
+  assert.deepEqual(Object.keys(await lista(admin.id)), ['CEO300']);
+  // Mes a mes: el atrasado va este mes; el mensual, todos; el periódico, solo cuando le toca; la bolsa, su promedio.
+  let y = await proy(mes);
+  cerca(y.CEO300, 200 * factor); cerca(y.CEM100, 120 * factor); assert.equal(y.CEQ200, undefined);
+  y = await proy(sig);
+  cerca(y.CEM100, 120); cerca(y['bolsa:exterior'], 10); assert.equal(y.CEO300, undefined); assert.equal(y.CEQ200, undefined);
+  y = await proy(m3);
+  cerca(y.CEQ200, 920 / 3);
+  cerca((await proy(m4)).CEO300, 200);
+  // En la composición sale por país, como mercado internacional.
+  const paises = Object.fromEntries((await as(admin, () => q(`select key, projected::float y from forecast_real_breakdown('month', $1::date) where dimension = 'country' and projected > 0`, [m3]))).map((r) => [r.key, r.y]));
+  cerca(paises.Jamaica, 920 / 3); cerca(paises.Panamá, 120);
+  // Baja: el atrasado no va a pedir este mes. Pasa al mes siguiente; solo un administrador, y no en un mes pasado.
+  await assert.rejects(as(rep, () => q(`select set_stat_dismissal('CEO300', $1::date, true, 'x')`, [mes])), /Solo un administrador/);
+  await assert.rejects(as(admin, () => q(`select set_stat_dismissal('CEO300', $1::date, true, 'x')`, [pasado])), /ya pasó/);
+  await assert.rejects(as(admin, () => q(`select set_stat_dismissal('CEX400', $1::date, true, 'x')`, [mes])), /no está en la proyección/);
+  await as(admin, () => q(`select set_stat_dismissal('CEO300', $1::date, true, 'El cliente confirmó que pide en el otro mes')`, [mes]));
+  l = await lista();
+  assert.deepEqual([l.CEO300.nx, l.CEO300.status], [sig, 'overdue']);
+  assert.deepEqual(l.CEO300.dismissals, [{ month: mes, note: 'El cliente confirmó que pide en el otro mes' }]);
+  assert.equal((await proy(mes)).CEO300, undefined);
+  cerca((await proy(sig)).CEO300, 200);
+  // Al mensual se le da de baja un mes: ese mes no se proyecta; los demás sí.
+  await as(admin, () => q(`select set_stat_dismissal('CEM100', $1::date, true)`, [sig]));
+  assert.equal((await proy(sig)).CEM100, undefined);
+  cerca((await proy(m3)).CEM100, 120);
+  // Restaurar deja todo como estaba.
+  await as(admin, () => q(`select set_stat_dismissal('CEM100', $1::date, false)`, [sig]));
+  await as(admin, () => q(`select set_stat_dismissal('CEO300', $1::date, false)`, [mes]));
+  assert.equal((await lista()).CEO300.nx, mes);
+  cerca((await proy(sig)).CEM100, 120);
+  // Un pedido del periódico para el mes siguiente (antes de lo esperado) cuenta como su compra: ya no se proyecta
+  // en 3 meses, y la siguiente se cuenta desde ese pedido.
+  const [agente] = await q(`insert into auth.users (email) values ('agente.exterior@firplak.com') returning id`);
+  await q(`update profiles set permission_profile_id = (select id from permission_profiles where name = 'Integración SAP') where id = $1`, [agente.id]);
+  const [{ d1, d3 }] = await q(`select ($1::date + 9)::text d1, ($2::date + 9)::text d3`, [sig, m3]);
+  const pedido = (fecha, valor) => [['order', 9901, 0, '991', 'CEQ200-01', 'Periódico al día', 'VEND EXT A', fecha, valor, 'Sin POD', '']];
+  await as(agente, () => q(`select sap_agent_backlog_load('99999999-9999-4999-8999-999999999991', $1::jsonb, true)`, [JSON.stringify(pedido(d1, 250))]));
+  l = await lista();
+  assert.deepEqual([l.CEQ200.status, l.CEQ200.om, l.CEQ200.nx], ['ordered', sig, m5]);
+  assert.equal((await proy(m3)).CEQ200, undefined);
+  cerca((await proy(m5)).CEQ200, 920 / 3);
+  // Un pedido pequeño en el mes que le toca no es la compra: se resta de lo proyectado.
+  await as(agente, () => q(`select sap_agent_backlog_load('99999999-9999-4999-8999-999999999992', $1::jsonb, true)`, [JSON.stringify(pedido(d3, 50))]));
+  l = await lista();
+  assert.deepEqual([l.CEQ200.status, l.CEQ200.nx], ['upcoming', m3]);
+  cerca((await proy(m3)).CEQ200, 920 / 3 - 50);
+  // Permisos.
+  assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_due_customers()`)))[0].n, 0);
+  assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_stat_dismissals`)))[0].n, 0);
+  for (const f of ['forecast_due_customers(uuid)', 'set_stat_dismissal(text, date, boolean, text)']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_stat_intl_plan()', 'execute') ok`))[0].ok, false);
+  await db.exec(`delete from sap_backlog; update sap_backlog_state set batch = null, row_count = 0, loaded_at = null; delete from forecast_stat_dismissals;
+                 delete from sap_sales where invoice like 'INT%'; delete from sap_sellers where seller in ('VEND EXT A', 'VEND EXT B');`);
   await q(`delete from auth.users where id = $1`, [agente.id]);
 });
 await check('una oportunidad borrada se descuenta de las fotos del pronóstico en las que sumaba', async () => {
