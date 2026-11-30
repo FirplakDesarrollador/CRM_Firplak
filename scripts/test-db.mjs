@@ -2847,6 +2847,17 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   assert.equal(libre.customers, 6);
   assert.deepEqual(libre.by_family.map((v) => [v.key, Number(v.amount)]), [['COCINAS', 4300], ['Sin familia', 3000], ['BAÑO', 1700], ['ROPAS', 1000]]);
   // Con una familia elegida: el total, los asesores y los clientes son los de esa familia; el tablero de familias sigue completo.
+  // Cada tablero coincide con la cuenta directa sobre las ventas: valor y clientes distintos (por raíz) de cada fila.
+  for (const [tab, expr] of [['by_channel', `coalesce(s.channel, 'Sin canal')`], ['by_zone', `coalesce(s.zone, 'Sin zona')`], ['by_seller', `coalesce(s.seller, 'Sin vendedor')`],
+    ['by_family', `coalesce(nullif(trim(s.family), ''), 'Sin familia')`], ['by_group', `sap_sales_group_label(s.channel, s.zone, s.card_code, s.segment, s.subgroup)`]]) {
+    const directo = await q(`select ${expr} k, sum(s.amount)::float amount, count(distinct s.customer_root)::int customers from sap_sales s
+                             where s.sale_date between '${y}-02-01' and '${y}-02-28' group by 1 order by 1`);
+    assert.deepEqual(libre[tab].map((r) => [r.key, Number(r.amount), Number(r.customers)]).sort((x, z) => (x[0] < z[0] ? -1 : 1)), directo.map((r) => [r.k, r.amount, r.customers]), tab);
+  }
+  const clientesDirecto = await q(`select s.customer_root k, sum(s.amount)::float amount, count(distinct s.card_code)::int branches from sap_sales s
+                                   where s.sale_date between '${y}-02-01' and '${y}-02-28' group by 1 order by 1`);
+  assert.deepEqual(libre.top.map((r) => [r.key, Number(r.amount), Number(r.branches)]).sort((x, z) => (x[0] < z[0] ? -1 : 1)), clientesDirecto.map((r) => [r.k, r.amount, r.branches]));
+  assert.equal(Number(libre.top_total), clientesDirecto.reduce((n, r) => n + r.amount, 0));
   const cocinas = await tablero({ families: ['COCINAS'] });
   assert.equal(Number(cocinas.total), 4300);
   assert.equal(cocinas.by_family.length, 4);
