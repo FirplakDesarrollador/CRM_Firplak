@@ -541,7 +541,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
         <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {REAL_LAYERS.map((l) => (
             <div key={l.key} className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted"><span className={`shrink-0 ${l.hatch ? "h-2.5 w-3.5 rounded-[3px]" : "h-2 w-2 rounded-full"}`} style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
               <dd className="num text-lg font-medium" data-testid={`real-${l.key}`}>{formatCompactCurrency(real[l.key])}</dd>
               <dd className="text-xs text-muted">
                 {l.key === "invoiced" ? <Tr>Ventas netas de SAP, en su fecha de factura.</Tr>
@@ -635,7 +635,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
           <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
         </div>
         <p className="mt-2 text-xs text-muted">
-          <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va rayada y se reparte en los días hábiles que le quedan a cada mes.</Tr>
+          <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va en naranja y se reparte en los días hábiles que le quedan a cada mes.</Tr>
         </p>
       </section>
 

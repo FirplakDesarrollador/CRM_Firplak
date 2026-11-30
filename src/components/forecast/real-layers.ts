@@ -5,17 +5,15 @@ export type RealDay = { date: string; invoiced: number; backlog: number; opportu
 
 /**
  * Las capas del pronóstico, de abajo hacia arriba: lo más seguro primero. Colores de «Tendencia del pronóstico».
- * La proyección estadística no es un compromiso de nadie (sale del promedio de ventas): va rayada para que no se
- * confunda con lo que ya está puesto.
+ * La proyección estadística no es un compromiso de nadie (sale del promedio de ventas): va en naranja vivo, un
+ * color que no usa ninguna otra capa, para que no se confunda con lo que ya está puesto.
  */
 export const REAL_LAYERS = [
-  { key: "invoiced", label: "Facturado", color: "var(--success)", hatch: false },
-  { key: "backlog", label: "Pedidos y entregas abiertos", color: "var(--chart-commit)", hatch: false },
-  { key: "opportunities", label: "Oportunidades", color: "var(--chart-best)", hatch: false },
-  { key: "projected", label: "Proyección estadística", color: "var(--chart-projected)", hatch: true },
+  { key: "invoiced", label: "Facturado", color: "var(--success)" },
+  { key: "backlog", label: "Pedidos y entregas abiertos", color: "var(--chart-commit)" },
+  { key: "opportunities", label: "Oportunidades", color: "var(--chart-best)" },
+  { key: "projected", label: "Proyección estadística", color: "var(--chart-projected)" },
 ] as const;
 
-/** Fondo CSS de una capa: liso, o rayado en diagonal si es una proyección. */
-export const layerBackground = (l: { color: string; hatch: boolean }) => (l.hatch
-  ? `repeating-linear-gradient(135deg, ${l.color} 0 3px, color-mix(in srgb, ${l.color} 38%, transparent) 3px 6px)`
-  : l.color);
+/** Fondo CSS de una capa. */
+export const layerBackground = (l: { color: string }) => l.color;

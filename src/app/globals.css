@@ -61,7 +61,7 @@
   --info-soft: rgba(39, 80, 111, 0.12);
   --chart-commit: var(--navy-700); /* Compromiso y Pronóstico en los gráficos */
   --chart-best: #6f9fc2; /* Mejor caso y Potencial */
-  --chart-projected: #b07a1e; /* Proyección estadística (rayada) */
+  --chart-projected: #ff8a1f; /* Proyección estadística: naranja vivo */
 
   /* Controles */
   --primary-a: var(--navy-600);
@@ -129,7 +129,7 @@
     --info-soft: rgba(15, 32, 46, 0.86);
     --chart-commit: #8fb9da;
     --chart-best: #d8cda9;
-    --chart-projected: #e3b866;
+    --chart-projected: #ffa033;
     --primary-a: #a6b85c;
     --primary-b: #7f9140;
     --primary-text: #12170a;
@@ -184,7 +184,7 @@
   --info-soft: rgba(15, 32, 46, 0.86);
   --chart-commit: #8fb9da;
   --chart-best: #d8cda9;
-  --chart-projected: #e3b866;
+  --chart-projected: #ffa033;
   --primary-a: #a6b85c;
   --primary-b: #7f9140;
   --primary-text: #12170a;
@@ -272,7 +272,7 @@
   --info-soft: rgba(15, 32, 46, 0.86);
   --chart-commit: #8fb9da;
   --chart-best: #d8cda9;
-  --chart-projected: #e3b866;
+  --chart-projected: #ffa033;
   --primary-a: #a6b85c;
   --primary-b: #7f9140;
   --primary-text: #12170a;
