@@ -1542,6 +1542,7 @@ export const UI_EN: Record<string, string> = {
   "Cifra de cada barra en miles de millones de pesos.": "Figure on each bar in billions of pesos.",
   "Cifra de cada barra en millones de pesos.": "Figure on each bar in millions of pesos.",
   "En verde los picos y en rojo los valles: meses a más de una desviación estándar del promedio": "Peaks in green and troughs in red: months more than one standard deviation from the average",
+  "Cargando el pronóstico real": "Loading the real forecast",
   "Atrasado por revisar": "Overdue to review",
   "documento": "document",
   "documentos": "documents",

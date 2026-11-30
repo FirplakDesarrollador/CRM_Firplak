@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Camera, ChevronLeft, ChevronRight } from "lucide-react";
 import { ObjectIcon } from "@/components/ui/icons";
@@ -53,75 +54,17 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   const supabase = await createClient();
   // Pronóstico con lo real de SAP: la compañía para quien ve todas las ventas; si no, lo propio.
   const seesAll = user.access.isAdmin || can(user.access, "opportunities", "view_all");
-  const [{ data, error }, { data: companyGoal }, { data: trendData }, users, { data: realRows }, { data: realGoal }, { data: staleRows }, { data: breakdownRows }, { data: shiftRows }, { data: statRows }] = await Promise.all([
+  const [{ data, error }, { data: companyGoal }, { data: trendData }, users] = await Promise.all([
     supabase.rpc("forecast_summary", { p_period_type: type, p_period_start: start }),
     supabase.from("sales_goals").select("target").is("user_id", null).eq("metric", "won_amount").eq("period_type", type).eq("period_start", start).maybeSingle(),
     supabase.rpc("forecast_trend", { p_period_type: type, p_period_start: start }),
     getUsers(),
-    supabase.rpc("forecast_real_days", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }) }),
-    // La meta de facturación del periodo (de la compañía o de la persona), si está definida.
-    (seesAll
-      ? supabase.from("sales_goals").select("target").is("user_id", null)
-      : supabase.from("sales_goals").select("target").eq("user_id", user.id))
-      .eq("metric", "invoiced_amount").eq("period_type", type).eq("period_start", start).maybeSingle(),
-    // Pedidos y entregas vencidos hace más de 30 días: no suman al pronóstico, se listan para revisarlos en SAP.
-    supabase.rpc("forecast_stale_backlog", seesAll ? {} : { p_user: user.id }),
-    // El pronóstico real repartido por zona, canal, subgrupo o segmento, vendedor y país.
-    supabase.rpc("forecast_real_breakdown", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }),
-      ...(market ? { p_market: market } : {}), ...(channel ? { p_channel: channel } : {}) }),
-    // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.
-    supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
-    // De dónde sale la proyección estadística: por cliente o bolsa, su promedio, lo ya puesto y lo que falta.
-    supabase.rpc("forecast_stat_units", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }) }),
   ]);
-  const stat = (statRows ?? []).map((r) => ({ ...r, base: Number(r.base), placed: Number(r.placed), projected: Number(r.projected) }));
-  const shifted = (shiftRows ?? []).filter((r) => r.target_month && r.target_month >= start && r.target_month <= end
-    && !(r.source_month >= start && r.source_month <= end));
-  const shiftedTotal = shifted.reduce((n, r) => n + Number(r.amount), 0);
-  const CUTS = [
-    { id: "zona", dimension: "zone", label: "Zona" }, { id: "canal", dimension: "channel", label: "Canal" },
-    { id: "grupo", dimension: "group", label: "Subgrupo o segmento" }, { id: "vendedor", dimension: "seller", label: "Vendedor" },
-    { id: "pais", dimension: "country", label: "País" },
-  ] as const;
-  const cut = CUTS.find((c) => c.id === sp.corte) ?? CUTS[0];
-  const layers = (r: NonNullable<typeof breakdownRows>[number]) => ({ invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) });
-  const breakdown = (breakdownRows ?? []).filter((r) => r.dimension === cut.dimension).map((r) => ({ key: r.key, ...layers(r) }));
-  // Cada canal, abierto en mercado nacional e internacional.
-  const channelMarkets: Record<string, { key: string; invoiced: number; backlog: number; opportunities: number; projected: number }[]> = {};
-  for (const r of (breakdownRows ?? []).filter((x) => x.dimension === "channel_market")) {
-    const [ch, mk] = r.key.split("|");
-    (channelMarkets[ch] ??= []).push({ key: mk, ...layers(r) });
-  }
-  for (const list of Object.values(channelMarkets)) list.sort((a, b) => a.key.localeCompare(b.key) * -1);
-  const stale = (staleRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) }));
-  const staleTotal = stale.reduce((n, r) => n + r.amount, 0);
-  // Acumulado día a día: lo facturado hasta cada día y lo que se espera facturar hasta él.
-  const realToday = todayISO();
-  const byDay = new Map((realRows ?? []).map((r) => [r.day, r]));
-  const realDays: RealDay[] = [];
-  const acc = { invoiced: 0, backlog: 0, opportunities: 0, projected: 0 };
-  for (let d = start; d <= end; d = nextDay(d)) {
-    const r = byDay.get(d);
-    if (r) {
-      acc.invoiced += Number(r.invoiced);
-      acc.backlog += Number(r.orders) + Number(r.deliveries);
-      acc.opportunities += Number(r.opportunities);
-      acc.projected += Number(r.projected);
-    }
-    realDays.push({ date: d, ...acc });
-  }
-  const real = {
-    invoiced: acc.invoiced, backlog: acc.backlog, opportunities: acc.opportunities, projected: acc.projected,
-    orders: (realRows ?? []).reduce((n, r) => n + Number(r.orders), 0), deliveries: (realRows ?? []).reduce((n, r) => n + Number(r.deliveries), 0),
-    total: acc.invoiced + acc.backlog + acc.opportunities + acc.projected,
-  };
   const rows = ((data ?? []) as Row[]).map((r) => ({
     ...r,
     closed: Number(r.closed), commit_amount: Number(r.commit_amount), best_case: Number(r.best_case), pipeline: Number(r.pipeline),
     quota: r.quota === null ? null : Number(r.quota), adjustment: r.adjustment === null ? null : Number(r.adjustment),
   }));
-  const realQuota = realGoal ? Number(realGoal.target) : null;
-  const realScale = Math.max(1, real.total, realQuota ?? 0);
   const forecastOf = (r: (typeof rows)[number]) => r.adjustment ?? r.closed + r.commit_amount;
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + f(r), 0);
   const totals = {
@@ -236,136 +179,11 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
       </div>
       {error && <p className="error-text">{error.message}</p>}
 
-      <section className="glass p-5" aria-label={t("Pronóstico con lo real de SAP")}>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="card-title"><Tr>Pronóstico con lo real de SAP</Tr>{!seesAll && <span className="badge ml-2"><Tr>Lo tuyo</Tr></span>}</h2>
-            <p className="max-w-[70ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
-          </div>
-          <div className="text-right">
-            <p className="eyebrow"><Tr>Pronóstico del periodo</Tr></p>
-            <p className="kpi-value" data-testid="pronostico-real">{formatMillions(real.total).value}<span className="kpi-unit"><Tr>Millones COP</Tr></span></p>
-            <p className={`text-xs font-medium ${realQuota ? (real.total >= realQuota ? "text-success" : "text-warning") : "text-muted"}`}>
-              {realQuota ? <>{formatPercent((real.total / realQuota) * 100)} {t("de la meta de")} {formatCompactCurrency(realQuota)}</> : t("Sin meta definida")}
-            </p>
-          </div>
-        </div>
-        {/* De qué está hecho hoy: una sola barra, de lo más seguro a lo menos, con la meta como marca. */}
-        <div className="relative mt-4 flex h-5 gap-[2px]" role="img"
-          aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(real[l.key])}`).join(", ")}>
-          {REAL_LAYERS.map((l) => (real[l.key] > 0
-            ? <span key={l.key} className="h-full first:rounded-l-[5px] last:rounded-r-[5px]" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
-            : null))}
-          {realQuota ? <span className="absolute -top-1 h-7 w-0.5 rounded bg-ink" style={{ left: `${Math.min(100, (realQuota / realScale) * 100)}%` }} title={t("Meta")} /> : null}
-        </div>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {REAL_LAYERS.map((l) => (
-            <div key={l.key} className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted"><span className={`shrink-0 ${l.hatch ? "h-2.5 w-3.5 rounded-[3px]" : "h-2 w-2 rounded-full"}`} style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
-              <dd className="num text-lg font-medium" data-testid={`real-${l.key}`}>{formatCompactCurrency(real[l.key])}</dd>
-              <dd className="text-xs text-muted">
-                {l.key === "invoiced" ? <Tr>Ventas netas de SAP, en su fecha de factura.</Tr>
-                  : l.key === "backlog" ? <>{t("Pedidos")} {formatCompactCurrency(real.orders)} · {t("Entregas sin facturar")} {formatCompactCurrency(real.deliveries)}. <Tr>Fecha de despacho o de entrega más 4 días; en Exterior y en pedidos «Sin POD», la misma fecha.</Tr></>
-                    : l.key === "opportunities" ? <Tr>Abiertas en el CRM, en su mes de entrega y facturación.</Tr>
-                      : <Tr>Canal Distribución y B2C: lo que cada cliente viene comprando, menos lo que ya tiene puesto en el mes.</Tr>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {/* Ajustes de fecha: cuánto de este periodo es decisión comercial, y la entrada para revisarlos. */}
-        <p className="mt-4 flex flex-wrap items-baseline gap-x-2 border-t border-line pt-3 text-sm" data-testid="real-ajustes">
-          <span className="font-medium"><Tr>Ajustes de fecha</Tr></span>
-          {shifted.length > 0
-            ? <><span className="num">{formatCompactCurrency(shiftedTotal)}</span><span className="text-xs text-muted">· {shifted.length} {t(shifted.length === 1 ? "pedido" : "pedidos")} · <Tr>traídos a este periodo por decisión comercial</Tr></span></>
-            : <span className="text-xs text-muted"><Tr>Ningún pedido movido a este periodo.</Tr></span>}
-          <Link href="/pronostico/ajustes" className="link text-xs"><Tr>Revisar pedidos de los meses siguientes</Tr></Link>
-          <Link href="/pronostico/clientes-por-pedir" className="link text-xs"><Tr>Clientes por pedir</Tr></Link>
-        </p>
-        {stat.length > 0 && (
-          <details className="group/proyeccion mt-3 border-t border-line pt-3" data-testid="real-proyeccion">
-            <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
-              <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/proyeccion:rotate-90" />
-              <Tr>Proyección estadística</Tr>
-              <span className="num">{formatCompactCurrency(real.projected)}</span>
-              <span className="text-xs font-normal text-muted">· {stat.filter((r) => !r.pooled).length} {t(stat.filter((r) => !r.pooled).length === 1 ? "cliente uno por uno" : "clientes uno por uno")} · <Tr>el resto, en bolsa por canal</Tr></span>
-            </summary>
-            <p className="mt-2 max-w-[86ch] text-xs text-muted"><Tr>Para Canal Distribución y Canal B2C del mercado nacional, que casi no tienen oportunidades en el CRM. A cada cliente se le proyecta el promedio mensual de sus últimos 6 meses completos, menos lo que ya tiene facturado, en pedidos y entregas abiertos o en oportunidades de ese mes. En el mes en curso, lo que falta se reduce según los días hábiles que quedan. Se proyectan uno por uno los clientes de Distribución que compraron en 4 o más de los 6 meses; los ocasionales, los nuevos y todo B2C van como una bolsa por canal. Es una estimación: en las pruebas con 2026, el total nacional de Distribución se desvió 13 % en promedio.</Tr> <Tr>Canal Distribución del exterior va por frecuencia de compra, con 12 meses de historia: el que compra casi todos los meses se proyecta cada mes, y el que compra cada cierto tiempo, en el mes en que le toca.</Tr> <Link href="/pronostico/clientes-por-pedir" className="link"><Tr>Ver clientes por pedir</Tr></Link></p>
-            <div className="max-h-96 overflow-auto">
-              <table className="table mt-2">
-                <thead>
-                  <tr>
-                    <th><Tr>Cliente</Tr></th>
-                    <th className="text-right"><Tr>{type === "month" ? "Promedio mensual" : "Promedio por los meses proyectados"}</Tr></th>
-                    <th className="text-right"><Tr>Ya puesto</Tr></th>
-                    <th className="text-right"><Tr>Proyección</Tr></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stat.map((r) => (
-                    <tr key={r.key} data-testid="proyeccion-cliente">
-                      <td>{r.name}{r.pooled && <span className="badge ml-2"><Tr>Bolsa</Tr></span>}</td>
-                      <td className="num text-right">{formatCurrency(r.base)}</td>
-                      <td className="num text-right">{formatCurrency(r.placed)}</td>
-                      <td className="num text-right font-medium">{formatCurrency(r.projected)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        )}
-        {stale.length > 0 && (
-          <details className="group/atrasado mt-3 border-t border-line pt-3" data-testid="real-atrasado">
-            <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
-              <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/atrasado:rotate-90" />
-              <Tr>Atrasado por revisar</Tr>
-              <span className="num">{formatCompactCurrency(staleTotal)}</span>
-              <span className="text-xs font-normal text-muted">· {stale.length} {t(stale.length === 1 ? "documento" : "documentos")} · <Tr>no suma al pronóstico</Tr></span>
-            </summary>
-            <p className="mt-2 max-w-[80ch] text-xs text-muted"><Tr>Pedidos y entregas abiertos en SAP que debían facturarse hace más de 30 días. No se cuentan en el pronóstico: conviene facturarlos o cerrarlos en SAP.</Tr></p>
-            <div className="max-h-80 overflow-auto">
-              <table className="table mt-2">
-                <thead>
-                  <tr>
-                    <th><Tr>Documento</Tr></th>
-                    <th><Tr>Cliente</Tr></th>
-                    <th><Tr>Vendedor</Tr></th>
-                    <th><Tr>Fecha</Tr></th>
-                    <th className="text-right"><Tr>Días de atraso</Tr></th>
-                    <th className="text-right"><Tr>Valor sin IVA</Tr></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stale.map((r) => (
-                    <tr key={`${r.kind}-${r.doc_num}`}>
-                      <td className="whitespace-nowrap">{t(r.kind === "order" ? "Pedido" : "Entrega")} <span className="num">{r.doc_num}</span></td>
-                      <td>{r.customer_name ?? "—"}</td>
-                      <td>{r.seller ?? "—"}</td>
-                      <td className="num whitespace-nowrap">{formatDate(r.due_date, locale)}</td>
-                      <td className="num text-right">{r.overdue_days}</td>
-                      <td className="num text-right">{formatCurrency(r.amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        )}
-        <div className="mt-4">
-          <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
-        </div>
-        <p className="mt-2 text-xs text-muted">
-          <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va rayada y se reparte en los días hábiles que le quedan a cada mes.</Tr>
-        </p>
-      </section>
-
-      <RealBreakdown rows={breakdown} periodType={type} periodStart={start} dimension={cut.dimension} userId={seesAll ? null : user.id}
-        tabs={CUTS.map((c) => ({ id: c.id, label: t(c.label), href: `${qs({ corte: c.id, ...(market ? { mercado: market } : {}), ...(channel ? { canal: channel } : {}) })}#composicion`, active: c.id === cut.id }))}
-        filters={{ market, channel, channels: INDUSTRIES, baseHref: qs({ corte: cut.id }) }}
-        expand={cut.id === "zona" ? "none" : cut.id === "canal" ? "markets" : "customers"} markets={channelMarkets}
-        note={cut.id === "grupo" ? t("Subgrupo del cliente en SAP. Los constructores del mercado nacional van por el segmento del pedido o de la venta.")
-          : cut.id === "pais" ? t("Solo el mercado internacional: el país es el territorio del cliente en SAP.")
-            : t("Los pedidos y entregas abiertos se clasifican con el maestro de clientes de SAP.")} />
+      {/* Lo real de SAP y su composición son las consultas pesadas: el resto de la página se muestra sin esperarlas. */}
+      <Suspense key={`${type}/${start}`} fallback={<div className="skeleton h-[34rem] w-full" aria-busy="true" aria-label={t("Cargando el pronóstico real")} />}>
+        <RealPart type={type} start={start} end={end} userId={user.id} seesAll={seesAll} locale={locale}
+          corte={typeof sp.corte === "string" ? sp.corte : null} market={market} channel={channel} />
+      </Suspense>
 
       <h2 className="pt-2 text-sm font-medium text-muted"><Tr>Oportunidades del CRM por categoría y asesor</Tr></h2>
 
@@ -622,6 +440,216 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
         <Tr>La categoría de pronóstico viene de la etapa de cada oportunidad (Configuración → Pipelines y etapas) y se puede cambiar en la oportunidad.</Tr>
       </p>
     </div>
+  );
+}
+
+type Bundle = {
+  days: { day: string; invoiced: number; orders: number; deliveries: number; opportunities: number; projected: number }[];
+  breakdown: { dimension: string; key: string; invoiced: number; backlog: number; opportunities: number; projected: number }[];
+  units: { key: string; name: string; pooled: boolean; channel: string; months: number; base: number; placed: number; projected: number }[];
+};
+
+/**
+ * El pronóstico con lo real de SAP y su composición. Va aparte porque sus consultas son las pesadas de la página:
+ * así el encabezado y las tablas del CRM se muestran de una vez y esto llega cuando está listo.
+ */
+async function RealPart({ type, start, end, userId, seesAll, locale, corte, market, channel }: {
+  type: GoalPeriodType; start: string; end: string; userId: string; seesAll: boolean; locale: Awaited<ReturnType<typeof getLocale>>;
+  corte: string | null; market: "nacional" | "internacional" | null; channel: string | null;
+}) {
+  const t = makeT(locale);
+  const user = { id: userId };
+  const supabase = await createClient();
+  const qs = (patch: Record<string, string>) => `/pronostico?${new URLSearchParams({ tipo: type, inicio: start, ...patch })}`;
+  const [{ data: bundleRaw }, { data: realGoal }, { data: staleRows }, { data: shiftRows }] = await Promise.all([
+    // La serie por día, la composición por corte y el detalle de la proyección, en una sola consulta: la proyección
+    // se calcula una vez.
+    supabase.rpc("forecast_real_bundle", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }),
+      ...(market ? { p_market: market } : {}), ...(channel ? { p_channel: channel } : {}) }),
+    // La meta de facturación del periodo (de la compañía o de la persona), si está definida.
+    (seesAll
+      ? supabase.from("sales_goals").select("target").is("user_id", null)
+      : supabase.from("sales_goals").select("target").eq("user_id", user.id))
+      .eq("metric", "invoiced_amount").eq("period_type", type).eq("period_start", start).maybeSingle(),
+    // Pedidos y entregas vencidos hace más de 30 días: no suman al pronóstico, se listan para revisarlos en SAP.
+    supabase.rpc("forecast_stale_backlog", seesAll ? {} : { p_user: user.id }),
+    // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.
+    supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
+  ]);
+  const bundle = bundleRaw as unknown as Bundle | null;
+  const realRows = bundle?.days ?? [], breakdownRows = bundle?.breakdown ?? [], statRows = bundle?.units ?? [];
+  const stat = statRows.map((r) => ({ ...r, base: Number(r.base), placed: Number(r.placed), projected: Number(r.projected) }));
+  const shifted = (shiftRows ?? []).filter((r) => r.target_month && r.target_month >= start && r.target_month <= end
+    && !(r.source_month >= start && r.source_month <= end));
+  const shiftedTotal = shifted.reduce((n, r) => n + Number(r.amount), 0);
+  const CUTS = [
+    { id: "zona", dimension: "zone", label: "Zona" }, { id: "canal", dimension: "channel", label: "Canal" },
+    { id: "grupo", dimension: "group", label: "Subgrupo o segmento" }, { id: "vendedor", dimension: "seller", label: "Vendedor" },
+    { id: "pais", dimension: "country", label: "País" },
+  ] as const;
+  const cut = CUTS.find((c) => c.id === corte) ?? CUTS[0];
+  const layers = (r: NonNullable<typeof breakdownRows>[number]) => ({ invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) });
+  const stale = (staleRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) }));
+  const staleTotal = stale.reduce((n, r) => n + r.amount, 0);
+  // Acumulado día a día: lo facturado hasta cada día y lo que se espera facturar hasta él.
+  const realToday = todayISO();
+  const byDay = new Map((realRows ?? []).map((r) => [r.day, r]));
+  const realDays: RealDay[] = [];
+  const acc = { invoiced: 0, backlog: 0, opportunities: 0, projected: 0 };
+  for (let d = start; d <= end; d = nextDay(d)) {
+    const r = byDay.get(d);
+    if (r) {
+      acc.invoiced += Number(r.invoiced);
+      acc.backlog += Number(r.orders) + Number(r.deliveries);
+      acc.opportunities += Number(r.opportunities);
+      acc.projected += Number(r.projected);
+    }
+    realDays.push({ date: d, ...acc });
+  }
+  const real = {
+    invoiced: acc.invoiced, backlog: acc.backlog, opportunities: acc.opportunities, projected: acc.projected,
+    orders: (realRows ?? []).reduce((n, r) => n + Number(r.orders), 0), deliveries: (realRows ?? []).reduce((n, r) => n + Number(r.deliveries), 0),
+    total: acc.invoiced + acc.backlog + acc.opportunities + acc.projected,
+  };
+  const realQuota = realGoal ? Number(realGoal.target) : null;
+  const realScale = Math.max(1, real.total, realQuota ?? 0);
+
+  return (
+    <>
+      <section className="glass p-5" aria-label={t("Pronóstico con lo real de SAP")}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="card-title"><Tr>Pronóstico con lo real de SAP</Tr>{!seesAll && <span className="badge ml-2"><Tr>Lo tuyo</Tr></span>}</h2>
+            <p className="max-w-[70ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
+          </div>
+          <div className="text-right">
+            <p className="eyebrow"><Tr>Pronóstico del periodo</Tr></p>
+            <p className="kpi-value" data-testid="pronostico-real">{formatMillions(real.total).value}<span className="kpi-unit"><Tr>Millones COP</Tr></span></p>
+            <p className={`text-xs font-medium ${realQuota ? (real.total >= realQuota ? "text-success" : "text-warning") : "text-muted"}`}>
+              {realQuota ? <>{formatPercent((real.total / realQuota) * 100)} {t("de la meta de")} {formatCompactCurrency(realQuota)}</> : t("Sin meta definida")}
+            </p>
+          </div>
+        </div>
+        {/* De qué está hecho hoy: una sola barra, de lo más seguro a lo menos, con la meta como marca. */}
+        <div className="relative mt-4 flex h-5 gap-[2px]" role="img"
+          aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(real[l.key])}`).join(", ")}>
+          {REAL_LAYERS.map((l) => (real[l.key] > 0
+            ? <span key={l.key} className="h-full first:rounded-l-[5px] last:rounded-r-[5px]" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
+            : null))}
+          {realQuota ? <span className="absolute -top-1 h-7 w-0.5 rounded bg-ink" style={{ left: `${Math.min(100, (realQuota / realScale) * 100)}%` }} title={t("Meta")} /> : null}
+        </div>
+        <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {REAL_LAYERS.map((l) => (
+            <div key={l.key} className="min-w-0">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted"><span className={`shrink-0 ${l.hatch ? "h-2.5 w-3.5 rounded-[3px]" : "h-2 w-2 rounded-full"}`} style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
+              <dd className="num text-lg font-medium" data-testid={`real-${l.key}`}>{formatCompactCurrency(real[l.key])}</dd>
+              <dd className="text-xs text-muted">
+                {l.key === "invoiced" ? <Tr>Ventas netas de SAP, en su fecha de factura.</Tr>
+                  : l.key === "backlog" ? <>{t("Pedidos")} {formatCompactCurrency(real.orders)} · {t("Entregas sin facturar")} {formatCompactCurrency(real.deliveries)}. <Tr>Fecha de despacho o de entrega más 4 días; en Exterior y en pedidos «Sin POD», la misma fecha.</Tr></>
+                    : l.key === "opportunities" ? <Tr>Abiertas en el CRM, en su mes de entrega y facturación.</Tr>
+                      : <Tr>Canal Distribución y B2C: lo que cada cliente viene comprando, menos lo que ya tiene puesto en el mes.</Tr>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {/* Ajustes de fecha: cuánto de este periodo es decisión comercial, y la entrada para revisarlos. */}
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-2 border-t border-line pt-3 text-sm" data-testid="real-ajustes">
+          <span className="font-medium"><Tr>Ajustes de fecha</Tr></span>
+          {shifted.length > 0
+            ? <><span className="num">{formatCompactCurrency(shiftedTotal)}</span><span className="text-xs text-muted">· {shifted.length} {t(shifted.length === 1 ? "pedido" : "pedidos")} · <Tr>traídos a este periodo por decisión comercial</Tr></span></>
+            : <span className="text-xs text-muted"><Tr>Ningún pedido movido a este periodo.</Tr></span>}
+          <Link href="/pronostico/ajustes" className="link text-xs"><Tr>Revisar pedidos de los meses siguientes</Tr></Link>
+          <Link href="/pronostico/clientes-por-pedir" className="link text-xs"><Tr>Clientes por pedir</Tr></Link>
+        </p>
+        {stat.length > 0 && (
+          <details className="group/proyeccion mt-3 border-t border-line pt-3" data-testid="real-proyeccion">
+            <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/proyeccion:rotate-90" />
+              <Tr>Proyección estadística</Tr>
+              <span className="num">{formatCompactCurrency(real.projected)}</span>
+              <span className="text-xs font-normal text-muted">· {stat.filter((r) => !r.pooled).length} {t(stat.filter((r) => !r.pooled).length === 1 ? "cliente uno por uno" : "clientes uno por uno")} · <Tr>el resto, en bolsa por canal</Tr></span>
+            </summary>
+            <p className="mt-2 max-w-[86ch] text-xs text-muted"><Tr>Para Canal Distribución y Canal B2C del mercado nacional, que casi no tienen oportunidades en el CRM. A cada cliente se le proyecta el promedio mensual de sus últimos 6 meses completos, menos lo que ya tiene facturado, en pedidos y entregas abiertos o en oportunidades de ese mes. En el mes en curso, lo que falta se reduce según los días hábiles que quedan. Se proyectan uno por uno los clientes de Distribución que compraron en 4 o más de los 6 meses; los ocasionales, los nuevos y todo B2C van como una bolsa por canal. Es una estimación: en las pruebas con 2026, el total nacional de Distribución se desvió 13 % en promedio.</Tr> <Tr>Canal Distribución del exterior va por frecuencia de compra, con 12 meses de historia: el que compra casi todos los meses se proyecta cada mes, y el que compra cada cierto tiempo, en el mes en que le toca.</Tr> <Link href="/pronostico/clientes-por-pedir" className="link"><Tr>Ver clientes por pedir</Tr></Link></p>
+            <div className="max-h-96 overflow-auto">
+              <table className="table mt-2">
+                <thead>
+                  <tr>
+                    <th><Tr>Cliente</Tr></th>
+                    <th className="text-right"><Tr>{type === "month" ? "Promedio mensual" : "Promedio por los meses proyectados"}</Tr></th>
+                    <th className="text-right"><Tr>Ya puesto</Tr></th>
+                    <th className="text-right"><Tr>Proyección</Tr></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stat.map((r) => (
+                    <tr key={r.key} data-testid="proyeccion-cliente">
+                      <td>{r.name}{r.pooled && <span className="badge ml-2"><Tr>Bolsa</Tr></span>}</td>
+                      <td className="num text-right">{formatCurrency(r.base)}</td>
+                      <td className="num text-right">{formatCurrency(r.placed)}</td>
+                      <td className="num text-right font-medium">{formatCurrency(r.projected)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+        {stale.length > 0 && (
+          <details className="group/atrasado mt-3 border-t border-line pt-3" data-testid="real-atrasado">
+            <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/atrasado:rotate-90" />
+              <Tr>Atrasado por revisar</Tr>
+              <span className="num">{formatCompactCurrency(staleTotal)}</span>
+              <span className="text-xs font-normal text-muted">· {stale.length} {t(stale.length === 1 ? "documento" : "documentos")} · <Tr>no suma al pronóstico</Tr></span>
+            </summary>
+            <p className="mt-2 max-w-[80ch] text-xs text-muted"><Tr>Pedidos y entregas abiertos en SAP que debían facturarse hace más de 30 días. No se cuentan en el pronóstico: conviene facturarlos o cerrarlos en SAP.</Tr></p>
+            <div className="max-h-80 overflow-auto">
+              <table className="table mt-2">
+                <thead>
+                  <tr>
+                    <th><Tr>Documento</Tr></th>
+                    <th><Tr>Cliente</Tr></th>
+                    <th><Tr>Vendedor</Tr></th>
+                    <th><Tr>Fecha</Tr></th>
+                    <th className="text-right"><Tr>Días de atraso</Tr></th>
+                    <th className="text-right"><Tr>Valor sin IVA</Tr></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stale.map((r) => (
+                    <tr key={`${r.kind}-${r.doc_num}`}>
+                      <td className="whitespace-nowrap">{t(r.kind === "order" ? "Pedido" : "Entrega")} <span className="num">{r.doc_num}</span></td>
+                      <td>{r.customer_name ?? "—"}</td>
+                      <td>{r.seller ?? "—"}</td>
+                      <td className="num whitespace-nowrap">{formatDate(r.due_date, locale)}</td>
+                      <td className="num text-right">{r.overdue_days}</td>
+                      <td className="num text-right">{formatCurrency(r.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+        <div className="mt-4">
+          <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va rayada y se reparte en los días hábiles que le quedan a cada mes.</Tr>
+        </p>
+      </section>
+
+      <RealBreakdown key={`${market}/${channel}`} periodType={type} periodStart={start} userId={seesAll ? null : user.id}
+        data={breakdownRows.map((r) => ({ dimension: r.dimension, key: r.key, ...layers(r) }))} initialCut={cut.id} baseHref={qs({})}
+        filters={{ market, channel, channels: INDUSTRIES }}
+        cuts={CUTS.map((c) => ({
+          id: c.id, dimension: c.dimension, label: t(c.label),
+          expand: c.id === "zona" ? "none" : c.id === "canal" ? "markets" : "customers",
+          note: c.id === "grupo" ? t("Subgrupo del cliente en SAP. Los constructores del mercado nacional van por el segmento del pedido o de la venta.")
+            : c.id === "pais" ? t("Solo el mercado internacional: el país es el territorio del cliente en SAP.")
+              : t("Los pedidos y entregas abiertos se clasifican con el maestro de clientes de SAP."),
+        }))} />
+    </>
   );
 }
 

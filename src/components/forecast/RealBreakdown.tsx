@@ -2,18 +2,19 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
-import { loadBreakdownCustomers, type BreakdownCustomer } from "@/lib/goals/actions";
+import { loadBreakdown, loadBreakdownCustomers, type BreakdownCustomer } from "@/lib/goals/actions";
 import { REAL_LAYERS, layerBackground } from "./real-layers";
 
 export type BreakdownRow = { key: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 export type BreakdownTab = { id: string; label: string; href: string; active: boolean };
 
-export type BreakdownFilters = { market: "nacional" | "internacional" | null; channel: string | null; channels: string[]; baseHref: string };
+export type BreakdownFilters = { market: "nacional" | "internacional" | null; channel: string | null; channels: string[] };
+export type BreakdownCut = { id: string; dimension: string; label: string; note: string; expand: "customers" | "markets" | "none" };
+export type BreakdownData = (BreakdownRow & { dimension: string })[];
 
 const MAX_ROWS = 15;
 /** El segmento de un constructor se guarda con su prefijo; en pantalla va solo el segmento. */
@@ -41,20 +42,16 @@ function Layers({ row, max, label }: { row: BreakdownRow; max: number; label: st
  * con sus capas en una barra y en cifras, su total y su participación. Las pestañas cambian el corte, y la flecha
  * de cada fila la abre en sus clientes.
  */
-export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimension, userId, filters, expand, markets }: {
+function BreakdownView({ rows, tabs, note, periodType, periodStart, dimension, userId, filters, expand, markets, onTab, onFilter, busy }: {
   rows: BreakdownRow[]; tabs: BreakdownTab[]; note?: string;
   periodType: "month" | "quarter" | "year"; periodStart: string; dimension: string; userId: string | null;
   filters: BreakdownFilters;
   /** Qué abre la flecha de cada fila: sus clientes, su reparto por mercado (ya cargado) o nada. */
   expand: "customers" | "markets" | "none"; markets?: Record<string, BreakdownRow[]>;
+  onTab: (id: string) => void; onFilter: (patch: { market?: string; channel?: string }) => void; busy: boolean;
 }) {
   const t = useT();
-  const router = useRouter();
-  const go = (patch: { market?: string; channel?: string }) => {
-    const market = patch.market ?? filters.market ?? "";
-    const channel = patch.channel ?? filters.channel ?? "";
-    router.push(`${filters.baseHref}${market ? `&mercado=${market}` : ""}${channel ? `&canal=${encodeURIComponent(channel)}` : ""}#composicion`, { scroll: false });
-  };
+  const go = onFilter;
   const [open, setOpen] = useState<Record<string, BreakdownCustomer[] | "loading">>({});
   const [, start] = useTransition();
   const sorted = [...rows].sort((a, b) => total(b) - total(a));
@@ -78,7 +75,7 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
     });
   };
   return (
-    <section id="composicion" className="card scroll-mt-24" aria-label={t("Composición del pronóstico")}>
+    <section id="composicion" className="card scroll-mt-24" aria-label={t("Composición del pronóstico")} aria-busy={busy}>
       <div className="card-header flex-wrap gap-2">
         <h2 className="card-title"><Tr>Composición del pronóstico</Tr></h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -94,7 +91,8 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
         </div>
         <nav aria-label={t("Corte")} className="segmented max-w-full flex-wrap">
           {tabs.map((tab) => (
-            <Link key={tab.id} href={tab.href} scroll={false} aria-current={tab.active ? "page" : undefined}
+            <Link key={tab.id} href={tab.href} scroll={false} aria-current={tab.active ? "page" : undefined} prefetch={false}
+              onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onTab(tab.id); }}
               className={`btn btn-sm border-0 ${tab.active ? "bg-brand text-[var(--brand-contrast)] hover:bg-brand" : "btn-ghost"}`}>
               {tab.label}
             </Link>
@@ -102,7 +100,7 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
         </nav>
       </div>
       {shown.length === 0 ? <p className="p-6 text-center text-sm text-muted"><Tr>Sin datos en el periodo.</Tr></p> : (
-        <div className="overflow-x-auto">
+        <div className={`overflow-x-auto transition-opacity ${busy ? "opacity-60" : ""}`}>
           <table className="table">
             <thead>
               <tr>
@@ -161,5 +159,50 @@ export function RealBreakdown({ rows, tabs, note, periodType, periodStart, dimen
         {expand === "customers" && <Tr>La flecha de cada fila la abre en sus clientes (hasta 25); su porcentaje es dentro de la fila.</Tr>}
         {expand === "markets" && <Tr>La flecha de cada canal lo abre en mercado nacional e internacional; su porcentaje es dentro del canal.</Tr>}</p>}
     </section>
+  );
+}
+
+/**
+ * La composición con sus hojas y filtros. Las hojas cambian al instante: los datos de todas llegan juntos. Los filtros
+ * de mercado y canal piden solo la composición, no la página entera. La dirección de la página refleja lo elegido.
+ */
+export function RealBreakdown({ data, cuts, initialCut, periodType, periodStart, userId, filters, baseHref }: {
+  data: BreakdownData; cuts: BreakdownCut[]; initialCut: string;
+  periodType: "month" | "quarter" | "year"; periodStart: string; userId: string | null;
+  filters: BreakdownFilters; /** Dirección de la página sin corte ni filtros. */ baseHref: string;
+}) {
+  const [cutId, setCutId] = useState(initialCut);
+  const [state, setState] = useState({ data, market: filters.market, channel: filters.channel });
+  const [busy, start] = useTransition();
+  const cut = cuts.find((c) => c.id === cutId) ?? cuts[0];
+  const href = (id: string, market: string | null, channel: string | null) =>
+    `${baseHref}&corte=${id}${market ? `&mercado=${market}` : ""}${channel ? `&canal=${encodeURIComponent(channel)}` : ""}#composicion`;
+  const strip = ({ dimension: _dimension, ...row }: BreakdownData[number]) => row;
+  const markets: Record<string, BreakdownRow[]> = {};
+  for (const r of state.data.filter((x) => x.dimension === "channel_market")) {
+    const [ch, mk] = r.key.split("|");
+    (markets[ch] ??= []).push({ ...strip(r), key: mk });
+  }
+  for (const list of Object.values(markets)) list.sort((a, b) => b.key.localeCompare(a.key));
+  const onTab = (id: string) => {
+    setCutId(id);
+    window.history.replaceState(null, "", href(id, state.market, state.channel));
+  };
+  const onFilter = (patch: { market?: string; channel?: string }) => {
+    const market = ((patch.market ?? state.market ?? "") || null) as BreakdownFilters["market"];
+    const channel = (patch.channel ?? state.channel ?? "") || null;
+    window.history.replaceState(null, "", href(cut.id, market, channel));
+    setState((prev) => ({ ...prev, market, channel }));
+    start(async () => {
+      const fresh = await loadBreakdown(periodType, periodStart, userId, market, channel).catch(() => null);
+      if (fresh) setState((prev) => (prev.market === market && prev.channel === channel ? { ...prev, data: fresh } : prev));
+    });
+  };
+  return (
+    <BreakdownView key={`${cut.id}/${state.market}/${state.channel}`} rows={state.data.filter((r) => r.dimension === cut.dimension).map(strip)}
+      tabs={cuts.map((c) => ({ id: c.id, label: c.label, href: href(c.id, state.market, state.channel), active: c.id === cut.id }))}
+      note={cut.note} periodType={periodType} periodStart={periodStart} dimension={cut.dimension} userId={userId}
+      filters={{ ...filters, market: state.market, channel: state.channel }} expand={cut.expand} markets={markets}
+      onTab={onTab} onFilter={onFilter} busy={busy} />
   );
 }

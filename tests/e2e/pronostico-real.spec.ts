@@ -51,8 +51,15 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   // La flecha de una fila la abre en sus clientes, con las mismas tres capas.
   // La hoja de zona no se abre en clientes.
   await expect(composicion.getByRole("button", { name: "ANTIOQUIA" })).toHaveCount(0);
+  // Las hojas cambian sin volver a pedir la página: los datos de todas llegaron juntos; la dirección sí cambia.
+  let pedidas = 0;
+  const cuenta = (r: { url(): string }) => { if (r.url().includes("/pronostico")) pedidas += 1; };
+  page.on("request", cuenta);
   await composicion.getByRole("link", { name: "Canal", exact: true }).click();
   await expect(composicion.getByRole("link", { name: "Canal", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/corte=canal/);
+  expect(pedidas).toBe(0);
+  page.off("request", cuenta);
   await expect(composicion.getByRole("cell", { name: "Canal Constructores", exact: true })).toBeVisible();
   // Cada canal se abre en mercado nacional e internacional, no en clientes.
   await composicion.getByRole("button", { name: "Canal Constructores" }).click();

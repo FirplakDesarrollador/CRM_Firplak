@@ -5008,6 +5008,16 @@ export type Database = {
           projected: number
         }[]
       }
+      forecast_real_bundle: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_user?: string
+          p_market?: string
+          p_channel?: string
+        }
+        Returns: Json
+      }
       forecast_real_days: {
         Args: {
           p_period_type: string
@@ -5042,6 +5052,7 @@ export type Database = {
           card_code: string
           customer_name: string
           day: string
+          kind: string
         }[]
       }
       forecast_shift_candidates: {

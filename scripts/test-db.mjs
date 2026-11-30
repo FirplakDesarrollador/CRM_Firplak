@@ -3181,6 +3181,25 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   const cliPais = (mercado, canal) => as(admin, () => q(`select key from forecast_real_breakdown_customers('month', $1::date, 'country', 'Jamaica', null, 25, $2, $3)`, [m3, mercado, canal]));
   assert.deepEqual((await cliPais('internacional', 'Canal Distribución')).map((r) => r.key), ['CEQ200']);
   assert.equal((await cliPais('nacional', null)).length, 0);
+  // El paquete de la página (una sola consulta) da lo mismo que las tres funciones por separado, con y sin filtros.
+  for (const [tipo, inicio, mercado, canal] of [['month', mes, null, null], ['month', m3, 'internacional', 'Canal Distribución'], ['year', mes, 'nacional', null]]) {
+    const [{ b }] = await as(admin, () => q(`select forecast_real_bundle($1, $2::date, null, $3, $4) b`, [tipo, inicio, mercado, canal]));
+    const dias = await as(admin, () => q(`select day::text, invoiced::float, orders::float, deliveries::float, opportunities::float, projected::float from forecast_real_days($1, $2::date)`, [tipo, inicio]));
+    assert.equal(b.days.length, dias.length);
+    dias.forEach((d, i) => { assert.equal(b.days[i].day, d.day); for (const k of ['invoiced', 'orders', 'deliveries', 'opportunities', 'projected']) cerca(Number(b.days[i][k]), d[k]); });
+    const corteB = Object.fromEntries(b.breakdown.map((r) => [`${r.dimension}/${r.key}`, r]));
+    const corteF = await as(admin, () => q(`select dimension || '/' || key k, invoiced::float, backlog::float, opportunities::float, projected::float from forecast_real_breakdown($1, $2::date, null, $3, $4)`, [tipo, inicio, mercado, canal]));
+    assert.equal(Object.keys(corteB).length, corteF.length);
+    for (const r of corteF) for (const k of ['invoiced', 'backlog', 'opportunities', 'projected']) cerca(Number(corteB[r.k][k]), r[k]);
+    const uni = await as(admin, () => q(`select key, name, pooled, months::int, base::float, placed::float, projected::float from forecast_stat_units($1, $2::date)`, [tipo, inicio]));
+    assert.deepEqual(b.units.map((u) => u.key).sort(), uni.map((u) => u.key).sort());
+    for (const u of uni) { const v = b.units.find((z) => z.key === u.key); assert.deepEqual([v.name, v.pooled, v.months], [u.name, u.pooled, u.months]); for (const k of ['base', 'placed', 'projected']) cerca(Number(v[k]), u[k]); }
+  }
+  assert.equal((await as(rep, () => q(`select forecast_real_bundle('month', $1::date) b`, [mes])))[0].b, null);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_bundle(text, date, uuid, text, text)', 'execute') ok`))[0].ok, false);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_real_rows(text, date, uuid)', 'execute') ok`))[0].ok, false);
+  // Las dos funciones de apoyo quedaron sin configuración propia: así Postgres las incrusta en la consulta.
+  assert.deepEqual((await q(`select proname, proconfig from pg_proc where proname in ('sap_is_international', 'sap_customer_root') order by 1`)).map((r) => r.proconfig), [null, null]);
   // Fuera del análisis: el que no compra hace más de 12 meses y el de una sola compra en 12; los proyectados no salen.
   const fuera = async (usuario) => (await as(admin, () => q(`select unit_key k, name, country, seller, reason, last_month::text lm, months_since::int ms, purchase_months::int np, sales_12::float s12, sales_total::float tot
       from forecast_outside_customers(${usuario ? '$1' : ''})`, usuario ? [usuario] : [])));
