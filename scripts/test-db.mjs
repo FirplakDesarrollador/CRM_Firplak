@@ -3199,7 +3199,7 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_bundle(text, date, uuid, text, text)', 'execute') ok`))[0].ok, false);
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_real_rows(text, date, uuid)', 'execute') ok`))[0].ok, false);
   // Las dos funciones de apoyo quedaron sin configuración propia: así Postgres las incrusta en la consulta.
-  assert.deepEqual((await q(`select proname, proconfig from pg_proc where proname in ('sap_is_international', 'sap_customer_root') order by 1`)).map((r) => r.proconfig), [null, null]);
+  assert.deepEqual((await q(`select proname, proconfig from pg_proc where proname in ('sap_is_international', 'sap_customer_root', 'sap_sales_group_label') order by 1`)).map((r) => r.proconfig), [null, null, null]);
   // Fuera del análisis: el que no compra hace más de 12 meses y el de una sola compra en 12; los proyectados no salen.
   const fuera = async (usuario) => (await as(admin, () => q(`select unit_key k, name, country, seller, reason, last_month::text lm, months_since::int ms, purchase_months::int np, sales_12::float s12, sales_total::float tot
       from forecast_outside_customers(${usuario ? '$1' : ''})`, usuario ? [usuario] : [])));
