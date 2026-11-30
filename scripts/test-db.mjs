@@ -3266,6 +3266,48 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
                  delete from sap_sales where invoice like 'INT%'; delete from sap_sellers where seller in ('VEND EXT A', 'VEND EXT B');`);
   await q(`delete from auth.users where id = $1`, [agente.id]);
 });
+await check('exportación: Incoterm, transporte, puertos, flete y seguro vienen de la cuenta o de la cotización, se pueden cambiar y son obligatorios para activar', async () => {
+  await as(admin, async () => {
+    const [ext] = await q(`insert into accounts (name, market, industry, incoterm, transport_type, port_of_loading, destination_port)
+                           values ('Exportación con acuerdos', 'Internacional', 'Canal Constructores', 'FOB', 'Marítimo', 'Cartagena', 'Kingston') returning id`);
+    // La cotización toma el Incoterm y el transporte de la cuenta; lo que el comercial escribe, manda.
+    await q(`insert into price_books (name, market, channel) values ('Exportación de prueba USD', 'Internacional', 'Canal Constructores')`);
+    const [et] = await q(`select s.id, s.pipeline_id from pipeline_stages s where s.category = 'open' order by s.sort_order limit 1`);
+    const [op] = await q(`insert into opportunities (name, account_id, pipeline_id, stage_id, foreign_amount) values ('Negocio de exportación', $1, $2, $3, 1000) returning id`, [ext.id, et.pipeline_id, et.id]);
+    const [c1] = await q(`insert into quotes (name, account_id, opportunity_id) values ('Exportación habitual', $1, $2) returning id, incoterm, transport_type`, [ext.id, op.id]);
+    assert.deepEqual([c1.incoterm, c1.transport_type], ['FOB', 'Marítimo']);
+    const [c2] = await q(`insert into quotes (name, account_id, opportunity_id, incoterm) values ('Negocio puntual DDP', $1, $2, 'DDP') returning id, incoterm, transport_type`, [ext.id, op.id]);
+    assert.deepEqual([c2.incoterm, c2.transport_type], ['DDP', 'Marítimo']);
+    // El pedido hereda de su cotización (DDP) y completa con la cuenta; flete y seguro empiezan con lo habitual.
+    const cols = 'incoterm, transport_type, port_of_loading, destination_port, freight_terms, insurance_terms';
+    const [p1] = await q(`insert into orders (name, account_id, quote_id) values ('Pedido DDP', $1, $2) returning id, ${cols}`, [ext.id, c2.id]);
+    assert.deepEqual([p1.incoterm, p1.transport_type, p1.port_of_loading, p1.destination_port, p1.freight_terms, p1.insurance_terms],
+      ['DDP', 'Marítimo', 'Cartagena', 'Kingston', 'Al cobro', 'Por el comprador']);
+    // Se puede cambiar en el pedido sin tocar la cuenta.
+    const [p1b] = await q(`update orders set port_of_loading = 'Buenaventura', freight_terms = 'Prepagado' where id = $1 returning ${cols}`, [p1.id]);
+    assert.deepEqual([p1b.port_of_loading, p1b.freight_terms, p1b.incoterm], ['Buenaventura', 'Prepagado', 'DDP']);
+    assert.equal((await q(`select port_of_loading from accounts where id = $1`, [ext.id]))[0].port_of_loading, 'Cartagena');
+    // Sin acuerdos en la cuenta, el pedido no se activa hasta tener Incoterm y transporte; los puertos, solo si es marítimo.
+    const [sin] = await q(`insert into accounts (name, market, industry) values ('Exportación sin acuerdos', 'Internacional', 'Canal Constructores') returning id`);
+    const [p2] = await q(`insert into orders (name, account_id, shipping_address, delivery_city, project_segment) values ('Pedido incompleto', $1, 'Zona franca', 'Quito', 'Hotelería') returning id, ${cols}`, [sin.id]);
+    assert.deepEqual([p2.incoterm, p2.transport_type, p2.port_of_loading, p2.freight_terms, p2.insurance_terms], [null, null, null, 'Al cobro', 'Por el comprador']);
+    await q(`insert into order_items (order_id, product_id, description, quantity, unit_price) values ($1, (select id from products order by created_at limit 1), 'Lavamanos de exportación', 10, 50)`, [p2.id]);
+    await assert.rejects(q(`update orders set status = 'Activado' where id = $1`, [p2.id]), /Faltan datos de exportación para activar el pedido: Incoterm, Tipo de transporte\./);
+    await assert.rejects(q(`update orders set status = 'Activado', incoterm = 'FOB', transport_type = 'Marítimo' where id = $1`, [p2.id]),
+      /Faltan datos de exportación para activar el pedido: Puerto de embarque, Puerto destino\./);
+    // Terrestre (Ecuador, Venezuela) no pide puertos: ya no falla por datos de exportación.
+    const terrestre = await q(`update orders set status = 'Activado', incoterm = 'FCA', transport_type = 'Terrestre' where id = $1 returning status`, [p2.id]).catch((e) => e);
+    assert.ok(!(terrestre instanceof Error) || !/Faltan datos de exportación/.test(terrestre.message), String(terrestre.message ?? ''));
+    // Mercado nacional: nada de esto aplica.
+    const [nac] = await q(`insert into accounts (name, market, industry) values ('Nacional sin exportación', 'Nacional', 'Canal Distribución') returning id`);
+    const [p3] = await q(`insert into orders (name, account_id) values ('Pedido nacional', $1) returning ${cols}`, [nac.id]);
+    assert.deepEqual(Object.values(p3), [null, null, null, null, null, null]);
+  });
+  for (const f of ['quote_export_terms()', 'order_export_terms()']) {
+    assert.equal((await q(`select has_function_privilege('authenticated', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+});
+
 await check('una oportunidad borrada se descuenta de las fotos del pronóstico en las que sumaba', async () => {
   const [base] = await q(`select id from opportunities where not is_closed and owner_id is not null
                           and forecast_category in ('commit', 'best_case', 'pipeline') order by name limit 1`);

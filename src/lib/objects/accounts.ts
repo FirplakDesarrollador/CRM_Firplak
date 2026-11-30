@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { ACCOUNT_TYPES, INDUSTRIES, MARKETS, PAYMENT_TERMS, RATINGS, SEGMENTS, ZONES } from "./picklists";
+import { ACCOUNT_TYPES, INCOTERMS, INDUSTRIES, LOADING_PORTS, MARKETS, PAYMENT_TERMS, RATINGS, SEGMENTS, TRANSPORT_TYPES, ZONES } from "./picklists";
 
 export const accounts: ObjectDef = {
   key: "accounts",
@@ -18,6 +18,7 @@ export const accounts: ObjectDef = {
   sections: [
     { key: "info", label: "Información de la cuenta" },
     { key: "address", label: "Direcciones" },
+    { key: "export", label: "Exportación" },
     { key: "custom", label: "Información adicional" },
     { key: "description", label: "Descripción" },
     { key: "system", label: "Sistema" },
@@ -67,11 +68,15 @@ export const accounts: ObjectDef = {
     { name: "billing_country", label: "País de facturación", type: "text", section: "address", geoRole: "country", geo: { country: "billing_country", state: "billing_state" } },
     { name: "billing_state", label: "Departamento de facturación", type: "text", section: "address", geoRole: "state", geo: { country: "billing_country", state: "billing_state" } },
     { name: "billing_city", label: "Ciudad de facturación", type: "text", section: "address", geoRole: "city", geo: { country: "billing_country", state: "billing_state" } },
-    { name: "destination_port", label: "Puerto destino", type: "text", section: "address", hideEmpty: true, help: "Para clientes del exterior." },
     { name: "shipping_street", label: "Dirección de entrega", type: "text", section: "address" },
     { name: "shipping_country", label: "País de entrega", type: "text", section: "address", geoRole: "country", geo: { country: "shipping_country", state: "shipping_state" } },
     { name: "shipping_state", label: "Departamento de entrega", type: "text", section: "address", geoRole: "state", geo: { country: "shipping_country", state: "shipping_state" } },
     { name: "shipping_city", label: "Ciudad de entrega", type: "text", section: "address", geoRole: "city", geo: { country: "shipping_country", state: "shipping_state" } },
+    // Lo acordado con un cliente del exterior: se propone en sus cotizaciones y pedidos, y allí se puede cambiar.
+    { name: "incoterm", label: "Incoterm", type: "select", options: INCOTERMS, section: "export", hideEmpty: true, help: "Para clientes del exterior: se propone en sus cotizaciones y pedidos." },
+    { name: "transport_type", label: "Tipo de transporte", type: "select", options: TRANSPORT_TYPES, section: "export", hideEmpty: true, help: "Para clientes del exterior: se propone en sus cotizaciones y pedidos." },
+    { name: "port_of_loading", label: "Puerto de embarque", type: "select", options: LOADING_PORTS, section: "export", hideEmpty: true, help: "Para clientes del exterior: se propone en sus pedidos." },
+    { name: "destination_port", label: "Puerto destino", type: "text", section: "export", hideEmpty: true, help: "Para clientes del exterior: se propone en sus pedidos." },
     { name: "description", label: "Descripción", type: "textarea", wide: true, section: "description" },
     { name: "created_at", label: "Creada", type: "datetime", readOnly: true, formHidden: true, section: "system" },
     { name: "updated_at", label: "Última modificación", type: "datetime", readOnly: true, formHidden: true, section: "system" },

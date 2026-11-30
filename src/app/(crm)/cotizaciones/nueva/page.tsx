@@ -21,7 +21,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/cotizac
       Object.assign(defaults, { opportunity_id: data.id, opportunity: data, name: `${data.name} · Cotización` });
       if (data.contact) Object.assign(defaults, { contact_id: data.contact.id, contact: data.contact });
       // La cuenta es la de la oportunidad; el segmento de obra y el tipo, los que ya tenga.
-      if (data.account) Object.assign(defaults, { account_id: data.account.id, account: data.account });
+      if (data.account) Object.assign(defaults, { account_id: data.account.id, account: data.account, currency: data.account.market === "Internacional" ? "USD" : "COP" });
       Object.assign(defaults, { project_segment: data.project_segment, sale_type: data.sale_type });
       // La entrega estimada parte de la fecha de cierre de la oportunidad, si todavía no pasó.
       if (data.close_date && data.close_date >= todayISO()) defaults.delivery_date = data.close_date;

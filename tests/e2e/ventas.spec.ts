@@ -283,6 +283,11 @@ test.describe("administrador", () => {
       // La cuenta no tiene ciudad: se escribe la de entrega; en Constructores, además, el segmento de obra.
       await page.locator("#f-delivery_city").fill("Quito");
       if (canal === "Canal Constructores") await page.locator("#f-project_segment").selectOption("Hotelería");
+      // Exportación: la cuenta no tiene nada acordado, así que la cotización pide Incoterm y tipo de transporte.
+      await guardar(page);
+      await expect(page.getByText("Revisa los campos marcados.").first()).toBeVisible();
+      await page.locator("#f-incoterm").selectOption("FOB");
+      await page.locator("#f-transport_type").selectOption("Marítimo");
       await guardar(page);
     };
     // Distribuidor del exterior: su lista de mercado y canal, en dólares.
@@ -302,6 +307,10 @@ test.describe("administrador", () => {
     await page.goto(exterior.replace("/cotizaciones/", "/imprimir/cotizacion/"));
     await expect(page.locator("article")).toContainText("INTERNATIONAL TEST BANK · SWIFT TESTUS00 · Account 000");
     await expect(page.locator("article")).toContainText("Send the payment receipt to your sales advisor.");
+    // … y el Incoterm, el tipo de transporte y la nota del término FOB.
+    await expect(page.locator("article")).toContainText("Incoterm: FOB");
+    await expect(page.locator("article")).toContainText("Tipo de transporte: Marítimo");
+    await expect(page.locator("article")).toContainText("Término FOB: La naviera o agente de carga será seleccionado por el cliente");
     await expect(page.locator("article")).not.toContainText("BANCO NACIONAL DE PRUEBA");
     // Y una cotización nacional, solo las nacionales.
     await page.goto("/cotizaciones");

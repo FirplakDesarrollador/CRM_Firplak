@@ -90,3 +90,78 @@ test("Configuración → Monedas muestra la TRM vigente y permite registrarla a 
   await expect(page.getByText("TRM guardada").first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "Manual" }).first()).toBeVisible();
 });
+
+// Exportación: la cuenta guarda lo acordado con el cliente (Incoterm, transporte, puertos); el pedido lo propone, el
+// comercial lo puede cambiar, y sale impreso con la nota del término FOB. En el mercado nacional no se pide.
+test("un pedido del exterior propone los datos de exportación de la cuenta, se pueden cambiar y salen impresos", async ({ page }) => {
+  const nombre = unico("Importadora Kingston");
+  // El mercado Internacional necesita una lista de precios por canal: la del Canal B2C para esta prueba.
+  await page.goto("/productos/listas");
+  await page.locator("#pb-name").fill(unico("B2C Internacional"));
+  await page.locator("#pb-kind").selectOption({ label: "Canal B2C" });
+  await page.locator("#pb-market").selectOption("Internacional");
+  await page.getByRole("button", { name: "Crear lista" }).click();
+  await expect(page.locator('input[value^="B2C Internacional"]').first()).toBeVisible();
+  await page.goto("/cuentas/nueva");
+  await page.getByLabel(/Nombre de la cuenta/).fill(nombre);
+  await expect(async () => {
+    await page.locator("#f-market").selectOption({ label: "Internacional" });
+    await page.locator("#f-industry").selectOption({ label: "Canal B2C" });
+    await expect(page.locator("#f-market")).toHaveValue("Internacional", { timeout: 1000 });
+  }).toPass();
+  await page.locator("#f-incoterm").selectOption("FOB");
+  await page.locator("#f-transport_type").selectOption("Marítimo");
+  await page.locator("#f-port_of_loading").selectOption("Cartagena");
+  await page.locator("#f-destination_port").fill("Kingston");
+  await guardar(page);
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+  const cuenta = page.url().split("/cuentas/")[1].split(/[?#]/)[0];
+
+  // El pedido nuevo trae lo de la cuenta y lo habitual en flete y seguro.
+  await page.goto(`/pedidos/nuevo?account=${cuenta}`);
+  await expect(page.locator("#f-incoterm")).toHaveValue("FOB");
+  await expect(page.locator("#f-transport_type")).toHaveValue("Marítimo");
+  await expect(page.locator("#f-port_of_loading")).toHaveValue("Cartagena");
+  await expect(page.locator("#f-destination_port")).toHaveValue("Kingston");
+  await expect(page.locator("#f-freight_terms")).toHaveValue("Al cobro");
+  await expect(page.locator("#f-insurance_terms")).toHaveValue("Por el comprador");
+  // Sin puerto de embarque no se guarda un pedido marítimo… (la cuenta lo tiene: se quita el de la cuenta para probarlo en el pedido)
+  await page.locator("#f-port_of_loading").selectOption("Buenaventura");
+  await page.locator("#f-freight_terms").fill("Prepagado hasta puerto");
+  await page.locator("#f-shipping_address").fill("Port Royal Street 12");
+  await page.locator("#f-delivery_city").fill("Kingston");
+  await guardar(page);
+  await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}/);
+  const pedido = page.url().split("/pedidos/")[1].split(/[?#]/)[0];
+
+  // Impreso: los datos de exportación del pedido (con lo cambiado) y la nota del término FOB.
+  await page.goto(`/imprimir/pedido/${pedido}`);
+  const hoja = page.locator("body");
+  await expect(hoja).toContainText("Incoterm: FOB");
+  await expect(hoja).toContainText("Tipo de transporte: Marítimo");
+  await expect(hoja).toContainText("Puerto de embarque: Buenaventura");
+  await expect(hoja).toContainText("Puerto destino: Kingston");
+  await expect(hoja).toContainText("Flete: Prepagado hasta puerto");
+  await expect(hoja).toContainText("Seguro: Por el comprador");
+  await expect(hoja).toContainText("Término FOB: La naviera o agente de carga será seleccionado por el cliente");
+  // La cuenta conserva su acuerdo.
+  await page.goto(`/cuentas/${cuenta}/editar`);
+  await expect(page.locator("#f-port_of_loading")).toHaveValue("Cartagena");
+
+  // La cotización pide Incoterm y tipo de transporte al elegir una cuenta del exterior; los puertos, no.
+  await page.goto("/cotizaciones/nueva");
+  await expect(page.locator("#f-incoterm")).toHaveCount(0);
+  await expect(async () => {
+    await page.getByLabel(/^Cuenta/).first().fill(nombre.split(" ").slice(0, 2).join(" "));
+    await page.getByRole("option", { name: new RegExp(nombre.split(" ")[1], "i") }).first().click({ timeout: 2000 });
+  }).toPass();
+  await expect(page.locator("#f-incoterm")).toHaveValue("FOB");
+  await expect(page.locator("#f-transport_type")).toHaveValue("Marítimo");
+  await expect(page.locator("#f-port_of_loading")).toHaveCount(0);
+
+  // Mercado nacional: el pedido no pide nada de exportación.
+  await page.goto("/pedidos/nuevo");
+  await expect(page.locator("#f-incoterm")).toHaveCount(0);
+  await expect(page.locator("#f-transport_type")).toHaveCount(0);
+  await expect(page.locator("#f-freight_terms")).toHaveCount(0);
+});

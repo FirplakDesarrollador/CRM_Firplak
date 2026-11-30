@@ -213,7 +213,8 @@ function AccountDefaultInput({ common, field, initialValue, source }: {
   initialValue: string;
   source?: string;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLInputElement & HTMLSelectElement>(null);
+  const t = useT();
   const [value, setValue] = useState(initialValue);
   const typed = useRef(Boolean(initialValue));
   const load = (accountId: string | null | undefined) => {
@@ -230,13 +231,20 @@ function AccountDefaultInput({ common, field, initialValue, source }: {
   useLookupSelect(ref, (name, item) => {
     if (name === "account_id") load(item?.id);
   });
-  return (
-    <input {...common} ref={ref} type="text" className="input" value={value}
-      onChange={(e) => {
-        typed.current = e.target.value.trim() !== "";
-        setValue(e.target.value);
-      }} />
-  );
+  const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    typed.current = e.target.value.trim() !== "";
+    setValue(e.target.value);
+  };
+  if (field.type === "select") {
+    return (
+      <select {...common} ref={ref} className="select" value={value} onChange={onChange}>
+        <option value="">{t("— Ninguno —")}</option>
+        {(field.options ?? []).map((o) => <option key={o} value={o}>{field.optionLabels?.[o] ?? o}</option>)}
+        {value && !(field.options ?? []).includes(value) && <option value={value}>{value}</option>}
+      </select>
+    );
+  }
+  return <input {...common} ref={ref} type="text" className="input" value={value} onChange={onChange} />;
 }
 
 function toDateTimeLocal(value: unknown) {

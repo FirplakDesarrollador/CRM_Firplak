@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { CONSTRUCTION_CHANNEL, INCOTERMS, PROJECT_SEGMENTS, QUOTE_STATUSES, SALE_TYPES, VALIDITY_DAYS } from "./picklists";
+import { CONSTRUCTION_CHANNEL, INCOTERMS, PROJECT_SEGMENTS, QUOTE_STATUSES, SALE_TYPES, TRANSPORT_TYPES, VALIDITY_DAYS } from "./picklists";
 
 export const quotes: ObjectDef = {
   key: "quotes",
@@ -27,6 +27,7 @@ export const quotes: ObjectDef = {
     { key: "info", label: "Información de la cotización" },
     { key: "totals", label: "Totales" },
     { key: "terms", label: "Entrega y condiciones" },
+    { key: "export", label: "Exportación" },
     { key: "custom", label: "Información adicional" },
     { key: "system", label: "Sistema" },
   ],
@@ -91,7 +92,15 @@ export const quotes: ObjectDef = {
       help: "De la cuenta. Marca «Cambiar condiciones de pago» para escribirlas a mano.",
     },
     { name: "delivery_terms", label: "Condiciones de entrega", type: "text", section: "terms" },
-    { name: "incoterm", label: "Incoterm", type: "select", options: INCOTERMS, section: "terms", help: "Para exportaciones (mercado Internacional)." },
+    // Exportación (mercado Internacional): se proponen los de la cuenta y el comercial los cambia si el negocio se acordó distinto.
+    {
+      name: "incoterm", label: "Incoterm", type: "select", options: INCOTERMS, section: "export", formCurrency: "USD", formRequired: true,
+      accountDefault: "incoterm", hideEmpty: true, help: "Se propone el de la cuenta: cámbialo si este negocio se acordó distinto.",
+    },
+    {
+      name: "transport_type", label: "Tipo de transporte", type: "select", options: TRANSPORT_TYPES, section: "export", formCurrency: "USD", formRequired: true,
+      accountDefault: "transport_type", hideEmpty: true, help: "Se propone el de la cuenta. Los puertos, el flete y el seguro se piden en el pedido.",
+    },
     { name: "description", label: "Observaciones", type: "textarea", wide: true, section: "terms", help: "Comentarios para el cliente: se imprimen en la cotización (PDF)." },
     { name: "created_at", label: "Creada", type: "datetime", readOnly: true, formHidden: true, section: "system" },
     { name: "updated_at", label: "Última modificación", type: "datetime", readOnly: true, formHidden: true, section: "system" },

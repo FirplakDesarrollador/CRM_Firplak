@@ -94,6 +94,22 @@ const customerOf = (name: string | null | undefined, a: Account): PrintDoc["cust
 });
 const endCustomer = (name: string | null, taxId: string | null) => (name ? `Cliente final: ${name}${taxId ? ` (NIT ${taxId})` : ""}` : "");
 
+/** Nota que acompaña a toda cotización o pedido en término FOB. */
+export const FOB_NOTE = "Término FOB: La naviera o agente de carga será seleccionado por el cliente, siempre que cuente con disponibilidad para el retiro del contenedor en Medellín. En caso contrario, el cliente deberá asumir los costos adicionales que se generen o seleccionar una alternativa logística disponible.";
+
+/** Renglones de exportación de un documento: los datos que tenga y, en FOB, la nota. */
+function exportTerms(d: { incoterm?: string | null; transport_type?: string | null; port_of_loading?: string | null; destination_port?: string | null; freight_terms?: string | null; insurance_terms?: string | null }) {
+  return [
+    d.incoterm ? `Incoterm: ${d.incoterm}` : "",
+    d.transport_type ? `Tipo de transporte: ${d.transport_type}` : "",
+    d.port_of_loading ? `Puerto de embarque: ${d.port_of_loading}` : "",
+    d.destination_port ? `Puerto destino: ${d.destination_port}` : "",
+    d.freight_terms ? `Flete: ${d.freight_terms}` : "",
+    d.insurance_terms ? `Seguro: ${d.insurance_terms}` : "",
+    d.incoterm === "FOB" ? FOB_NOTE : "",
+  ];
+}
+
 /** Lee con la sesión del usuario (RLS): quien no puede ver la cotización recibe `null`. */
 export async function loadPrintQuote(id: string): Promise<PrintDoc | null> {
   const supabase = await createClient();
@@ -131,7 +147,8 @@ export async function loadPrintQuote(id: string): Promise<PrintDoc | null> {
     currency: q.currency ?? "COP",
     totals: mapTotals(q),
     grandTotal: Number(q.grand_total),
-    terms: [q.payment_terms ? `Condiciones de pago: ${q.payment_terms}` : "", q.delivery_terms ? `Condiciones de entrega: ${q.delivery_terms}` : "", q.incoterm ? `Incoterm: ${q.incoterm}` : ""].filter(Boolean),
+    terms: [q.payment_terms ? `Condiciones de pago: ${q.payment_terms}` : "", q.delivery_terms ? `Condiciones de entrega: ${q.delivery_terms}` : "",
+      ...exportTerms({ incoterm: q.incoterm, transport_type: q.transport_type })].filter(Boolean),
     notes: q.description,
     owner: { name: q.owner?.full_name ?? "", detail: join(q.owner?.title, q.owner?.email, q.owner?.phone) },
     payment: paymentFor(payment, account?.market),
@@ -179,7 +196,8 @@ export async function loadPrintOrder(id: string): Promise<PrintDoc | null> {
     currency: o.currency ?? "COP",
     totals: mapTotals(o),
     grandTotal: Number(o.grand_total),
-    terms: [o.payment_terms ? `Condiciones de pago: ${o.payment_terms}` : "", o.delivery_terms ? `Condiciones de entrega: ${o.delivery_terms}` : "", o.incoterm ? `Incoterm: ${o.incoterm}` : ""].filter(Boolean),
+    terms: [o.payment_terms ? `Condiciones de pago: ${o.payment_terms}` : "", o.delivery_terms ? `Condiciones de entrega: ${o.delivery_terms}` : "",
+      ...exportTerms(o)].filter(Boolean),
     notes: o.description,
     owner: { name: o.owner?.full_name ?? "", detail: join(o.owner?.title, o.owner?.email, o.owner?.phone) },
     payment: paymentFor(payment, account?.market),

@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { CONSTRUCTION_CHANNEL, DELIVERY_ACCESS, DELIVERY_TYPES, INCOTERMS, ORDER_STATUSES, PROJECT_SEGMENTS, SALE_TYPES } from "./picklists";
+import { CONSTRUCTION_CHANNEL, DELIVERY_ACCESS, DELIVERY_TYPES, INCOTERMS, LOADING_PORTS, ORDER_STATUSES, PROJECT_SEGMENTS, SALE_TYPES, TRANSPORT_TYPES } from "./picklists";
 
 export const orders: ObjectDef = {
   key: "orders",
@@ -28,6 +28,7 @@ export const orders: ObjectDef = {
     { key: "info", label: "Información del pedido" },
     { key: "totals", label: "Totales" },
     { key: "terms", label: "Entrega y facturación" },
+    { key: "export", label: "Exportación" },
     { key: "custom", label: "Información adicional" },
     { key: "system", label: "Sistema" },
   ],
@@ -86,7 +87,26 @@ export const orders: ObjectDef = {
     { name: "billing_address", label: "Dirección de facturación", type: "text", section: "terms" },
     { name: "payment_terms", label: "Condiciones de pago", type: "text", section: "terms" },
     { name: "delivery_terms", label: "Condiciones de entrega", type: "text", section: "terms" },
-    { name: "incoterm", label: "Incoterm", type: "select", options: INCOTERMS, section: "terms", help: "Para exportaciones (mercado Internacional)." },
+    // Exportación (mercado Internacional): logística internacional los necesita para gestionar el despacho. Vienen de
+    // la cotización y de la cuenta, y aquí se pueden cambiar.
+    {
+      name: "incoterm", label: "Incoterm", type: "select", options: INCOTERMS, section: "export", formCurrency: "USD", formRequired: true,
+      accountDefault: "incoterm", hideEmpty: true, help: "Viene de la cotización o de la cuenta: cámbialo si este negocio se acordó distinto.",
+    },
+    {
+      name: "transport_type", label: "Tipo de transporte", type: "select", options: TRANSPORT_TYPES, section: "export", formCurrency: "USD", formRequired: true,
+      accountDefault: "transport_type", hideEmpty: true,
+    },
+    {
+      name: "port_of_loading", label: "Puerto de embarque", type: "select", options: LOADING_PORTS, section: "export", formCurrency: "USD",
+      accountDefault: "port_of_loading", hideEmpty: true, help: "Obligatorio en transporte marítimo.",
+    },
+    {
+      name: "destination_port", label: "Puerto destino", type: "text", section: "export", formCurrency: "USD",
+      accountDefault: "destination_port", hideEmpty: true, help: "El que indique el cliente. Obligatorio en transporte marítimo.",
+    },
+    { name: "freight_terms", label: "Flete (exportación)", type: "text", section: "export", formCurrency: "USD", accountDefault: "freight_terms", hideEmpty: true, help: "Normalmente «Al cobro»." },
+    { name: "insurance_terms", label: "Seguro", type: "text", section: "export", formCurrency: "USD", accountDefault: "insurance_terms", hideEmpty: true, help: "Normalmente «Por el comprador»." },
     { name: "description", label: "Notas", type: "textarea", wide: true, section: "terms" },
     { name: "created_at", label: "Creado", type: "datetime", readOnly: true, formHidden: true, section: "system" },
     { name: "updated_at", label: "Última modificación", type: "datetime", readOnly: true, formHidden: true, section: "system" },

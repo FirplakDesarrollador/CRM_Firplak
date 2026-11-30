@@ -58,6 +58,9 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
   const currency = pickedCurrency ?? (draftAccount !== undefined ? currencyOf(draftAccount?.market) : String(record?.currency ?? "COP"));
   // Canal de la cuenta elegida: decide los campos propios de un canal (segmento de obra y tipo, en Constructores).
   const [pickedChannel, setPickedChannel] = useState<{ value: string | null } | null>(null);
+  // Cuenta recién elegida: un campo que aparece por ella (p. ej. el Incoterm, solo en dólares) nace después de la
+  // elección y necesita saber de cuál cuenta tomar su valor propuesto.
+  const [pickedAccount, setPickedAccount] = useState<string | null>(null);
   const channel = pickedChannel ? pickedChannel.value
     : draftAccount !== undefined ? draftAccount?.channel ?? null
       : (record?.account as { industry?: string | null } | null | undefined)?.industry ?? null;
@@ -65,8 +68,9 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
     const form = formRef.current;
     if (!form || !fields.some((f) => f.formCurrency || f.formChannel)) return;
     const onSelect = (e: Event) => {
-      const { name, item } = (e as CustomEvent<{ name: string; item: { market?: string | null; channel?: string | null } | null }>).detail;
+      const { name, item } = (e as CustomEvent<{ name: string; item: { id?: string; market?: string | null; channel?: string | null } | null }>).detail;
       if (name !== "account_id") return;
+      setPickedAccount(item?.id ?? "");
       setPickedCurrency(currencyOf(item?.market));
       setPickedChannel({ value: item?.channel ?? null });
     };
@@ -96,7 +100,7 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
       return { source: currentValue(field.derived.from), manual: field.manualFlag ? ["true", "on"].includes(currentValue(field.manualFlag)) : false };
     }
     if (field.lookupFilter) return { source: currentValue(field.lookupFilter) };
-    if (field.accountDefault) return { source: currentValue("account_id") };
+    if (field.accountDefault) return { source: pickedAccount ?? currentValue("account_id") };
     if (field.type === "stage") {
       if (draftAccount !== undefined) return { channel: draftAccount?.channel ?? null, market: draftAccount?.market ?? null };
       const account = record?.account as { industry?: string | null; market?: string | null } | null | undefined;
@@ -119,11 +123,13 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
   const drop = () => {
     setPickedChannel(null);
     setPickedCurrency(null);
+    setPickedAccount(null);
     discard();
   };
   const recover = () => {
     setPickedChannel(null);
     setPickedCurrency(null);
+    setPickedAccount(null);
     restore();
   };
 

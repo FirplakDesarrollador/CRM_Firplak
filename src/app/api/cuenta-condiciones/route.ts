@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
+import { EXPORT_DEFAULTS } from "@/lib/objects/picklists";
 
 /** Calle, ciudad, departamento y país en una línea (igual que public.format_address en la base). */
 function address(...parts: (string | null | undefined)[]) {
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data: a } = await supabase
     .from("accounts")
-    .select("billing_street, billing_city, billing_state, billing_country, shipping_street, shipping_city, shipping_state, shipping_country, payment_terms")
+    .select("billing_street, billing_city, billing_state, billing_country, shipping_street, shipping_city, shipping_state, shipping_country, payment_terms, market, incoterm, transport_type, port_of_loading, destination_port")
     .eq("id", id)
     .maybeSingle();
   if (!a) return NextResponse.json({ error: "Cuenta no encontrada" }, { status: 404 });
@@ -29,5 +30,10 @@ export async function GET(request: NextRequest) {
     shipping_address: address(a.shipping_street, a.shipping_city, a.shipping_state, a.shipping_country) ?? billing,
     payment_terms: a.payment_terms ?? null,
     delivery_city: a.shipping_city?.trim() || a.billing_city?.trim() || null,
+    // Exportación: lo acordado con el cliente del exterior y lo habitual en flete y seguro.
+    ...(a.market === "Internacional" ? {
+      incoterm: a.incoterm ?? null, transport_type: a.transport_type ?? null, port_of_loading: a.port_of_loading ?? null,
+      destination_port: a.destination_port ?? null, ...EXPORT_DEFAULTS,
+    } : {}),
   });
 }

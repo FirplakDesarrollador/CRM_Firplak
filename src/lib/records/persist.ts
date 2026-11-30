@@ -84,12 +84,21 @@ export async function persistRecord(
     if (!opts.newId) {
       const missing: Record<string, string> = {};
       const { data: account } = values.account_id
-        ? await db.from("accounts").select("industry, shipping_city, billing_city").eq("id", String(values.account_id)).maybeSingle()
+        ? await db.from("accounts").select("industry, shipping_city, billing_city, market, incoterm, transport_type, port_of_loading, destination_port").eq("id", String(values.account_id)).maybeSingle()
         : { data: null };
       // Sin ciudad escrita vale la de la cuenta (lo mismo hace la base); si la cuenta tampoco la tiene, se pide.
       if (!values.delivery_city && !account?.shipping_city?.trim() && !account?.billing_city?.trim()) missing.delivery_city = "Campo obligatorio";
       if (objectKey === "orders" && !values.shipping_address) missing.shipping_address = "Campo obligatorio";
       if (account?.industry === CONSTRUCTION_CHANNEL && !values.project_segment) missing.project_segment = "Campo obligatorio";
+      // Exportación: Incoterm y tipo de transporte (vale lo acordado en la cuenta). En el pedido marítimo, también los puertos.
+      if (account?.market === "Internacional") {
+        if (!values.incoterm && !account.incoterm) missing.incoterm = "Campo obligatorio";
+        if (!values.transport_type && !account.transport_type) missing.transport_type = "Campo obligatorio";
+        if (objectKey === "orders" && (values.transport_type || account.transport_type) === "Marítimo") {
+          if (!values.port_of_loading && !account.port_of_loading) missing.port_of_loading = "Campo obligatorio";
+          if (!values.destination_port && !account.destination_port) missing.destination_port = "Campo obligatorio";
+        }
+      }
       if (Object.keys(missing).length) return { ok: false, state: { errors: missing, values: echo, message: "Revisa los campos marcados." } };
     }
   }

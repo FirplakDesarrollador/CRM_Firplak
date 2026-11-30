@@ -7,6 +7,11 @@ export const MARKETS = ["Nacional", "Internacional"];
 export const ZONES = ["Antioquia", "Centro del País", "Costa Atlántica", "Sur Occidente", "Tolima Grande", "Eje Cafetero", "Santanderes", "Córdoba, Sucre y Urabá"];
 /** Incoterms 2020: condiciones de entrega en exportación. */
 export const INCOTERMS = ["EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"];
+/** Exportaciones: cómo viaja el pedido y, si es por mar, de qué puerto sale. */
+export const TRANSPORT_TYPES = ["Marítimo", "Terrestre"];
+export const LOADING_PORTS = ["Cartagena", "Buenaventura"];
+/** Lo habitual en una exportación: se propone en el pedido y se puede cambiar. */
+export const EXPORT_DEFAULTS = { freight_terms: "Al cobro", insurance_terms: "Por el comprador" };
 /** Canal de venta de la cuenta (columna `industry`): decide el pipeline de sus oportunidades y su lista de precios. */
 export const INDUSTRIES = ["Canal Constructores", "Canal Distribución", "Canal B2C"];
 /** Condiciones de pago de la cuenta; la cotización las toma de ahí (o se escriben a mano). */

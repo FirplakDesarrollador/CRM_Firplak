@@ -93,6 +93,7 @@ export type Database = {
           email: string | null
           employees: number | null
           id: string
+          incoterm: string | null
           industry: string | null
           is_demo: boolean
           market: string | null
@@ -101,6 +102,7 @@ export type Database = {
           parent_account_id: string | null
           payment_terms: string | null
           phone: string | null
+          port_of_loading: string | null
           price_book_id: string | null
           rating: string | null
           sap_card_code: string | null
@@ -110,6 +112,7 @@ export type Database = {
           shipping_state: string | null
           shipping_street: string | null
           tax_id: string | null
+          transport_type: string | null
           updated_at: string
           website: string | null
           zone: string | null
@@ -132,6 +135,7 @@ export type Database = {
           email?: string | null
           employees?: number | null
           id?: string
+          incoterm?: string | null
           industry?: string | null
           is_demo?: boolean
           market?: string | null
@@ -140,6 +144,7 @@ export type Database = {
           parent_account_id?: string | null
           payment_terms?: string | null
           phone?: string | null
+          port_of_loading?: string | null
           price_book_id?: string | null
           rating?: string | null
           sap_card_code?: string | null
@@ -149,6 +154,7 @@ export type Database = {
           shipping_state?: string | null
           shipping_street?: string | null
           tax_id?: string | null
+          transport_type?: string | null
           updated_at?: string
           website?: string | null
           zone?: string | null
@@ -171,6 +177,7 @@ export type Database = {
           email?: string | null
           employees?: number | null
           id?: string
+          incoterm?: string | null
           industry?: string | null
           is_demo?: boolean
           market?: string | null
@@ -179,6 +186,7 @@ export type Database = {
           parent_account_id?: string | null
           payment_terms?: string | null
           phone?: string | null
+          port_of_loading?: string | null
           price_book_id?: string | null
           rating?: string | null
           sap_card_code?: string | null
@@ -188,6 +196,7 @@ export type Database = {
           shipping_state?: string | null
           shipping_street?: string | null
           tax_id?: string | null
+          transport_type?: string | null
           updated_at?: string
           website?: string | null
           zone?: string | null
@@ -2780,13 +2789,16 @@ export type Database = {
           delivery_terms: string | null
           delivery_type: string | null
           description: string | null
+          destination_port: string | null
           discount_total: number
           end_customer_name: string | null
           end_customer_tax_id: string | null
           finance_contact_id: string | null
+          freight_terms: string | null
           grand_total: number
           id: string
           incoterm: string | null
+          insurance_terms: string | null
           is_demo: boolean
           is_sample: boolean
           lift_service: boolean
@@ -2798,6 +2810,7 @@ export type Database = {
           order_number: string
           owner_id: string | null
           payment_terms: string | null
+          port_of_loading: string | null
           price_book_id: string | null
           project_segment: string | null
           quote_id: string | null
@@ -2813,6 +2826,7 @@ export type Database = {
           subtotal: number
           tax: number
           tax_rate: number
+          transport_type: string | null
           updated_at: string
         }
         Insert: {
@@ -2833,13 +2847,16 @@ export type Database = {
           delivery_terms?: string | null
           delivery_type?: string | null
           description?: string | null
+          destination_port?: string | null
           discount_total?: number
           end_customer_name?: string | null
           end_customer_tax_id?: string | null
           finance_contact_id?: string | null
+          freight_terms?: string | null
           grand_total?: number
           id?: string
           incoterm?: string | null
+          insurance_terms?: string | null
           is_demo?: boolean
           is_sample?: boolean
           lift_service?: boolean
@@ -2851,6 +2868,7 @@ export type Database = {
           order_number?: string
           owner_id?: string | null
           payment_terms?: string | null
+          port_of_loading?: string | null
           price_book_id?: string | null
           project_segment?: string | null
           quote_id?: string | null
@@ -2866,6 +2884,7 @@ export type Database = {
           subtotal?: number
           tax?: number
           tax_rate?: number
+          transport_type?: string | null
           updated_at?: string
         }
         Update: {
@@ -2886,13 +2905,16 @@ export type Database = {
           delivery_terms?: string | null
           delivery_type?: string | null
           description?: string | null
+          destination_port?: string | null
           discount_total?: number
           end_customer_name?: string | null
           end_customer_tax_id?: string | null
           finance_contact_id?: string | null
+          freight_terms?: string | null
           grand_total?: number
           id?: string
           incoterm?: string | null
+          insurance_terms?: string | null
           is_demo?: boolean
           is_sample?: boolean
           lift_service?: boolean
@@ -2904,6 +2926,7 @@ export type Database = {
           order_number?: string
           owner_id?: string | null
           payment_terms?: string | null
+          port_of_loading?: string | null
           price_book_id?: string | null
           project_segment?: string | null
           quote_id?: string | null
@@ -2919,6 +2942,7 @@ export type Database = {
           subtotal?: number
           tax?: number
           tax_rate?: number
+          transport_type?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -3714,6 +3738,7 @@ export type Database = {
           subtotal: number
           tax: number
           tax_rate: number
+          transport_type: string | null
           updated_at: string
           validity_days: number
         }
@@ -3760,6 +3785,7 @@ export type Database = {
           subtotal?: number
           tax?: number
           tax_rate?: number
+          transport_type?: string | null
           updated_at?: string
           validity_days?: number
         }
@@ -3806,6 +3832,7 @@ export type Database = {
           subtotal?: number
           tax?: number
           tax_rate?: number
+          transport_type?: string | null
           updated_at?: string
           validity_days?: number
         }
