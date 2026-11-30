@@ -104,6 +104,8 @@ test("un pedido del exterior propone los datos de exportación de la cuenta, se 
   await expect(page.locator('input[value^="B2C Internacional"]').first()).toBeVisible();
   await page.goto("/cuentas/nueva");
   await page.getByLabel(/Nombre de la cuenta/).fill(nombre);
+  // Una cuenta nacional no muestra la sección de exportación; aparece al elegir el mercado Internacional.
+  await expect(page.locator("#f-incoterm")).toHaveCount(0);
   await expect(async () => {
     await page.locator("#f-market").selectOption({ label: "Internacional" });
     await page.locator("#f-industry").selectOption({ label: "Canal B2C" });
@@ -125,6 +127,9 @@ test("un pedido del exterior propone los datos de exportación de la cuenta, se 
   await expect(page.locator("#f-destination_port")).toHaveValue("Kingston");
   await expect(page.locator("#f-freight_terms")).toHaveValue("Al cobro");
   await expect(page.locator("#f-insurance_terms")).toHaveValue("Por el comprador");
+  // Lo de la entrega nacional (tipo de entrega, acceso, piso, servicio de subida) no se pide en una exportación.
+  for (const campo of ["delivery_type", "delivery_access", "delivery_floor"]) await expect(page.locator(`#f-${campo}`)).toHaveCount(0);
+  await expect(page.getByLabel("Servicio de subida")).toHaveCount(0);
   // Sin puerto de embarque no se guarda un pedido marítimo… (la cuenta lo tiene: se quita el de la cuenta para probarlo en el pedido)
   await page.locator("#f-port_of_loading").selectOption("Buenaventura");
   await page.locator("#f-freight_terms").fill("Prepagado hasta puerto");
@@ -144,6 +149,7 @@ test("un pedido del exterior propone los datos de exportación de la cuenta, se 
   await expect(hoja).toContainText("Flete: Prepagado hasta puerto");
   await expect(hoja).toContainText("Seguro: Por el comprador");
   await expect(hoja).toContainText("Término FOB: La naviera o agente de carga será seleccionado por el cliente");
+  await expect(hoja).not.toContainText("Servicio de subida");
   // La cuenta conserva su acuerdo.
   await page.goto(`/cuentas/${cuenta}/editar`);
   await expect(page.locator("#f-port_of_loading")).toHaveValue("Cartagena");
@@ -164,4 +170,6 @@ test("un pedido del exterior propone los datos de exportación de la cuenta, se 
   await expect(page.locator("#f-incoterm")).toHaveCount(0);
   await expect(page.locator("#f-transport_type")).toHaveCount(0);
   await expect(page.locator("#f-freight_terms")).toHaveCount(0);
+  await expect(page.locator("#f-delivery_type")).toBeVisible();
+  await expect(page.getByLabel("Servicio de subida")).toBeVisible();
 });

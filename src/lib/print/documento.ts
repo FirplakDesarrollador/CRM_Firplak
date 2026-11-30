@@ -176,9 +176,12 @@ export async function loadPrintOrder(id: string): Promise<PrintDoc | null> {
   const logistics: [string, string][] = [
     ["Orden de compra", o.customer_po ?? ""],
     ["Entrega solicitada", o.requested_delivery_date ? formatDate(o.requested_delivery_date) : ""],
-    ["Tipo de entrega", o.delivery_type ?? ""],
-    ["Acceso", join(o.delivery_floor ? `Piso ${o.delivery_floor}` : "", o.delivery_access)],
-    ["Servicio de subida", o.lift_service ? "Sí" : "No"],
+    // Entrega en obra o en bodega dentro del país: no aplica a una exportación.
+    ...(o.currency === "USD" ? [] : [
+      ["Tipo de entrega", o.delivery_type ?? ""],
+      ["Acceso", join(o.delivery_floor ? `Piso ${o.delivery_floor}` : "", o.delivery_access)],
+      ["Servicio de subida", o.lift_service ? "Sí" : "No"],
+    ] as [string, string][]),
     ["Muestra", o.is_sample ? "Sí" : "No"],
   ];
   return {

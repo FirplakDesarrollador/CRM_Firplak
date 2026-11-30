@@ -55,7 +55,10 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
   const draftAccount = draft?.lookups?.account_id;
   // Moneda del registro según el Mercado de la cuenta elegida: decide si se pide el valor en pesos o en USD.
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
-  const currency = pickedCurrency ?? (draftAccount !== undefined ? currencyOf(draftAccount?.market) : String(record?.currency ?? "COP"));
+  // Un registro con Mercado propio (la cuenta) se rige por él; los demás, por el de su cuenta.
+  const ownMarket = fields.some((f) => f.name === "market");
+  const currency = pickedCurrency ?? (draftAccount !== undefined ? currencyOf(draftAccount?.market)
+    : String(record?.currency ?? (ownMarket ? currencyOf(String(values?.market ?? record?.market ?? "")) : "COP")));
   // Canal de la cuenta elegida: decide los campos propios de un canal (segmento de obra y tipo, en Constructores).
   const [pickedChannel, setPickedChannel] = useState<{ value: string | null } | null>(null);
   // Cuenta recién elegida: un campo que aparece por ella (p. ej. el Incoterm, solo en dólares) nace después de la
@@ -74,9 +77,18 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
       setPickedCurrency(currencyOf(item?.market));
       setPickedChannel({ value: item?.channel ?? null });
     };
+    // En la cuenta no hay otra cuenta que elegir: manda su propio Mercado.
+    const onMarket = (e: Event) => {
+      const el = e.target as HTMLSelectElement | null;
+      if (ownMarket && el?.name === "market") setPickedCurrency(currencyOf(el.value));
+    };
     form.addEventListener("lookup:select", onSelect);
-    return () => form.removeEventListener("lookup:select", onSelect);
-  }, [fields]);
+    form.addEventListener("change", onMarket);
+    return () => {
+      form.removeEventListener("lookup:select", onSelect);
+      form.removeEventListener("change", onMarket);
+    };
+  }, [fields, ownMarket]);
   const custom = (record?.custom_fields ?? {}) as Record<string, unknown>;
   // Valor actual de un campo (el devuelto tras un error de validación, o el del borrador, manda sobre el guardado).
   const currentValue = (name: string) => {

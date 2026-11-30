@@ -3,10 +3,13 @@ import type { Row } from "@/lib/records/data";
 import { FieldValue } from "./FieldValue";
 
 export function DetailSections({ def, row, hide = [] }: { def: ObjectDef; row: Row; hide?: string[] }) {
+  // Moneda del registro (o la del mercado de la cuenta): los campos propios de una moneda no salen en la otra.
+  const currency = typeof row.currency === "string" ? row.currency : row.market === "Internacional" ? "USD" : row.market ? "COP" : null;
   return (
     <div className="space-y-4">
       {def.sections.map((section) => {
         const fields = def.fields.filter((f) => (f.section ?? "info") === section.key && !hide.includes(f.name) && !f.formOnly
+          && !(f.formCurrency && currency && f.formCurrency !== currency)
           && !(f.hideEmpty && (row[f.name] === null || row[f.name] === undefined || row[f.name] === "")));
         if (!fields.length) return null;
         return (
