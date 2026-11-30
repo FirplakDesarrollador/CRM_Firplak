@@ -84,6 +84,28 @@ test.describe("SAP por agente", () => {
       await ventana.getByRole("button", { name: "Cerrar" }).click();
       await expect(ventana).toBeHidden();
 
+      // La entrega y la factura también abren sus líneas, más sencillas: artículo, cantidad, valor unitario y total.
+      // La entrega 52301 vale 38 millones con IVA: 31.932.773 sin IVA, en dos líneas (10 muebles y 4 lavamanos).
+      await page.getByRole("button", { name: "52301" }).click();
+      const entrega = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: /Entrega 52301/ }) });
+      await expect(entrega.getByRole("columnheader")).toHaveText(["Artículo", "Cantidad", "Valor unitario", "Valor total"]);
+      const mueble = entrega.getByRole("row").nth(1);
+      await expect(mueble.getByRole("cell").nth(0)).toContainText("MUEBLE DE BAÑO FLOTANTE 60 CM");
+      await expect(mueble.getByRole("cell").nth(0)).toContainText("DEMO-MB-060");
+      await expect(mueble.getByRole("cell").nth(1)).toHaveText("10");
+      await expect(mueble.getByRole("cell").nth(2)).toHaveText("$1,915,966");
+      await expect(mueble.getByRole("cell").nth(3)).toHaveText("$19,159,660");
+      await expect(entrega.getByRole("row").nth(2)).toContainText("LAVAMANOS DE SOBREPONER 45 CM");
+      await expect(entrega.getByTestId("total-lineas")).toHaveText("$31,932,773");
+      await entrega.getByRole("button", { name: "Cerrar" }).click();
+      await expect(entrega).toBeHidden();
+      await page.getByRole("button", { name: "87240" }).click();
+      const factura = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: /Factura 87240/ }) });
+      await expect(factura.getByRole("row")).toHaveCount(4);
+      await expect(factura.getByRole("row").nth(1).getByRole("cell").nth(1)).toHaveText("10");
+      await factura.getByRole("button", { name: "Cerrar" }).click();
+      await expect(factura).toBeHidden();
+
       // Un pedido de muchas líneas sí lleva el resumen arriba.
       await page.goto("/cuentas?q=Altos%20del%20Valle");
       await page.getByRole("link", { name: /Constructora Altos del Valle/ }).first().click();

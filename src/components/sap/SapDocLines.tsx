@@ -1,0 +1,61 @@
+"use client";
+
+import { useRef } from "react";
+import { X } from "lucide-react";
+import { Tr } from "@/components/ui/Tr";
+import { formatCurrency, formatNumber } from "@/lib/format";
+import type { SapDocLine } from "@/lib/sap/types";
+
+/**
+ * Número de una entrega o de una factura que abre una ventana con sus líneas: artículo, cantidad del documento, valor
+ * unitario y valor total de cada línea. Más sencilla que la del pedido: aquí no hay despachos pendientes.
+ */
+export function SapDocLines({ kind, docNum, lines }: { kind: "delivery" | "invoice"; docNum: number; lines: SapDocLine[] }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  if (!lines.length) return <>{docNum}</>;
+  const total = lines.reduce((n, l) => n + l.LineTotal, 0);
+  return (
+    <>
+      <button type="button" className="link num" onClick={() => ref.current?.showModal()} aria-haspopup="dialog">{docNum}</button>
+      <dialog ref={ref} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}
+        className="m-auto w-[min(60rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[var(--shadow-lg)]">
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+          <h2 className="text-lg font-medium"><Tr>{kind === "delivery" ? "Entrega" : "Factura"}</Tr> <span className="num">{docNum}</span> · <Tr>líneas</Tr></h2>
+          <button type="button" className="btn btn-sm" onClick={() => ref.current?.close()} aria-label="Cerrar"><X size={15} /></button>
+        </div>
+        <div className="max-h-[80vh] overflow-auto p-5">
+          <table className="table">
+            <thead>
+              <tr>
+                <th><Tr>Artículo</Tr></th>
+                <th className="text-right"><Tr>Cantidad</Tr></th>
+                <th className="text-right"><Tr>Valor unitario</Tr></th>
+                <th className="text-right"><Tr>Valor total</Tr></th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.Line}>
+                  <td>
+                    <span className="block">{l.ItemDescription}</span>
+                    <span className="num block text-xs text-muted">{l.ItemCode}</span>
+                  </td>
+                  <td className="num text-right">{formatNumber(l.Quantity)}</td>
+                  <td className="num text-right">{formatCurrency(l.UnitPrice)}</td>
+                  <td className="num text-right">{formatCurrency(l.LineTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="font-medium">
+                <td colSpan={3} className="text-right"><Tr>Total de las líneas</Tr></td>
+                <td className="num text-right" data-testid="total-lineas">{formatCurrency(total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+          <p className="mt-3 text-xs text-muted"><Tr>Valores sin IVA, con el descuento de cada línea. Si el documento tiene un descuento general, su total puede ser menor que esta suma.</Tr></p>
+        </div>
+      </dialog>
+    </>
+  );
+}

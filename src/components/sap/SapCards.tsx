@@ -7,6 +7,7 @@ import { getT } from "@/lib/i18n/server";
 import { sapCompany } from "@/lib/sap/client";
 import { getCustomerSummary, getItem, invoiceStatus, SapPending } from "@/lib/sap/data";
 import type { SapDocument } from "@/lib/sap/types";
+import { SapDocLines } from "./SapDocLines";
 import { SapOrderLines } from "./SapOrderLines";
 
 const Kpi = ({ label, value, tone }: { label: string; value: string; tone?: string }) => (
@@ -96,7 +97,7 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
               <tbody>
                 {deliveries.map((d) => (
                   <tr key={d.DocEntry}>
-                    <td className="num">{d.DocNum}</td>
+                    <td className="num"><SapDocLines kind="delivery" docNum={d.DocNum} lines={d.Items ?? []} /></td>
                     <td className="whitespace-nowrap"><Fmt date={d.DocDate.slice(0, 10)} /></td>
                     <td>{d.NumAtCard ?? "—"}</td>
                     <Totals doc={d} />
@@ -116,7 +117,7 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
                   const s = invoiceStatus(i);
                   return (
                     <tr key={i.DocEntry}>
-                      <td className="num">{i.DocNum}</td>
+                      <td className="num"><SapDocLines kind="invoice" docNum={i.DocNum} lines={i.Items ?? []} /></td>
                       <td className="whitespace-nowrap"><Fmt date={i.DocDate.slice(0, 10)} /></td>
                       <td className="whitespace-nowrap"><Fmt date={i.DocDueDate.slice(0, 10)} /></td>
                       <Totals doc={i} />

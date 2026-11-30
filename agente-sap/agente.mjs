@@ -198,6 +198,27 @@ function lineasDePedido(pedido, terminado) {
   }).sort((a, b) => a.Line - b.Line);
 }
 
+// Las líneas de entregas y facturas se guardan solo para los documentos más recientes de cada lista: un cliente
+// grande tiene cientos de facturas abiertas y la copia no debe crecer sin límite.
+const MAX_DOCS_CON_LINEAS = 150;
+
+/**
+ * Líneas de una entrega o de una factura: artículo, cantidad del documento, valor unitario y total de la línea.
+ * Valores sin IVA y con el descuento de la línea; el unitario es el total entre la cantidad, para que cuadren.
+ */
+function lineasDeDocumento(doc) {
+  return (doc.DocumentLines ?? []).map((ln) => {
+    const cantidad = num(ln.Quantity);
+    const total = num(ln.LineTotal);
+    return {
+      Line: (ln.VisualOrder ?? ln.LineNum ?? 0) + 1, ItemCode: ln.ItemCode ?? "", ItemDescription: ln.ItemDescription ?? "",
+      Quantity: cantidad, UnitPrice: cantidad ? Math.round((total / cantidad) * 100) / 100 : num(ln.Price), LineTotal: total,
+    };
+  }).sort((a, b) => a.Line - b.Line);
+}
+/** Cambia las líneas crudas de SAP por las resumidas (solo en los primeros documentos de la lista). */
+const conLineas = (docs) => docs.map(({ DocumentLines, ...d }, i) => (i < MAX_DOCS_CON_LINEAS ? { ...d, Items: lineasDeDocumento({ DocumentLines }) } : d));
+
 /** Cartera, pedidos abiertos con sus líneas, entregas sin facturar y facturas de un cliente. Nulo si el código no existe en SAP. */
 async function cliente(sap, codigo) {
   const partner = await sap.get(`BusinessPartners(${encodeURIComponent(comillas(codigo))})?$select=${SOCIO}`);
@@ -213,13 +234,13 @@ async function cliente(sap, codigo) {
     return { ...p, NextShipDate: pendientes[0] ?? null, Lines };
   });
   // Entregas hechas que todavía no se facturan.
-  const deliveries = await sap.lista(q("DeliveryNotes", { ...todos, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
+  const deliveries = await sap.lista(q("DeliveryNotes", { ...todos, $select: `${CAMPOS_DOC},VatSum,DocumentLines`, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
   // Todas las facturas abiertas (para que el vencido sea exacto) y las diez más recientes.
-  const abiertas = await sap.lista(q("Invoices", { ...todos, $select: `${CAMPOS_DOC},VatSum,PaidToDate`, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
-  const recientes = await sap.get(q("Invoices", { $filter: `CardCode eq ${c} and Cancelled eq 'tNO'`, ...documento(",VatSum,PaidToDate") }));
+  const abiertas = await sap.lista(q("Invoices", { ...todos, $select: `${CAMPOS_DOC},VatSum,PaidToDate,DocumentLines`, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
+  const recientes = await sap.get(q("Invoices", { $filter: `CardCode eq ${c} and Cancelled eq 'tNO'`, ...documento(",VatSum,PaidToDate,DocumentLines") }));
   const porEntrada = new Map([...abiertas, ...(recientes?.value ?? [])].map((d) => [d.DocEntry, d]));
   const invoices = [...porEntrada.values()].sort((a, b) => String(b.DocDate).localeCompare(String(a.DocDate)));
-  return { partner, orders, deliveries: deliveries.slice(0, MAX_DOCS), invoices: invoices.slice(0, MAX_DOCS) };
+  return { partner, orders, deliveries: conLineas(deliveries.slice(0, MAX_DOCS)), invoices: conLineas(invoices.slice(0, MAX_DOCS)) };
 }
 
 /**

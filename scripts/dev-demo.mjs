@@ -502,6 +502,15 @@ const sapInvoices = [
   doc(87002, 'C20002', -65, -35, 312000000, 0, 'bost_Open', 'ADV-T1-15'),
   doc(87199, 'C20002', -25, 5, 200000000, 0, 'bost_Open', 'ADV-T2-03'),
 ];
+// Entregas y facturas con dos líneas que suman su valor sin IVA: el CRM las muestra al abrir el documento.
+for (const d of [...sapDeliveries, ...sapInvoices]) {
+  const neto = d.DocTotal - d.VatSum;
+  const unidad = Math.floor((neto * 0.6) / 10);
+  d.DocumentLines = [
+    { LineNum: 0, VisualOrder: 0, ItemCode: 'DEMO-MB-060', ItemDescription: 'MUEBLE DE BAÑO FLOTANTE 60 CM', Quantity: 10, Price: unidad, LineTotal: unidad * 10 },
+    { LineNum: 1, VisualOrder: 1, ItemCode: 'DEMO-LV-045', ItemDescription: 'LAVAMANOS DE SOBREPONER 45 CM', Quantity: 4, Price: (neto - unidad * 10) / 4, LineTotal: neto - unidad * 10 },
+  ];
+}
 const sapItems = {
   'DEMO-MB-060': { ItemCode: 'DEMO-MB-060', ItemName: 'MUEBLE BAÑO 60 CM BLANCO', QuantityOnStock: 340, QuantityOrderedByCustomers: 120, QuantityOrderedFromVendors: 200, SalesUnit: 'UN',
     ItemPrices: [{ PriceList: 1, PriceListName: 'Lista general', Price: 685000 }, { PriceList: 2, PriceListName: 'Distribuidores', Price: 590000 }, { PriceList: 3, PriceListName: 'Proyectos', Price: 610000 }],

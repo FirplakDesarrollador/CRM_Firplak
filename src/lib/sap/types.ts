@@ -10,11 +10,15 @@ export type SapOrderLine = {
   InDispatch: number | null;
   ShipDate: string | null; ClientDate: string | null; Open: boolean; LineTotal: number;
 };
+/** Línea de una entrega o de una factura: cantidad del documento, valor unitario y total de la línea, sin IVA. */
+export type SapDocLine = { Line: number; ItemCode: string; ItemDescription: string; Quantity: number; UnitPrice: number; LineTotal: number };
 export type SapDocument = {
   DocEntry: number; DocNum: number; DocDate: string; DocDueDate: string; DocTotal: number; VatSum?: number; PaidToDate?: number;
   DocCurrency?: string; DocumentStatus: string; Cancelled?: string; NumAtCard?: string | null;
   /** Solo pedidos traídos por el agente: próxima fecha de despacho pendiente y líneas. */
   NextShipDate?: string | null; Lines?: SapOrderLine[];
+  /** Solo entregas y facturas traídas por el agente (las más recientes de cada lista): sus líneas. */
+  Items?: SapDocLine[];
 };
 export type SapItem = {
   ItemCode: string; ItemName: string; QuantityOnStock: number; QuantityOrderedByCustomers?: number; QuantityOrderedFromVendors?: number;
