@@ -39,6 +39,29 @@ const cliente = (zona: Locator, nombre: RegExp) => zona.getByTestId("cliente").f
 const sucursales = (zona: Locator, nombre: RegExp) => zona.getByRole("button", { name: new RegExp(`Ver sucursales de .*${nombre.source}`, "i") });
 
 test.describe("ventas reales de SAP", () => {
+  // Un archivo generado con una versión vieja del script (sin familia, subgrupo ni segmento) no reemplaza el mes:
+  // el agente avisa y lo deja como estaba.
+  test("el agente no sube un archivo de ventas sin las columnas nuevas", () => {
+    const cfg = JSON.parse(readFileSync("test-results/agente-sap-demo.json", "utf8"));
+    const d = new Date(hoy.getFullYear(), hoy.getMonth() - 3, 1);
+    const viejo = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const ruta = `${cfg.ventasCsvDir}/Ventas SAP ${viejo}.csv`;
+    const correr = () => execFileSync(process.execPath, ["agente-sap/agente.mjs", "ventas"], {
+      encoding: "utf8",
+      env: { ...process.env, AGENTE_SAP_CONFIG: "test-results/agente-sap-demo.json", AGENTE_SAP_PASSWORD: cfg.demoSapPassword, AGENTE_CRM_PASSWORD: cfg.demoCrmPassword },
+    });
+    const doce = CSV.split("\n")[0].split(",").slice(0, 12).join(",");
+    writeFileSync(ruta, `\uFEFF${doce}\n${viejo}-05,x,${d.getFullYear()},7001,Nacional,CENTRO DEL PAIS,Meta,Canal Distribución,LUIS DEMO,CN900100200-67,MAXI S A S ACACIAS,1000000\n`);
+    const salida = correr();
+    expect(salida).toMatch(new RegExp(`AVISO ventas ${viejo}: .* no trae Subgrupo de Cliente, Segmento del cliente, FAMILIA`));
+    expect(salida).not.toMatch(new RegExp(`Ventas ${viejo}: 1 líneas`));
+    // Con el archivo completo el mes sí se sube. Al final queda vacío, para no tocar las demás pruebas.
+    writeFileSync(ruta, `\uFEFF${CSV.split("\n")[0]}\n${viejo}-05,x,${d.getFullYear()},7001,Nacional,CENTRO DEL PAIS,Meta,Canal Distribución,LUIS DEMO,CN900100200-67,MAXI S A S ACACIAS,1000000,Detallistas Regional,N/A,BAÑO,PT,\n`);
+    expect(correr()).toMatch(new RegExp(`Ventas ${viejo}: 1 líneas`));
+    writeFileSync(ruta, `\uFEFF${CSV.split("\n")[0]}\n`);
+    correr();
+  });
+
   test("la dirección ve el total con las sucursales agrupadas; el detalle, al abrir el grupo", async ({ browser }) => {
     expect(subirVentas()).toMatch(/2 meses actualizados, 6 líneas/);
     // Sin cambios en el archivo no se vuelve a subir.

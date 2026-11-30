@@ -604,7 +604,7 @@ async function subirVentas(cfg, destino) {
   const archivos = (await conLimite(readdir(cfg.ventasCsvDir), 20_000, "la carpeta de ventas")).map((f) => ({ f, m: f.match(/^Ventas SAP (\d{4})-(\d{2})\.csv$/) }))
     .filter((x) => x.m && Number(x.m[1]) >= desde).sort((a, b) => a.f.localeCompare(b.f));
   const cargados = await destino.rpc("sap_agent_sales_months");
-  let meses = 0, filas = 0;
+  let meses = 0, filas = 0, omitidos = 0;
   for (const { f, m } of archivos) {
     const texto = (await conLimite(readFile(join(cfg.ventasCsvDir, f), "utf8"), 30_000, `el archivo ${f}`)).replace(/^\uFEFF/, "");
     const hash = createHash("sha1").update(texto).digest("hex");
@@ -615,6 +615,13 @@ async function subirVentas(cfg, destino) {
     const pos = COLUMNAS_VENTAS.map((c) => encabezado.indexOf(c));
     if (pos.some((i) => i < 0)) throw new Error(`${f}: faltan columnas (${COLUMNAS_VENTAS.filter((_, i) => pos[i] < 0).join(", ")})`);
     const extra = COLUMNAS_VENTAS_EXTRA.map((c) => encabezado.indexOf(c));
+    // Un archivo sin las columnas nuevas (generado con una versión vieja del script de ventas) no se sube: reemplazaría
+    // el mes y borraría su familia, subgrupo y segmento. Se avisa y el mes queda como estaba.
+    if (extra.some((i) => i < 0)) {
+      log(`AVISO ventas ${mes}: ${f} no trae ${COLUMNAS_VENTAS_EXTRA.filter((_, i) => extra[i] < 0).join(", ")}. No se sube, para no borrar esos datos del mes. Regenéralo con «python3 sap_ventas.py csv ${mes}».`);
+      omitidos++;
+      continue;
+    }
     const datos = lineas.slice(1).map(camposCsv).map((c) => [
       ...pos.map((i, n) => (n === 9 ? Number(c[i]) || 0 : (c[i] ?? "").trim())),
       ...extra.map((i) => (i < 0 ? "" : (c[i] ?? "").trim())),
@@ -627,7 +634,7 @@ async function subirVentas(cfg, destino) {
     meses++;
     log(`Ventas ${mes}: ${datos.length} líneas`);
   }
-  return { meses, filas };
+  return { meses, filas, omitidos };
 }
 
 /** Sube ahora las ventas de los CSV (también corre al final de cada sincronización). */
