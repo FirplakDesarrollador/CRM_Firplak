@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { ObjectIcon } from "@/components/ui/icons";
-import { can } from "@/lib/permissions";
+import { can, canSystem } from "@/lib/permissions";
 import type { CurrentUser } from "@/lib/session";
 import type { ObjectKey } from "@/lib/objects";
 import { recordTitle } from "@/lib/objects";
@@ -45,6 +45,16 @@ export async function RecordFormPage({
     record = defaults ?? null;
   }
 
+  // Sin el permiso de manejar clientes, la cuenta no se puede pasar a Cliente ni cambiar su Código SAP desde el
+  // formulario: no ofrece «Cliente» (salvo que ya lo sea, y entonces no deja cambiarlo) y no muestra el código.
+  const limited = object === "accounts" && !canSystem(user.access, "manage_customers");
+  const isCustomer = record?.account_type === "Cliente";
+  const formFields = editableFields(def).filter((f) => id || !f.createHidden)
+    .filter((f) => !(limited && f.name === "sap_card_code"))
+    .map((f) => (limited && f.name === "account_type"
+      ? { ...f, options: isCustomer ? ["Cliente"] : (f.options ?? []).filter((o) => o !== "Cliente"),
+        help: isCustomer ? f.help : "Para pasarla a Cliente, guárdala y usa «Solicitar creación como cliente» en la cuenta." }
+      : f));
   const masculine = ["contacts", "leads", "products", "cases", "orders"].includes(object);
   const title = id
     ? `${t("Editar:")} ${recordTitle(def, record!)}`
@@ -62,7 +72,7 @@ export async function RecordFormPage({
       </div>
       <RecordForm
         def={{ sections: def.sections, label: def.label }}
-        fields={editableFields(def).filter((f) => id || !f.createHidden)}
+        fields={formFields}
         record={record}
         ctx={{ users, pipelines, geo, choices, isNew: !id }}
         action={saveRecord.bind(null, object, id ?? null)}

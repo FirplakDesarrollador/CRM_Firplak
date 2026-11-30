@@ -11,6 +11,8 @@ import { getSapSettings, sapSourceOf, validSapField, type SapSettings } from "./
 import { fetchSapItems, importSapItems, MAX_PICK } from "./products";
 
 export async function sendOrderToSapNow(orderId: string): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user || !canSystem(user.access, "activate_orders")) return { message: "Tu perfil no puede enviar pedidos a SAP." };
   const r = await sendOrderToSap(orderId);
   revalidatePath(`/pedidos/${orderId}`);
   return { ok: r.ok, message: r.message };

@@ -3308,6 +3308,82 @@ await check('exportación: Incoterm, transporte, puertos, flete y seguro vienen 
   }
 });
 
+await check('permisos: solo quien tiene «activar pedidos» cambia su estado, y solo quien «maneja clientes» pasa una cuenta a Cliente o le pone Código SAP; el asesor lo solicita', async () => {
+  const perfil = (campo, valor) => q(`update permission_profiles set permissions = jsonb_set(permissions, '{system,${campo}}', '${valor}') where name = 'Asesor comercial'`);
+  const [antes] = await q(`select permissions -> 'system' s, permissions -> 'orders' o from permission_profiles where name = 'Asesor comercial'`);
+  await q(`update permission_profiles set permissions = jsonb_set(jsonb_set(jsonb_set(permissions, '{system,activate_orders}', 'false'), '{system,manage_customers}', 'false'), '{orders}', '{"read": true, "create": true, "edit": true}') where name = 'Asesor comercial'`);
+  // El asesor crea la cuenta como Prospecto; no puede crearla como Cliente, ni ponerle Código SAP, ni pasarla después.
+  const cuenta = await as(rep, async () => {
+    await assert.rejects(q(`insert into accounts (name, account_type, industry, tax_id) values ('Cliente directo', 'Cliente', 'Canal Distribución', '900.555.111-1')`), /no puede pasar una cuenta a Cliente/);
+    await assert.rejects(q(`insert into accounts (name, industry, sap_card_code) values ('Con código', 'Canal Distribución', 'CN555111')`), /no puede pasar una cuenta a Cliente/);
+    const [c] = await q(`insert into accounts (name, industry, tax_id) values ('Ferretería por crear', 'Canal Distribución', '900.555.222-2') returning id, account_type`);
+    assert.equal(c.account_type, 'Prospecto');
+    await assert.rejects(q(`update accounts set account_type = 'Cliente' where id = $1`, [c.id]), /no puede pasar una cuenta a Cliente/);
+    await assert.rejects(q(`update accounts set sap_card_code = 'CN555222' where id = $1`, [c.id]), /no puede pasar una cuenta a Cliente/);
+    // Lo demás de la cuenta sí lo edita.
+    await q(`update accounts set phone = '6045550000' where id = $1`, [c.id]);
+    return c;
+  });
+  // Solicita su creación como cliente: una sola pendiente por cuenta, y no a nombre de otro.
+  const [sol] = await as(rep, () => q(`insert into customer_requests (account_id, note) values ($1, 'Ya hizo el primer pedido') returning id, status, requested_by`, [cuenta.id]));
+  assert.deepEqual([sol.status, sol.requested_by], ['pending', rep.id]);
+  await assert.rejects(as(rep, () => q(`insert into customer_requests (account_id) values ($1)`, [cuenta.id])), /customer_requests_one_pending/);
+  await assert.rejects(as(rep, () => q(`insert into customer_requests (account_id, requested_by) values ($1, $2)`, [cuenta.id, admin.id])), /row-level security/);
+  await assert.rejects(as(rep, () => q(`insert into customer_requests (account_id, status, sap_card_code) values ($1, 'approved', 'X')`, [cuenta.id])), /row-level security|customer_requests_one_pending/);
+  // A quien maneja clientes le llega el aviso y la ve en su lista, con las cuentas que podrían ser la misma.
+  assert.equal(await count(`select count(*) n from notifications where user_id = $1 and title = 'Solicitud de creación de cliente' and body ilike '%Ferretería por crear%'`, [admin.id]), 1);
+  await as(admin, () => q(`insert into accounts (name, account_type, industry, tax_id, sap_card_code) values ('Ferretería ya creada', 'Cliente', 'Canal Distribución', '900555222-2', 'CN900555222') returning id`));
+  const lista = await as(admin, () => q(`select * from customer_requests_pending()`));
+  const fila = lista.find((x) => x.id === sol.id);
+  assert.deepEqual([fila.account_name.toLowerCase(), fila.note, fila.duplicates.map((d) => d.name.toLowerCase())], ['ferretería por crear', 'Ya hizo el primer pedido', ['ferretería ya creada']]);
+  assert.equal((await as(rep, () => q(`select count(*)::int n from customer_requests_pending()`)))[0].n, 0);
+  // El asesor no la puede atender; quien la atiende necesita el Código SAP, y que no esté en otra cuenta.
+  await assert.rejects(as(rep, () => q(`select resolve_customer_request($1, true, 'CN1')`, [sol.id])), /no puede atender solicitudes/);
+  await assert.rejects(as(admin, () => q(`select resolve_customer_request($1, true)`, [sol.id])), /Escribe el Código SAP/);
+  await assert.rejects(as(admin, () => q(`select resolve_customer_request($1, true, ' cn900555222 ')`, [sol.id])), /ya está en la cuenta «Ferretería ya creada»/i);
+  await assert.rejects(as(admin, () => q(`select resolve_customer_request($1, false)`, [sol.id])), /Escribe por qué/);
+  // Rechazada con motivo: la cuenta sigue como prospecto, el asesor recibe el aviso y puede volver a pedirla.
+  await as(admin, () => q(`select resolve_customer_request($1, false, null, 'Es la misma Ferretería ya creada')`, [sol.id]));
+  assert.equal((await q(`select account_type from accounts where id = $1`, [cuenta.id]))[0].account_type, 'Prospecto');
+  assert.equal(await count(`select count(*) n from notifications where user_id = $1 and title = 'Solicitud de cliente no aprobada' and body ilike '%misma Ferretería%'`, [rep.id]), 1);
+  await assert.rejects(as(admin, () => q(`select resolve_customer_request($1, true, 'CN1')`, [sol.id])), /ya fue atendida/);
+  const [sol2] = await as(rep, () => q(`insert into customer_requests (account_id) values ($1) returning id`, [cuenta.id]));
+  await as(admin, () => q(`select resolve_customer_request($1, true, 'cn900555333')`, [sol2.id]));
+  const [ya] = await q(`select account_type, sap_card_code from accounts where id = $1`, [cuenta.id]);
+  assert.deepEqual([ya.account_type, ya.sap_card_code], ['Cliente', 'CN900555333']);
+  assert.equal(await count(`select count(*) n from notifications where user_id = $1 and title = 'Cliente creado' and body ilike '%CN900555333%'`, [rep.id]), 1);
+  // Ya es Cliente: no se puede pedir de nuevo, y el asesor no la devuelve a prospecto.
+  await assert.rejects(as(rep, () => q(`insert into customer_requests (account_id) values ($1)`, [cuenta.id])), /row-level security/);
+  await assert.rejects(as(rep, () => q(`update accounts set account_type = 'Prospecto' where id = $1`, [cuenta.id])), /no puede pasar una cuenta a Cliente/);
+  // Con el permiso (el asesor de B2C, que usa SAP directamente) sí lo hace sin solicitud.
+  await perfil('manage_customers', 'true');
+  await as(rep, () => q(`insert into accounts (name, account_type, industry, tax_id, sap_card_code) values ('Cliente B2C directo', 'Cliente', 'Canal B2C', '900.555.444-4', 'CN900555444')`));
+  await perfil('manage_customers', 'false');
+
+  // Pedidos: el asesor lo crea y lo edita en borrador, y lo puede cancelar; activarlo exige el permiso.
+  const pedido = await as(rep, async () => {
+    const [p] = await q(`insert into orders (name, account_id, shipping_address, delivery_city) values ('Pedido del asesor', $1, 'Calle 1 # 2-3', 'Medellín') returning id, status`, [cuenta.id]);
+    assert.equal(p.status, 'Borrador');
+    await q(`update orders set customer_po = 'OC-77' where id = $1`, [p.id]);
+    await assert.rejects(q(`update orders set status = 'Activado' where id = $1`, [p.id]), /no puede activar pedidos/);
+    await assert.rejects(q(`insert into orders (name, account_id, status) values ('Nace activado', $1, 'Activado')`, [cuenta.id]), /no puede activar pedidos/);
+    return p;
+  });
+  await perfil('activate_orders', 'true');
+  // Con el permiso ya no lo frena esta regla (lo pueden frenar las demás: productos, dirección…).
+  const activar = await as(rep, () => q(`update orders set status = 'Activado' where id = $1`, [pedido.id])).catch((e) => e);
+  assert.ok(!(activar instanceof Error) || !/no puede activar pedidos/.test(activar.message), String(activar.message ?? ''));
+  await perfil('activate_orders', 'false');
+  await as(rep, () => q(`update orders set status = 'Cancelado' where id = $1 and status = 'Borrador'`, [pedido.id]));
+  for (const f of ['order_activation_guard()', 'account_customer_guard()', 'customer_request_notify()']) {
+    assert.equal((await q(`select has_function_privilege('authenticated', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+  for (const f of ['customer_requests_pending()', 'resolve_customer_request(uuid, boolean, text, text)']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+  await q(`update permission_profiles set permissions = jsonb_set(jsonb_set(permissions, '{system}', $1::jsonb), '{orders}', $2::jsonb) where name = 'Asesor comercial'`, [JSON.stringify(antes.s), JSON.stringify(antes.o)]);
+});
+
 await check('una oportunidad borrada se descuenta de las fotos del pronóstico en las que sumaba', async () => {
   const [base] = await q(`select id from opportunities where not is_closed and owner_id is not null
                           and forecast_category in ('commit', 'best_case', 'pipeline') order by name limit 1`);

@@ -15,13 +15,16 @@ import { getObjectDef, getRecord, getRecordAccess } from "@/lib/records/data";
 import { createClient } from "@/lib/supabase/server";
 import { ORDER_STATUSES } from "@/lib/objects/picklists";
 import { requireUser } from "@/lib/session";
+import { canSystem } from "@/lib/permissions";
 import { sapConfigured } from "@/lib/sap/client";
 import { SapOrderCard } from "@/components/sap/SapOrderCard";
 
 export const metadata: Metadata = { title: "Pedido" };
 
 export default async function OrderDetailPage({ params, searchParams }: PageProps<"/pedidos/[id]">) {
-  const [, { id }, sp, t] = await Promise.all([requireUser(), params, searchParams, getT()]);
+  const [user, { id }, sp, t] = await Promise.all([requireUser(), params, searchParams, getT()]);
+  // Cambiar el estado del pedido y enviarlo a SAP es de quien tiene ese permiso (p. ej. Servicio al cliente).
+  const canActivate = canSystem(user.access, "activate_orders");
   const def = await getObjectDef("orders");
   const row = await getRecord(def, id);
   if (!row) notFound();
@@ -66,9 +69,14 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
           )}
         </>
       }
-      headerExtra={
-        <StatusPath object="orders" id={id} options={statuses} current={status} canEdit={access.canEdit} negative={["Cancelado"]} />
-      }
+      headerExtra={<>
+        <StatusPath object="orders" id={id} options={statuses} current={status} canEdit={access.canEdit && canActivate} negative={["Cancelado"]} />
+        {access.canEdit && !canActivate && status === "Borrador" && (
+          <p className="px-4 pb-3 text-sm text-muted" data-testid="pedido-sin-activar">
+            <Tr>Deja el pedido completo en borrador: lo activa y lo envía a SAP quien tiene ese permiso (Servicio al cliente).</Tr>
+          </p>
+        )}
+      </>}
       tabs={[{
         key: "productos",
         label: "Productos",
@@ -84,7 +92,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
       }, ...(sapConfigured() ? [{
         key: "sap",
         label: "SAP",
-        content: <SapOrderCard canEdit={access.canEdit} order={{
+        content: <SapOrderCard canEdit={access.canEdit && canActivate} order={{
           id, status, sap_quotation_entry: (row.sap_quotation_entry as number | null) ?? null, sap_quotation_num: (row.sap_quotation_num as number | null) ?? null,
           sap_sent_at: (row.sap_sent_at as string | null) ?? null, sap_error: (row.sap_error as string | null) ?? null,
         }} />,

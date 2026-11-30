@@ -1,3 +1,4 @@
+import { CustomerRequestStrip } from "@/components/customers/CustomerRequestStrip";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -97,6 +98,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         <TerritoryHint channel={(row.industry as string | null) ?? null} market={(row.market as string | null) ?? null} zone={(row.zone as string | null) ?? null}
           department={(row.billing_state as string | null) ?? null} country={(row.billing_country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} />
         <ApprovalStrip def={def} row={row} basePath={path} />
+        <CustomerRequestStrip accountId={id} accountType={(row.account_type as string | null) ?? null} canRequest={access.canEdit} managesCustomers={canSystem(user.access, "manage_customers")} />
       </RecordHeader>
 
       {(staleQuotes.length > 0 || staleOpps.length > 0) && (

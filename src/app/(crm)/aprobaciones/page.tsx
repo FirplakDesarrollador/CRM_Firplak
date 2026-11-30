@@ -13,6 +13,7 @@ import { canSystem } from "@/lib/permissions";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n/server";
 import { decideApproval, recallApproval } from "@/lib/approvals/actions";
+import { resolveCustomerRequest } from "@/lib/customers/actions";
 import { REQUEST_SELECT, type ApprovalRequest } from "@/lib/approvals/server";
 
 export const metadata: Metadata = { title: "Aprobaciones" };
@@ -30,6 +31,10 @@ export default async function ApprovalsPage() {
       ? supabase.from("approval_requests").select(REQUEST_SELECT).eq("status", "pending").neq("approver_id", user.id).order("submitted_at")
       : Promise.resolve({ data: [] }),
   ]);
+  // Solicitudes de creación de cliente: las atiende quien maneja los clientes.
+  const managesCustomers = canSystem(user.access, "manage_customers");
+  const { data: customerRows } = managesCustomers ? await supabase.rpc("customer_requests_pending") : { data: [] };
+  const customerRequests = (customerRows ?? []).map((r) => ({ ...r, duplicates: (r.duplicates ?? []) as { id: string; name: string; type: string | null; sap: string | null; tax_id: string | null }[] }));
   const toDecide = (mine ?? []) as unknown as ApprovalRequest[];
   const mySent = (sent ?? []) as unknown as ApprovalRequest[];
   const adminQueue = (others ?? []) as unknown as ApprovalRequest[];
@@ -79,6 +84,45 @@ export default async function ApprovalsPage() {
           <h1 className="text-xl font-medium"><Tr>Bandeja de aprobaciones</Tr></h1>
         </div>
       </div>
+
+      {managesCustomers && (
+        <section id="clientes" className="glass scroll-mt-24 overflow-hidden" aria-label={t("Solicitudes de creación de cliente")}>
+          <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">
+            <h2 className="card-title"><Tr>Solicitudes de creación de cliente</Tr></h2>
+            <span className={`badge ${customerRequests.length ? "badge-warning" : ""}`}>{customerRequests.length}</span>
+          </div>
+          {customerRequests.length === 0 ? <p className="px-5 py-6 text-sm text-muted"><Tr>No hay cuentas esperando pasar a Cliente.</Tr></p> : (
+            <ul className="divide-y divide-[var(--line)]">
+              {customerRequests.map((r) => (
+                <li key={r.id} className="grid gap-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]" data-testid="solicitud-de-cliente">
+                  <div className="min-w-0 space-y-1">
+                    <Link href={`/cuentas/${r.account_id}`} className="link font-medium">{r.account_name}</Link>
+                    <p className="text-xs text-muted">
+                      {[r.tax_id ? `NIT ${r.tax_id}` : t("Sin NIT"), r.market, r.channel, r.city].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="text-xs text-muted"><Tr>Pedida por</Tr> {r.requested_by_name ?? "—"} · <Fmt datetime={r.requested_at} /> · <Tr>Propietario:</Tr> {r.owner_name ?? "—"}</p>
+                    {r.note && <p className="text-sm">“{r.note}”</p>}
+                    {r.duplicates.length > 0 && (
+                      <p className="text-sm text-danger" data-testid="posibles-duplicados">
+                        <Tr>Podría ser la misma cuenta (mismo NIT o mismo nombre):</Tr>{" "}
+                        {r.duplicates.map((d, i) => (
+                          <span key={d.id}>{i ? ", " : ""}<Link href={`/cuentas/${d.id}`} className="link">{d.name}</Link> ({[d.type, d.sap].filter(Boolean).join(" · ")})</span>
+                        ))}
+                      </p>
+                    )}
+                  </div>
+                  <ActionForm action={resolveCustomerRequest.bind(null, r.id)} className="grid gap-2 sm:grid-cols-2">
+                    <input name="sap_card_code" className="input" defaultValue={r.sap_card_code ?? ""} aria-label={`${t("Código SAP")} · ${r.account_name}`} placeholder={t("Código SAP (para aprobar)")} />
+                    <input name="note" className="input" aria-label={`${t("Comentario")} · ${r.account_name}`} placeholder={t("Motivo (para rechazar)")} />
+                    <SubmitButton name="decision" value="approve" className="btn btn-primary btn-sm"><CheckCircle2 size={14} /> <Tr>Pasar a Cliente</Tr></SubmitButton>
+                    <SubmitButton name="decision" value="reject" className="btn btn-danger btn-sm"><XCircle size={14} /> <Tr>Rechazar</Tr></SubmitButton>
+                  </ActionForm>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section className="glass overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">

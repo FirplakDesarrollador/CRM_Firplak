@@ -1213,6 +1213,67 @@ export type Database = {
         Relationships: [
         ]
       }
+      customer_requests: {
+        Row: {
+          account_id: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          id: string
+          note: string | null
+          requested_at: string
+          requested_by: string
+          sap_card_code: string | null
+          status: string
+        }
+        Insert: {
+          account_id: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          note?: string | null
+          requested_at?: string
+          requested_by?: string
+          sap_card_code?: string | null
+          status?: string
+        }
+        Update: {
+          account_id?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          note?: string | null
+          requested_at?: string
+          requested_by?: string
+          sap_card_code?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_requests_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: true
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_requests_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_requests_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       default_team_members: {
         Row: {
           access: string
@@ -4859,6 +4920,24 @@ export type Database = {
         }
         Returns: Json
       }
+      customer_requests_pending: {
+        Args: never
+        Returns: {
+          id: string
+          account_id: string
+          account_name: string
+          tax_id: string
+          market: string
+          channel: string
+          city: string
+          owner_name: string
+          requested_by_name: string
+          requested_at: string
+          note: string
+          sap_card_code: string
+          duplicates: Json
+        }[]
+      }
       decide_approval: {
         Args: {
           p_request: string
@@ -5634,6 +5713,15 @@ export type Database = {
           p_quote: string
         }
         Returns: string
+      }
+      resolve_customer_request: {
+        Args: {
+          p_request: string
+          p_approve: boolean
+          p_sap_card_code?: string
+          p_note?: string
+        }
+        Returns: undefined
       }
       revert_price_adjustment: {
         Args: {

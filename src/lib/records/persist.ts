@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { can } from "@/lib/permissions";
+import { can, canSystem } from "@/lib/permissions";
 import type { ObjectKey } from "@/lib/objects";
 import type { CurrentUser } from "@/lib/session";
 import { validateRecord, withStageEffects } from "@/lib/rules/server";
@@ -54,6 +54,16 @@ export async function persistRecord(
   const { values, errors, echo } = parseRecordForm(def, formData, existingCustom);
   if (Object.keys(errors).length) {
     return { ok: false, state: { errors, values: echo, message: "Revisa los campos marcados." } };
+  }
+  // Cuentas sin el permiso de manejar clientes: el Código SAP no viaja en el formulario (se conserva el que tenga) y
+  // el tipo no entra ni sale de «Cliente». La base lo impide igual; aquí se explica cómo pedirlo.
+  if (objectKey === "accounts" && !canSystem(user.access, "manage_customers")) {
+    delete values.sap_card_code;
+    const was = before?.account_type === "Cliente";
+    if (!was && values.account_type === "Cliente") {
+      return { ok: false, state: { errors: { account_type: "Guárdala como Prospecto y usa «Solicitar creación como cliente» en la cuenta." }, values: echo, message: "Revisa los campos marcados." } };
+    }
+    if (was) values.account_type = "Cliente";
   }
 
   if (objectKey === "opportunities" && values.stage_id) {

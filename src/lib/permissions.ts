@@ -6,7 +6,7 @@ export type PermissionObject = (typeof PERMISSION_OBJECTS)[number];
 export const OBJECT_ACTIONS = ["read", "create", "edit", "delete", "view_all", "modify_all"] as const;
 export type ObjectAction = (typeof OBJECT_ACTIONS)[number];
 
-export const SYSTEM_PERMISSIONS = ["view_dashboards", "export", "manage_users", "customize", "use_mcp", "mcp_write", "view_sap", "sap_agent"] as const;
+export const SYSTEM_PERMISSIONS = ["view_dashboards", "export", "manage_users", "customize", "use_mcp", "mcp_write", "view_sap", "sap_agent", "activate_orders", "manage_customers"] as const;
 export type SystemPermission = (typeof SYSTEM_PERMISSIONS)[number];
 
 export const ACTION_LABELS: Record<ObjectAction, string> = {
@@ -27,6 +27,8 @@ export const SYSTEM_LABELS: Record<SystemPermission, string> = {
   mcp_write: "Hacer cambios con asistentes de IA",
   view_sap: "Ver información de SAP (cartera, pedidos, facturas, inventario)",
   sap_agent: "Agente de sincronización con SAP (solo para su usuario técnico)",
+  activate_orders: "Activar pedidos y enviarlos a SAP",
+  manage_customers: "Pasar cuentas a Cliente y asignar el Código SAP",
 };
 
 export type PermissionMap = Partial<Record<PermissionObject, Partial<Record<ObjectAction, boolean>>>> & {
