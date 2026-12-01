@@ -524,7 +524,8 @@ export function FieldInput({
       );
       break;
     case "email":
-      control = <input {...common} type="email" className="input" defaultValue={str} />;
+      // Con varias direcciones el navegador no valida (su `multiple` solo admite comas); lo hace el servidor.
+      control = <input {...common} type={field.multiple ? "text" : "email"} inputMode="email" autoCapitalize="none" className="input" defaultValue={str} />;
       break;
     case "phone":
       control = <input {...common} type="tel" className="input" defaultValue={str} />;

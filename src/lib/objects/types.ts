@@ -51,6 +51,8 @@ export type FieldDef = {
   currencyField?: string;
   /** En el formulario, solo aparece cuando la moneda del registro (según el Mercado de la cuenta) es esta. */
   formCurrency?: "COP" | "USD";
+  /** Correo que admite varias direcciones separadas por punto y coma (p. ej. el de facturación electrónica). */
+  multiple?: boolean;
   /** En el detalle, no se muestra si está vacío. */
   hideEmpty?: boolean;
   /** Solo en el formulario (p. ej. una casilla que habilita otro campo); no se muestra en el detalle. */

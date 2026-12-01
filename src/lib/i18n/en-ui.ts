@@ -1197,7 +1197,7 @@ export const UI_EN: Record<string, string> = {
   "Servicio de subida": "Carry-up service",
   "Es una muestra": "It is a sample",
   "Correo de facturación electrónica": "E-invoicing email",
-  "Donde el cliente recibe la factura electrónica. Sale impreso en cotizaciones y pedidos.": "Where the customer receives the electronic invoice. It is printed on quotes and orders.",
+  "Donde el cliente recibe la factura electrónica. Sale impreso en cotizaciones y pedidos. Si son varios, sepáralos con punto y coma.": "Where the customer receives the electronic invoice. It is printed on quotes and orders. If there are several, separate them with semicolons.",
   "Compras, logística, financiero…: sale impreso junto a su nombre en cotizaciones y pedidos.": "Purchasing, logistics, finance…: printed next to their name on quotes and orders.",
   "A medida": "Made to measure",
   "Tipología de Carpintería de Obra: no es un producto del catálogo.": "Project joinery typology: not a catalog product.",

@@ -14,6 +14,11 @@ export type FormState = {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Varias direcciones en un solo campo: separadas por punto y coma o coma, sin repetir. */
+export function splitEmails(raw: string): string[] {
+  return [...new Set(raw.split(/[;,]/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
+}
+
 /**
  * Acepta montos con cualquier convención: "1,250,000.50", "1.250.000,50", "$ 1.250.000", "1250000".
  * Si aparecen los dos separadores, el último es el decimal; si solo hay uno y va seguido de
@@ -100,9 +105,16 @@ function convert(field: FieldDef, raw: string[], errors: Record<string, string>)
       if (n === null || n < 0) errors[field.name] = "Valor no válido";
       return n;
     }
-    case "email":
-      if (first && !EMAIL_RE.test(first)) errors[field.name] = "Correo no válido";
-      return first || null;
+    case "email": {
+      if (!field.multiple) {
+        if (first && !EMAIL_RE.test(first)) errors[field.name] = "Correo no válido";
+        return first || null;
+      }
+      const list = splitEmails(first);
+      const bad = list.find((e) => !EMAIL_RE.test(e));
+      if (bad) errors[field.name] = "Correo no válido";
+      return list.length ? list.join("; ") : null;
+    }
     case "url":
       if (!first) return null;
       return /^https?:\/\//i.test(first) ? first : `https://${first}`;

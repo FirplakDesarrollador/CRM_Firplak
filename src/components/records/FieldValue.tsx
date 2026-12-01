@@ -61,8 +61,15 @@ export function FieldValue({ field, row, linkName }: { field: FieldDef; row: Rec
       return <span><Fmt datetime={String(value)} /></span>;
     case "checkbox":
       return <span><Tr>{value === true || value === "true" ? "Sí" : "No"}</Tr></span>;
-    case "email":
-      return <a href={`mailto:${value}`} className="link">{String(value)}</a>;
+    case "email": {
+      const list = String(value).split(/[;,]/).map((e) => e.trim()).filter(Boolean);
+      if (list.length < 2) return <a href={`mailto:${value}`} className="link">{String(value)}</a>;
+      return (
+        <span className="flex flex-col gap-0.5">
+          {list.map((e) => <a key={e} href={`mailto:${e}`} className="link break-all">{e}</a>)}
+        </span>
+      );
+    }
     case "phone":
       return <a href={`tel:${String(value).replace(/\s/g, "")}`} className="link whitespace-nowrap">{String(value)}</a>;
     case "url":

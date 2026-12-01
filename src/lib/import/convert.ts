@@ -1,5 +1,5 @@
 import type { FieldDef } from "@/lib/objects";
-import { parseAmount } from "@/lib/records/form";
+import { parseAmount, splitEmails } from "@/lib/records/form";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,6 +39,11 @@ export function convertCell(field: FieldDef, raw: string): Converted {
     case "checkbox":
       return { ok: true, value: /^(s[ií]|si|true|1|x|yes|y)$/i.test(s) };
     case "email":
+      if (field.multiple) {
+        const list = splitEmails(s);
+        const bad = list.find((e) => !EMAIL_RE.test(e));
+        return bad ? { ok: false, error: `${field.label}: correo no válido “${bad}”` } : { ok: true, value: list.join("; ") };
+      }
       return EMAIL_RE.test(s) ? { ok: true, value: s.toLowerCase() } : { ok: false, error: `${field.label}: correo no válido “${s}”` };
     case "url":
       return { ok: true, value: /^https?:\/\//i.test(s) ? s : `https://${s}` };
