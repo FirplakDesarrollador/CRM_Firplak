@@ -28,6 +28,7 @@ export default async function SetupLayout({ children }: { children: React.ReactN
       { href: "/configuracion/documentos", label: "Documentos impresos", group: "Personalización" },
       { href: "/configuracion/automatizaciones", label: "Automatizaciones", group: "Automatización" },
       { href: "/configuracion/aprobaciones", label: "Procesos de aprobación", group: "Automatización" },
+      { href: "/configuracion/clientes", label: "Creación de clientes", group: "Automatización" },
       { href: "/configuracion/alertas", label: "Alertas programadas", group: "Automatización" },
       { href: "/configuracion/microsoft-365", label: "Microsoft 365", group: "Integraciones" },
       { href: "/configuracion/sap", label: "SAP Business One", group: "Integraciones" },

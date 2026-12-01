@@ -642,6 +642,23 @@ export async function refreshExchangeRatesNow(_prev?: FormState, _fd?: FormData)
   return done(`TRM actualizada: $${rate}`, "/configuracion/monedas");
 }
 
+/** Quién atiende las solicitudes de creación de cliente de cada canal: se reemplaza la lista completa. */
+export async function saveCustomerHandlers(_prev: FormState, fd: FormData): Promise<FormState> {
+  const g = await guard("customize");
+  if ("denied" in g) return g.denied!;
+  const rows = [...new Set(fd.getAll("handler").map(String))].map((v) => {
+    const at = v.lastIndexOf("|");
+    return { channel: v.slice(0, at).trim(), user_id: v.slice(at + 1) };
+  }).filter((r) => r.channel && /^[0-9a-f-]{36}$/i.test(r.user_id));
+  const { error: gone } = await g.supabase.from("customer_request_handlers").delete().neq("channel", "");
+  if (gone) return fail(gone);
+  if (rows.length) {
+    const { error } = await g.supabase.from("customer_request_handlers").insert(rows);
+    if (error) return fail(error);
+  }
+  return done("Guardado. Las solicitudes nuevas ya llegan a quien marcaste.", "/configuracion/clientes");
+}
+
 /** Formas de pago que se imprimen en cotizaciones y pedidos, por mercado: una por renglón, más una nota. */
 export async function savePrintSettings(_prev: FormState, fd: FormData): Promise<FormState> {
   const g = await guard("customize");

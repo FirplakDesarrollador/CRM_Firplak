@@ -3355,6 +3355,44 @@ await check('permisos: solo quien tiene «activar pedidos» cambia su estado, y 
   // Ya es Cliente: no se puede pedir de nuevo, y el asesor no la devuelve a prospecto.
   await assert.rejects(as(rep, () => q(`insert into customer_requests (account_id) values ($1)`, [cuenta.id])), /row-level security/);
   await assert.rejects(as(rep, () => q(`update accounts set account_type = 'Prospecto' where id = $1`, [cuenta.id])), /no puede pasar una cuenta a Cliente/);
+  // Encargados por canal: nombrado uno para Canal Distribución, solo a él le llega y solo él la atiende; un canal
+  // sin encargados sigue llegando a todos los que tienen el permiso. La administración las ve todas.
+  const [coord] = await q(`insert into auth.users (email) values ('coordinadora.b2c@firplak.com') returning id`);
+  const [otro] = await q(`insert into auth.users (email) values ('director.canales@firplak.com') returning id`);
+  await q(`insert into permission_profiles (name, permissions) values ('Atiende clientes (prueba)', '{"accounts": {"read": true}, "system": {"manage_customers": true}}')`);
+  await q(`update profiles set permission_profile_id = (select id from permission_profiles where name = 'Atiende clientes (prueba)') where id in ($1, $2)`, [coord.id, otro.id]);
+  await as(admin, () => q(`insert into customer_request_handlers (channel, user_id) values ('Canal Distribución', $1), ('Canal B2C', $2)`, [otro.id, coord.id]));
+  await assert.rejects(as(rep, () => q(`insert into customer_request_handlers (channel, user_id) values ('Canal B2C', $1)`, [rep.id])), /row-level security/);
+  const pide = async (nombre, canal) => {
+    const [c] = await as(rep, () => q(`insert into accounts (name, industry) values ($1, $2) returning id`, [nombre, canal]));
+    const [r] = await as(rep, () => q(`insert into customer_requests (account_id) values ($1) returning id`, [c.id]));
+    return { cuenta: c.id, id: r.id };
+  };
+  const avisados = async (nombre) => (await q(`select user_id from notifications where title = 'Solicitud de creación de cliente' and body ilike $1`, [`%${nombre}%`])).map((n) => n.user_id).sort();
+  const veo = async (quien) => (await as(quien, () => q(`select id from customer_requests_pending()`))).map((x) => x.id);
+  const dist = await pide('Distribuidora por canal', 'Canal Distribución');
+  assert.deepEqual(await avisados('Distribuidora por canal'), [otro.id]);
+  assert.ok((await veo(otro)).includes(dist.id));
+  assert.ok(!(await veo(coord)).includes(dist.id));
+  assert.ok((await veo(admin)).includes(dist.id));
+  await assert.rejects(as(coord, () => q(`select resolve_customer_request($1, true, 'CNCANAL1')`, [dist.id])), /Las solicitudes del Canal Distribución las atiende otra persona/);
+  await as(otro, () => q(`select resolve_customer_request($1, true, 'CNCANAL1')`, [dist.id]));
+  const b2c = await pide('Tienda por canal', 'Canal B2C');
+  assert.deepEqual(await avisados('Tienda por canal'), [coord.id]);
+  await as(coord, () => q(`select resolve_customer_request($1, false, null, 'Ya existe')`, [b2c.id]));
+  // Canal sin encargados: a todos los que tienen el permiso (también la administración).
+  const cons = await pide('Constructora por canal', 'Canal Constructores');
+  const todos = await avisados('Constructora por canal');
+  for (const u of [admin.id, coord.id, otro.id]) assert.ok(todos.includes(u));
+  assert.ok((await veo(coord)).includes(cons.id));
+  // Un encargado suspendido no deja el canal sin quién lo atienda.
+  await q(`update profiles set is_active = false where id = $1`, [otro.id]);
+  const dist2 = await pide('Distribuidora sin encargado activo', 'Canal Distribución');
+  assert.ok((await avisados('Distribuidora sin encargado activo')).includes(coord.id));
+  await as(coord, () => q(`select resolve_customer_request($1, false, null, 'Prueba')`, [dist2.id]));
+  await as(admin, () => q(`select resolve_customer_request($1, false, null, 'Prueba')`, [cons.id]));
+  await q(`delete from customer_request_handlers`);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.customer_request_handler(uuid, text)', 'execute') ok`))[0].ok, false);
   // Con el permiso (el asesor de B2C, que usa SAP directamente) sí lo hace sin solicitud.
   await perfil('manage_customers', 'true');
   await as(rep, () => q(`insert into accounts (name, account_type, industry, tax_id, sap_card_code) values ('Cliente B2C directo', 'Cliente', 'Canal B2C', '900.555.444-4', 'CN900555444')`));

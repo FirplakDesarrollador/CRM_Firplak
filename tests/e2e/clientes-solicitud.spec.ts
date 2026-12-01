@@ -108,3 +108,23 @@ test("el asesor solicita la creación como cliente y quien coordina la aprueba c
   await asesora.context().close();
   await admin.context().close();
 });
+
+test("la administración elige quién atiende las solicitudes de cada canal", async ({ browser }) => {
+  const admin = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+  await admin.goto("/configuracion/clientes");
+  await expect(admin.getByRole("heading", { name: "Creación de clientes" })).toBeVisible();
+  const canal = admin.getByTestId("encargados-del-canal").filter({ hasText: "Canal B2C" });
+  const casilla = canal.getByRole("checkbox").first();
+  await casilla.check();
+  await admin.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(admin.getByText("Guardado. Las solicitudes nuevas ya llegan a quien marcaste.")).toBeVisible();
+  await admin.reload();
+  await expect(canal.getByRole("checkbox").first()).toBeChecked();
+  // Se deja como estaba: sin nadie nombrado, lo atiende cualquiera con el permiso.
+  await canal.getByRole("checkbox").first().uncheck();
+  await admin.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(admin.getByText("Guardado. Las solicitudes nuevas ya llegan a quien marcaste.")).toBeVisible();
+  await admin.reload();
+  await expect(canal.getByRole("checkbox").first()).not.toBeChecked();
+  await admin.context().close();
+});

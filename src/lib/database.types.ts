@@ -1213,6 +1213,32 @@ export type Database = {
         Relationships: [
         ]
       }
+      customer_request_handlers: {
+        Row: {
+          channel: string
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          channel: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_request_handlers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_requests: {
         Row: {
           account_id: string
@@ -4919,6 +4945,13 @@ export type Database = {
           p_owner?: string
         }
         Returns: Json
+      }
+      customer_request_handler: {
+        Args: {
+          p_user: string
+          p_channel: string
+        }
+        Returns: boolean
       }
       customer_requests_pending: {
         Args: never
