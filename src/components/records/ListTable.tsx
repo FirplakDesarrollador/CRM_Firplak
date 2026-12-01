@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { FieldDef, ObjectDef } from "@/lib/objects";
 import type { ListParams } from "@/lib/records/filters";
 import type { Row } from "@/lib/records/data";
@@ -7,6 +7,7 @@ import { FieldValue } from "./FieldValue";
 import type { T } from "@/lib/i18n";
 import { columnAlign } from "./column-align";
 import { ProductPeek } from "@/components/products/ProductPeek";
+import { ListPager } from "./ListPager";
 
 export function hrefWith(path: string, current: Record<string, string>, patch: Record<string, string | null>) {
   const qs = new URLSearchParams(current);
@@ -50,8 +51,8 @@ export function ListTable({
   const to = Math.min(count, params.page * params.pageSize);
 
   return (
-    <div className="card overflow-hidden">
-      <div className="max-h-[calc(100dvh-16rem)] overflow-auto">
+    <div className="card overflow-hidden" data-lista>
+      <div className="lista-scroll">
         <table className="table">
           <thead>
             <tr>
@@ -102,21 +103,14 @@ export function ListTable({
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm text-muted">
         <span>{count === 0 ? `0 ${t("registros")}` : `${from}–${to} ${t("de")} ${count.toLocaleString("en-US")}`}</span>
-        <div className="flex items-center gap-1">
-          <PageLink disabled={params.page <= 1} href={hrefWith(basePath, current, { page: String(params.page - 1) })} label={t("Anterior")}>
-            <ChevronLeft size={15} />
-          </PageLink>
-          <span className="px-2">{t("Página")} {params.page} {t("de")} {pages}</span>
-          <PageLink disabled={params.page >= pages} href={hrefWith(basePath, current, { page: String(params.page + 1) })} label={t("Siguiente")}>
-            <ChevronRight size={15} />
-          </PageLink>
-        </div>
+        <ListPager
+          page={params.page}
+          pages={pages}
+          prevHref={params.page <= 1 ? null : hrefWith(basePath, current, { page: String(params.page - 1) })}
+          nextHref={params.page >= pages ? null : hrefWith(basePath, current, { page: String(params.page + 1) })}
+          labels={{ prev: t("Anterior"), next: t("Siguiente"), page: t("Página"), of: t("de"), loading: t("Cargando…") }}
+        />
       </div>
     </div>
   );
-}
-
-function PageLink({ disabled, href, label, children }: { disabled: boolean; href: string; label: string; children: React.ReactNode }) {
-  if (disabled) return <span className="btn btn-sm btn-icon opacity-40" aria-disabled>{children}</span>;
-  return <Link href={href} className="btn btn-sm btn-icon" aria-label={label}>{children}</Link>;
 }

@@ -5690,6 +5690,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      readable_owner_ids: {
+        Args: {
+          p_object: string
+        }
+        Returns: string[]
+      }
+      readable_team_account_ids: {
+        Args: never
+        Returns: string[]
+      }
+      reads_all_records: {
+        Args: {
+          p_object: string
+        }
+        Returns: boolean
+      }
       recalc_foreign_opportunities: {
         Args: never
         Returns: number

@@ -3478,4 +3478,36 @@ await check('publicar exige un proyecto de destino explícito y enlazado', async
   assert.match(otro.stderr, /no a «abcdefghijabcdefghij»/);
 });
 
+await check('la lista de cuentas lee con la regla de siempre, calculada una vez por consulta y no fila por fila', async () => {
+  const perfiles = await q(`select id from profiles`);
+  const todas = await count(`select count(*) n from accounts`);
+  // Una cuenta ajena en la que el asesor está por equipo: también debe verla.
+  const [ajena] = await q(`select a.id from accounts a where a.owner_id is distinct from $1 order by a.id limit 1`, [rep.id]);
+  await q(`insert into account_team_members (account_id, user_id, account_access) values ($1, $2, 'read') on conflict (account_id, user_id) do nothing`, [ajena.id, rep.id]);
+  let parciales = 0;
+  // Se compara con las cuentas privadas (cada quien ve lo suyo, su jerarquía, su rama y sus equipos) y como estén configuradas.
+  const [{ access: acceso }] = await q(`select public.sharing_access('accounts') access`);
+  for (const modo of ['private', acceso]) for (const p of perfiles) {
+    await q(`insert into sharing_settings (object, access) values ('accounts', $1) on conflict (object) do update set access = excluded.access`, [modo]);
+    // Lo esperado: la función de antes, cuenta por cuenta, sin la política (el superusuario la salta) y con la identidad de la persona.
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [p.id]);
+    const esperado = (await q(`select id from accounts where can_read_team_record('accounts', owner_id, id) order by id`)).map((r) => r.id);
+    await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
+    const visto = (await as(p, () => q(`select id from accounts order by id`))).map((r) => r.id);
+    assert.deepEqual(visto, esperado);
+    if (visto.length > 0 && visto.length < todas) parciales += 1;
+  }
+  // La comparación vale algo: hay quien ve solo una parte, y el asesor ve la cuenta de su equipo.
+  assert.ok(parciales > 0);
+  assert.equal((await as(rep, () => q(`select count(*)::int n from accounts where id = $1`, [ajena.id])))[0].n, 1);
+  await q(`delete from account_team_members where account_id = $1 and user_id = $2`, [ajena.id, rep.id]);
+  // La política usa subconsultas sin correlación: se resuelven una vez por consulta.
+  const [{ qual }] = await q(`select qual from pg_policies where tablename = 'accounts' and policyname = 'cuentas: ver'`);
+  assert.match(qual, /reads_all_records/);
+  assert.doesNotMatch(qual, /can_read_team_record/);
+  for (const f of ['reads_all_records(text)', 'readable_owner_ids(text)', 'readable_team_account_ids()']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

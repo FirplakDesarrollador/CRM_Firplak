@@ -1526,6 +1526,26 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .peek-card { animation: peek-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
 
+/* Tabla de las listas. En pantallas táctiles la tabla no tiene alto propio: baja con la página (se desplaza tocando
+   en cualquier parte) y solo se mueve de lado dentro de su tarjeta, así el gesto va en un eje o en el otro y no en
+   diagonal. Con mouse o trackpad en pantalla ancha conserva su alto fijo y el encabezado pegado arriba. */
+.lista-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  transition: opacity 0.15s var(--ease);
+}
+@media (min-width: 768px) and (pointer: fine) {
+  .lista-scroll {
+    max-height: calc(100dvh - 16rem);
+    overflow: auto;
+  }
+}
+/* Mientras llega la página siguiente la tabla actual se queda, atenuada. */
+[data-lista][data-cargando] .lista-scroll {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 /* Fondo del encabezado fijo de las tablas (ver `.table th`): deja ver el vidrio, pero manda sobre las filas. */
 :root { --table-head: rgba(240, 244, 248, 0.86); }
 :root[data-theme="dark"] { --table-head: rgba(18, 22, 27, 0.78); }
