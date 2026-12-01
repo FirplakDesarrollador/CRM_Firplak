@@ -2490,11 +2490,17 @@ await check('el pronóstico real suma facturado, pedidos y entregas abiertos (fe
     date_trunc('month', now() at time zone 'America/Bogota')::date::text ini`);
   const antes = await as(admin, () => q(`select coalesce(sum(invoiced), 0) i, coalesce(sum(orders), 0) o, coalesce(sum(deliveries), 0) e, coalesce(sum(opportunities), 0) p from forecast_real_days('year', date_trunc('year', now())::date)`));
   const base = antes[0];
+  // El archivo de ventas llega hasta ayer. El día 1 del mes el inicio del mes es hoy: si las ventas del archivo se
+  // pusieran hoy, el archivo «llegaría» hasta hoy y la factura de SAP de hoy dejaría de sumar. Entonces van ayer, que
+  // el 1 de enero cae en el año anterior y no entra en la suma del año.
+  const [{ dia: diaArchivo, este: archivoEsteAnio }] = await q(`select d::text dia, extract(year from d) = extract(year from '${hoy}'::date) este
+    from (select least('${ini}'::date, '${hoy}'::date - 1) d) x`);
+  const delArchivo = archivoEsteAnio ? 1400 : 0, miArchivo = archivoEsteAnio ? 900 : 0;
   const [acc] = await as(admin, () => q(`insert into accounts (name, industry, sap_card_code, billing_city) values ('Cliente con pedidos en SAP', 'Canal Distribución', 'CREAL01', 'Cali') returning id`));
   // Facturas del año: dos de la persona y una de otro vendedor.
   await q(`insert into sap_sellers (seller, user_id) values ('VENDEDOR REAL', $1) on conflict (seller) do update set user_id = excluded.user_id`, [admin.id]);
   await q(`insert into sap_sales (sale_date, invoice, seller, card_code, customer_name, amount) values
-    ($1, 'F1', 'VENDEDOR REAL', 'CREAL01', 'X', 1000), ($1, 'F2', 'VENDEDOR REAL', 'CREAL01', 'X', -100), ($1, 'F3', 'OTRO VENDEDOR', 'CZZ', 'Y', 500)`, [ini]);
+    ($1, 'F1', 'VENDEDOR REAL', 'CREAL01', 'X', 1000), ($1, 'F2', 'VENDEDOR REAL', 'CREAL01', 'X', -100), ($1, 'F3', 'OTRO VENDEDOR', 'CZZ', 'Y', 500)`, [diaArchivo]);
   // El agente trae todas las líneas de pedido abiertas y las entregas sin facturar de la compañía, sean o no cuentas del CRM.
   const [agente] = await q(`insert into auth.users (email) values ('agente.pendiente@firplak.com') returning id`);
   await q(`update profiles set permission_profile_id = (select id from permission_profiles where name = 'Integración SAP') where id = $1`, [agente.id]);
@@ -2563,14 +2569,14 @@ await check('el pronóstico real suma facturado, pedidos y entregas abiertos (fe
   assert.equal((await as(admin, () => q(`select count(*)::int n from sap_backlog`)))[0].n, 0);
   const despues = (await as(admin, () => q(`select coalesce(sum(invoiced), 0) i, coalesce(sum(orders), 0) o, coalesce(sum(deliveries), 0) e from forecast_real_days('year', date_trunc('year', now())::date)`)))[0];
   // 1.400 del archivo de ventas + la factura de hoy (5.000) − su nota crédito (200).
-  assert.equal(Number(despues.i) - Number(base.i), 6200);
+  assert.equal(Number(despues.i) - Number(base.i), delArchivo + 4800);
   // El pedido de 14 días puede caer en el año siguiente si la prueba corre a fin de diciembre: al menos la línea vencida y la entrega.
   // Suma también el cliente que no es cuenta del CRM (300).
   assert.ok(Number(despues.o) - Number(base.o) >= 1100);
   assert.ok(Number(despues.e) - Number(base.e) >= 0);
   // Por persona: su facturación (sin la del otro vendedor) y los pedidos de sus cuentas.
   const mia = (await as(admin, () => q(`select coalesce(sum(invoiced), 0) i, coalesce(sum(orders), 0) o from forecast_real_days('year', date_trunc('year', now())::date, $1)`, [admin.id])))[0];
-  assert.equal(Number(mia.i), 5700);
+  assert.equal(Number(mia.i), miArchivo + 4800);
   assert.ok(Number(mia.o) >= 800);
   // Lo del vendedor de SAP sin usuario no es de nadie… salvo del propietario de la cuenta con ese Código SAP.
   const sinVendedor = async () => Number((await as(admin, () => q(`select coalesce(sum(orders), 0) o from forecast_real_days('year', date_trunc('year', now())::date, $1) where day = '${hoy}'`, [admin.id])))[0].o);

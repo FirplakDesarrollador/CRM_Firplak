@@ -146,7 +146,8 @@ test("cifras y textos claros: totales en «$X M», sustantivos que concuerdan, f
   // Metas: avance y faltante en la misma unidad, sin mezclar millones con pesos completos.
   await page.goto("/metas");
   const ventas = page.locator("section.glass").filter({ hasText: "Ventas ganadas" }).first();
-  await expect(ventas).toContainText(/\$[\d,.]+ M de \$[\d,.]+ M · (Faltan \$[\d,.]+ M|Superada por \$[\d,.]+ M|Cumplida)/);
+  // El día 1 del mes todavía no hay ventas ganadas: el avance es «$0», sin unidad, y eso también está bien.
+  await expect(ventas).toContainText(/\$(0|[\d,.]+ M) de \$[\d,.]+ M · (Faltan \$[\d,.]+ M|Superada por \$[\d,.]+ M|Cumplida)/);
   await expect(page.getByText("Brecha")).toHaveCount(0);
 
   // Indicadores: «1 pedido», nunca «1 pedidos».
