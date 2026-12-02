@@ -3880,6 +3880,7 @@ export type Database = {
         Row: {
           account_id: string | null
           approval_basis_at: string | null
+          approved_discount_percent: number | null
           bill_to_name: string | null
           billing_address: string | null
           contact_id: string | null
@@ -3931,6 +3932,7 @@ export type Database = {
         Insert: {
           account_id?: string | null
           approval_basis_at?: string | null
+          approved_discount_percent?: number | null
           bill_to_name?: string | null
           billing_address?: string | null
           contact_id?: string | null
@@ -3982,6 +3984,7 @@ export type Database = {
         Update: {
           account_id?: string | null
           approval_basis_at?: string | null
+          approved_discount_percent?: number | null
           bill_to_name?: string | null
           billing_address?: string | null
           contact_id?: string | null

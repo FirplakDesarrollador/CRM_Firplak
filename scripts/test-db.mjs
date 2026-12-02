@@ -2598,6 +2598,53 @@ await check('partir en entregas una cotización aprobada no pide aprobación de 
   }), /envíala de nuevo a aprobación/);
 });
 
+await check('la aprobación vale mientras el descuento no suba: mover cantidades entre entregas no reabre la cotización', async () => {
+  let qt;
+  await as(admin, async () => {
+    const [acc] = await q(`insert into accounts (name, industry, billing_city) values ('Cliente que mueve cantidades', 'Canal Distribución', 'Cali') returning id`);
+    const [opp] = await q(`insert into opportunities (name, account_id, stage_id, amount, close_date)
+      select 'Negocio con cantidades movidas', $1, s.id, 0, '2035-01-10' from pipeline_stages s join pipelines p on p.id = s.pipeline_id
+      where p.is_default and s.name = 'Calificación' returning id`, [acc.id]);
+    [qt] = await q(`insert into quotes (name, opportunity_id, delivery_date) values ('Aprobada con cantidades movidas', $1, '2035-02-10') returning id`, [opp.id]);
+    await q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price, discount, sort_order) values
+      ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'A', 100, 1000, 50, 1),
+      ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'B', 100, 1000, 20, 2)`, [qt.id]);
+    // El asesor no puede ponerse el descuento aprobado.
+    await q(`update quotes set approved_discount_percent = 99 where id = $1`, [qt.id]);
+  });
+  const ver = async () => {
+    const [r] = await q(`select status, discount_percent d, approved_discount_percent a from quotes where id = $1`, [qt.id]);
+    return [r.status, Number(r.d), r.a === null ? null : Number(r.a)];
+  };
+  assert.deepEqual(await ver(), ['Borrador', 35, null]);
+  // Al conceder la aprobación queda guardado el descuento aprobado.
+  await q(`insert into approval_requests (process_id, process_name, object, record_id, record_name, status, lock_record, submitted_by, decided_by, decided_at)
+    select p.id, p.name, 'quotes', $1, 'Aprobada con cantidades movidas', 'approved', true, $2, $2, now() from approval_processes p where p.object = 'quotes' and p.is_active`, [qt.id, admin.id]);
+  await as(admin, async () => {
+    await q(`update quotes set status = 'Presentada' where id = $1`, [qt.id]);
+    await q(`select split_quote_deliveries($1, 2)`, [qt.id]);
+  });
+  assert.deepEqual(await ver(), ['Presentada', 35, 35]);
+  const mover = (desc, fecha, cantidad) => as(admin, () => q(`update quote_line_items set quantity = $4 where quote_id = $1 and description = $2 and delivery_date = $3`, [qt.id, desc, fecha, cantidad]));
+  // Bajar unidades del producto con más descuento baja el promedio: pasa sin reabrir, y volver al aprobado también.
+  await mover('A', '2035-03-12', 30);
+  assert.deepEqual(await ver(), ['Presentada', 33.33, 35]);
+  await mover('A', '2035-02-10', 70);
+  assert.deepEqual(await ver(), ['Presentada', 35, 35]);
+  // Subir unidades del producto con menos descuento también lo baja.
+  await mover('B', '2035-02-10', 80);
+  assert.equal((await ver())[0], 'Presentada');
+  // Subir el promedio por encima del aprobado sí se rechaza: más unidades del producto con 50 %.
+  await assert.rejects(mover('A', '2035-02-10', 200), /envíala de nuevo a aprobación/);
+  // Y en Borrador, subirlo deja sin efecto la aprobación.
+  await as(admin, async () => {
+    await q(`update quotes set status = 'Borrador' where id = $1`, [qt.id]);
+    await q(`update quote_line_items set quantity = 200 where quote_id = $1 and description = 'A' and delivery_date = '2035-02-10'`, [qt.id]);
+  });
+  assert.equal((await ver())[2], null);
+  await assert.rejects(as(admin, () => q(`update quotes set status = 'Presentada' where id = $1`, [qt.id])), /requiere aprobación/);
+});
+
 await check('el cliente acepta una entrega: se separa en su propia cotización aceptada, hereda la aprobación y la original sigue con el resto', async () => {
   let acc, opp, qt;
   const crear = async (descuento) => {
