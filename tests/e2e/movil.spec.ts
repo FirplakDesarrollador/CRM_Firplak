@@ -36,7 +36,7 @@ test("las fichas no se desbordan en el celular, llevan a registrar actividad y l
   await page.goto("/cotizaciones");
   await page.getByRole("link", { name: "COT-1002" }).click();
   const linea = page.locator("li", { has: page.getByLabel("Precio unitario") }).first();
-  for (const etiqueta of ["Cantidad", "Precio unit.", "Desc. %", "Total"]) await expect(linea.getByText(etiqueta, { exact: true })).toBeVisible();
+  for (const etiqueta of ["Cantidad", "Precio unit.", "Desc. %", "Unit. neto", "Total"]) await expect(linea.getByText(etiqueta, { exact: true })).toBeVisible();
   const [scroll, client] = await ancho();
   expect(scroll).toBeLessThanOrEqual(client);
 });

@@ -54,11 +54,12 @@ const s = StyleSheet.create({
   strong: { marginTop: 6, fontSize: 12, fontWeight: 500, lineHeight: 1.35, color: NAVY },
   row: { flexDirection: "row", borderBottomWidth: 0.75, borderBottomColor: LINE_SOFT, paddingVertical: 6 },
   head: { flexDirection: "row", borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE, paddingVertical: 6, fontSize: 7.5, fontWeight: 500, textTransform: "uppercase", letterSpacing: 1.05, color: INK_500 },
-  cRef: { width: "15%", paddingRight: 6 },
+  cRef: { width: "13%", paddingRight: 6 },
   cDesc: { flex: 1, paddingRight: 6 },
-  cQty: { width: "14%", paddingRight: 6, textAlign: "right" },
-  cPrice: { width: "14%", paddingRight: 6, textAlign: "right" },
+  cQty: { width: "11%", paddingRight: 6, textAlign: "right" },
+  cPrice: { width: "13%", paddingRight: 6, textAlign: "right" },
   cDisc: { width: "7%", paddingRight: 6, textAlign: "right" },
+  cNet: { width: "13%", paddingRight: 6, textAlign: "right" },
   cTotal: { width: "15%", textAlign: "right" },
   totals: { width: 216 },
   totalRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 3 },
@@ -148,6 +149,7 @@ export function documentoPdf(doc: PrintDoc) {
           <Text style={s.cQty}>Cant.</Text>
           <Text style={s.cPrice}>Precio unit.</Text>
           <Text style={s.cDisc}>Desc.</Text>
+          <Text style={s.cNet}>Unit. neto</Text>
           <Text style={s.cTotal}>Total</Text>
         </View>
         {/* Ninguna fila ni bloque queda partido entre dos páginas (wrap={false}). */}
@@ -158,6 +160,7 @@ export function documentoPdf(doc: PrintDoc) {
             <Text style={s.cQty}>{l.unit ? formatQuantityUnit(l.quantity, l.unit) : formatNumber(l.quantity)}</Text>
             <Text style={s.cPrice}>{formatCurrency(l.unitPrice, doc.currency)}</Text>
             <Text style={s.cDisc}>{l.discount ? `${formatNumber(l.discount)}%` : "—"}</Text>
+            <Text style={s.cNet}>{formatCurrency(l.netPrice, doc.currency)}</Text>
             <Text style={s.cTotal}>{formatCurrency(l.total, doc.currency)}</Text>
           </View>
         ))}

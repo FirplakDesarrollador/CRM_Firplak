@@ -19,7 +19,7 @@ export type PrintDoc = {
   contacts: { role: string; name: string; detail: string }[];
   /** Datos de despacho del pedido (tipo de entrega, acceso, subida…). */
   logistics: [string, string][];
-  lines: { id: string; code: string; description: string; quantity: number; unit: string | null; unitPrice: number; discount: number; total: number }[];
+  lines: { id: string; code: string; description: string; quantity: number; unit: string | null; unitPrice: number; discount: number; netPrice: number; total: number }[];
   currency: string;
   totals: [string, number][];
   grandTotal: number;
@@ -74,7 +74,9 @@ function contact(c: Contact, fallbackRole: string) {
 type Line = { id: string; description: string | null; quantity: number; unit_price: number; discount: number; line_total: number | null; product: { product_code: string | null; unit: string | null } | null };
 const mapLines = (rows: Line[] | null): PrintDoc["lines"] => (rows ?? []).map((l) => ({
   id: l.id, code: l.product?.product_code ?? "", description: l.description ?? "", quantity: Number(l.quantity), unit: l.product?.unit ?? null,
-  unitPrice: Number(l.unit_price), discount: Number(l.discount), total: Number(l.line_total ?? 0),
+  unitPrice: Number(l.unit_price), discount: Number(l.discount),
+  // Unitario después del descuento de la línea.
+  netPrice: Math.round(Number(l.unit_price) * (100 - Number(l.discount))) / 100, total: Number(l.line_total ?? 0),
 }));
 
 type Totals = { subtotal: number; discount_total: number; net_total: number; tax_rate: number; tax: number; shipping: number };

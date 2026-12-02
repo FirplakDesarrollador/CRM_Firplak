@@ -98,7 +98,9 @@ test.describe("cotización corta y pedido completo", () => {
     await tipologia("Tipología de Cocina L", "100000");
     await tipologia("Tipología de Cocina U - Apto B", "200000", "2");
     const fila = (texto: string) => page.getByRole("listitem").filter({ hasText: texto });
-    await expect(fila("Tipología de Cocina L").getByText("$75,000")).toBeVisible();
+    // Con una unidad, el unitario neto y el total coinciden.
+    await expect(fila("Tipología de Cocina L").getByText("$75,000")).toHaveCount(2);
+    await expect(fila("Tipología de Cocina U - Apto B").getByTestId("unitario-neto")).toContainText("$150,000");
     await expect(fila("Tipología de Cocina L").getByText("A medida")).toBeVisible();
     await expect(fila("Tipología de Cocina U - Apto B").getByText("$300,000")).toBeVisible();
     await page.getByRole("button", { name: "Producto del catálogo" }).click();
@@ -114,6 +116,9 @@ test.describe("cotización corta y pedido completo", () => {
     await page.goto(impreso);
     const hoja = page.locator("article");
     await expect(hoja).toContainText("Validez de la oferta: 15 días");
+    // El impreso trae el precio unitario neto (después del descuento) de cada línea.
+    await expect(hoja.getByRole("columnheader", { name: "Unit. neto" })).toBeVisible();
+    await expect(hoja.getByRole("row").filter({ hasText: "Tipología de Cocina U - Apto B" })).toContainText("$150,000");
     await expect(hoja).toContainText("Obras Vis/Vip · Carpintería de Obra");
     await expect(hoja).toContainText("Facturación electrónica: facturas@tipologias.example");
     await expect(hoja).toContainText("Ciudad: Palmira");
@@ -161,6 +166,7 @@ test.describe("cotización corta y pedido completo", () => {
     const pedidoImpreso = pedido.replace("/pedidos/", "/imprimir/pedido/");
     await page.goto(pedidoImpreso);
     await expect(hoja).toContainText("Pedido");
+    await expect(hoja.getByRole("columnheader", { name: "Unit. neto" })).toBeVisible();
     await expect(hoja).toContainText("Facturación electrónica: facturas@tipologias.example");
     await expect(hoja).toContainText(new RegExp(`Compras:\\s*${compras}`, "i"));
     await expect(hoja).toContainText(new RegExp(`Logística:\\s*${logistica}`, "i"));

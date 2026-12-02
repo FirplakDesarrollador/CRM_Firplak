@@ -85,7 +85,7 @@ export function PrintSheet({ doc, pdfUrl, fileName }: { doc: PrintDoc; pdfUrl: s
           <thead>
             <tr className={`border-y ${rule} text-left text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--ink-500)]`}>
               <th className="py-2 pr-2">Ref.</th><th className="py-2 pr-2">Descripción</th><th className="py-2 pr-2 text-right">Cant.</th>
-              <th className="py-2 pr-2 text-right">Precio unit.</th><th className="py-2 pr-2 text-right">Desc.</th><th className="py-2 text-right">Total</th>
+              <th className="py-2 pr-2 text-right">Precio unit.</th><th className="py-2 pr-2 text-right">Desc.</th><th className="py-2 pr-2 text-right">Unit. neto</th><th className="py-2 text-right">Total</th>
             </tr>
           </thead>
           <tbody>
@@ -96,6 +96,7 @@ export function PrintSheet({ doc, pdfUrl, fileName }: { doc: PrintDoc; pdfUrl: s
                 <td className="py-2 pr-2 text-right tabular-nums">{l.unit ? formatQuantityUnit(l.quantity, l.unit) : formatNumber(l.quantity)}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatCurrency(l.unitPrice, doc.currency)}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{l.discount ? `${formatNumber(l.discount)}%` : "—"}</td>
+                <td className="py-2 pr-2 text-right tabular-nums">{formatCurrency(l.netPrice, doc.currency)}</td>
                 <td className="py-2 text-right tabular-nums">{formatCurrency(l.total, doc.currency)}</td>
               </tr>
             ))}

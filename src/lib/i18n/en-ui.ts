@@ -1642,4 +1642,5 @@ export const UI_EN: Record<string, string> = {
   "Tienda, sala o CEDI": "Store, showroom or distribution center",
   "¿Quitar el punto de entrega": "Remove the delivery point",
   "— La dirección de la cuenta —": "— The account address —",
+  "Unit. neto": "Net unit", "Precio unitario después del descuento": "Unit price after discount",
 };

@@ -8,7 +8,7 @@ import { LookupInput } from "@/components/records/LookupInput";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { AmountInput } from "@/components/ui/AmountInput";
 import { formatCurrency, formatNumber } from "@/lib/format";
-import type { FormState } from "@/lib/records/form";
+import { parseAmount, type FormState } from "@/lib/records/form";
 
 import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
@@ -40,9 +40,12 @@ type Kind = keyof typeof KINDS;
 /**
  * Una sola plantilla de columnas para títulos, líneas y el formulario de agregar: cada fila es su propia
  * cuadrícula, así que una columna `auto` mediría distinto en cada una y los títulos quedarían corridos.
- * Columnas: producto · cantidad · precio unit. · desc. % · total · acciones (Guardar y quitar).
+ * Columnas: producto · cantidad · precio unit. · desc. % · unit. neto · total · acciones (Guardar y quitar).
  */
-const COLS = "md:grid-cols-[minmax(0,1fr)_6rem_9rem_6rem_9rem_7.5rem]";
+const COLS = "md:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_5rem_8.5rem_9rem_7.5rem]";
+
+/** Precio unitario neto: el unitario después del descuento de la línea. */
+export const netUnitPrice = (unitPrice: number, discount: number) => Math.round(unitPrice * (100 - Math.min(100, Math.max(0, discount)))) / 100;
 
 function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; canEdit: boolean; kind: Kind; currency: string; partial: boolean }) {
   const [state, action] = useActionState(KINDS[kind].update.bind(null, line.id), {} as FormState);
@@ -51,6 +54,15 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
   const t = useT();
   // «Guardar» se resalta solo cuando la línea tiene cambios sin guardar; vuelve a discreto al guardarse bien.
   const [dirty, setDirty] = useState(false);
+  // El unitario neto sigue lo que se escribe en precio y descuento, antes de guardar.
+  const [net, setNet] = useState(() => netUnitPrice(Number(line.unit_price), Number(line.discount)));
+  const onLineInput = (e: React.FormEvent<HTMLFormElement>) => {
+    setDirty(true);
+    const data = new FormData(e.currentTarget);
+    const price = parseAmount(String(data.get("unit_price") ?? ""));
+    const discount = parseAmount(String(data.get("discount") ?? "")) ?? 0;
+    if (price !== null) setNet(netUnitPrice(price, discount));
+  };
   const [seenState, setSeenState] = useState(state);
   if (state !== seenState) {
     setSeenState(state);
@@ -88,7 +100,7 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
       {/* En el celular: cantidad, precio y descuento en una fila con su etiqueta, y el total junto a sus acciones.
           Desde md, «contents» los vuelve celdas de la tabla (los títulos están en la cabecera). */}
       {canEdit ? (
-        <form id={formId} action={action} onInput={() => setDirty(true)} className="grid grid-cols-3 gap-2 md:contents">
+        <form id={formId} action={action} onInput={onLineInput} className="grid grid-cols-3 gap-2 md:contents">
           <label className="block md:contents">
             <span className="label md:hidden"><Tr>Cantidad</Tr></span>
             <AmountInput name="quantity" aria-label="Cantidad" defaultValue={line.quantity} className="input num h-8 text-center" />
@@ -101,7 +113,11 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
             <span className="label md:hidden"><Tr>Desc. %</Tr></span>
             <AmountInput name="discount" aria-label="Descuento %" defaultValue={line.discount} className="input num h-8 text-center" />
           </label>
-          <div className="col-span-3 flex items-center justify-between gap-2 md:contents">
+          <div className="col-span-3 flex flex-wrap items-center justify-between gap-2 md:contents">
+            <p className="num text-right" data-testid="unitario-neto">
+              <span className="mr-1.5 text-xs text-muted md:hidden"><Tr>Unit. neto</Tr></span>
+              {formatCurrency(net, currency)}
+            </p>
             <p className="num text-right font-medium">
               <span className="mr-1.5 text-xs font-normal text-muted md:hidden"><Tr>Total</Tr></span>
               {formatCurrency(line.line_total, currency)}
@@ -120,6 +136,10 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
           <div className="md:contents"><span className="label md:hidden"><Tr>Cantidad</Tr></span><p className="num text-center">{formatNumber(line.quantity)}</p></div>
           <div className="md:contents"><span className="label md:hidden"><Tr>Precio unit.</Tr></span><p className="num text-right">{formatCurrency(line.unit_price, currency)}</p></div>
           <div className="md:contents"><span className="label md:hidden"><Tr>Desc. %</Tr></span><p className="num text-center">{formatNumber(line.discount)}%</p></div>
+          <p className="num col-span-3 text-right md:col-span-1" data-testid="unitario-neto">
+            <span className="mr-1.5 text-xs text-muted md:hidden"><Tr>Unit. neto</Tr></span>
+            {formatCurrency(net, currency)}
+          </p>
           <p className="num col-span-3 text-right font-medium md:col-span-1">
             <span className="mr-1.5 text-xs font-normal text-muted md:hidden"><Tr>Total</Tr></span>
             {formatCurrency(line.line_total, currency)}
@@ -127,7 +147,7 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
           <span className="hidden md:block" />
         </div>
       )}
-      {(state.message || delState.message) && <p className="error-text md:col-span-6">{state.message ?? delState.message}</p>}
+      {(state.message || delState.message) && <p className="error-text md:col-span-7">{state.message ?? delState.message}</p>}
     </li>
   );
 }
@@ -153,7 +173,7 @@ export function QuoteLines({ quoteId, lines, canEdit, kind = "quote", currency =
       <div className="card-header"><h2 className="card-title"><Tr>{KINDS[kind].title}</Tr> <span className="badge">{lines.length}</span></h2></div>
       <div className={`hidden ${COLS} gap-2 border-b border-line bg-surface-2 px-4 py-2 text-[0.7rem] font-medium uppercase tracking-[0.12em] text-muted md:grid`}>
         <span><Tr>{allowFree ? "Producto o tipología" : "Producto"}</Tr></span><span className="text-center"><Tr>Cantidad</Tr></span><span className="text-right"><Tr>Precio unit.</Tr></span>
-        <span className="text-center"><Tr>Desc. %</Tr></span><span className="text-right"><Tr>Total</Tr></span><span />
+        <span className="text-center"><Tr>Desc. %</Tr></span><span className="text-right" title={t("Precio unitario después del descuento")}><Tr>Unit. neto</Tr></span><span className="text-right"><Tr>Total</Tr></span><span />
       </div>
       <ul className="divide-y divide-[var(--border)]">
         {lines.length === 0 && (
@@ -167,7 +187,7 @@ export function QuoteLines({ quoteId, lines, canEdit, kind = "quote", currency =
       {canEdit && (
         <form ref={formRef} action={action} className={`grid grid-cols-3 gap-2 border-t border-line bg-surface-2 px-4 py-4 md:items-end ${COLS}`}>
           {allowFree && (
-            <div className="col-span-3 flex flex-wrap gap-1 md:col-span-6" role="group" aria-label={t("Qué se agrega")}>
+            <div className="col-span-3 flex flex-wrap gap-1 md:col-span-7" role="group" aria-label={t("Qué se agrega")}>
               <button type="button" className={`btn btn-sm ${custom ? "btn-primary" : ""}`} aria-pressed={custom} onClick={() => setFree(true)}><Tr>Tipología a medida</Tr></button>
               <button type="button" className={`btn btn-sm ${custom ? "" : "btn-primary"}`} aria-pressed={!custom} onClick={() => setFree(false)}><Tr>Producto del catálogo</Tr></button>
             </div>
@@ -200,12 +220,12 @@ export function QuoteLines({ quoteId, lines, canEdit, kind = "quote", currency =
             <label className="label" htmlFor="ql-disc"><Tr>Desc. %</Tr></label>
             <AmountInput id="ql-disc" name="discount" defaultValue={0} className="input num text-center" />
           </div>
-          {/* Ocupa las columnas de total y acciones, para que los campos queden bajo sus títulos. */}
-          <div className="col-span-3 flex md:col-span-2 md:justify-end">
+          {/* Ocupa las columnas de unitario neto, total y acciones, para que los campos queden bajo sus títulos. */}
+          <div className="col-span-3 flex md:col-span-3 md:justify-end">
             <SubmitButton className="btn btn-primary w-full md:w-auto" pendingText="Agregando…"><Plus size={15} /> <Tr>Agregar</Tr></SubmitButton>
           </div>
           {!state.ok && (state.message || state.errors) && (
-            <p className="error-text col-span-3 md:col-span-6">{state.message ?? Object.values(state.errors ?? {})[0]}</p>
+            <p className="error-text col-span-3 md:col-span-7">{state.message ?? Object.values(state.errors ?? {})[0]}</p>
           )}
         </form>
       )}

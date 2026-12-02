@@ -146,6 +146,14 @@ test.describe("administrador", () => {
     await expect(fila("DEMO-CO-240").getByLabel("Precio unitario")).toHaveValue("5,248,000");
     await expect(fila("DEMO-CO-240").getByText("No codificado")).toBeVisible();
 
+    // Precio unitario neto: el unitario después del descuento. Sigue lo que se escribe, antes de guardar.
+    const neto = fila("DEMO-MB-060").getByTestId("unitario-neto");
+    await expect(neto).toContainText("$960,000");
+    await fila("DEMO-MB-060").getByLabel("Descuento %").fill("10");
+    await expect(neto).toContainText("$864,000");
+    await fila("DEMO-MB-060").getByLabel("Descuento %").fill("0");
+    await expect(neto).toContainText("$960,000");
+
     // Cada título queda sobre su columna, tanto en las líneas como en el formulario de agregar.
     const borde = async (l: ReturnType<Page["locator"]>) => {
       const caja = await l.boundingBox();
