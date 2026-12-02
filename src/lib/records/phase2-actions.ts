@@ -181,6 +181,26 @@ export async function renewQuote(quoteId: string, _prev?: FormState, _fd?: FormD
   redirect(`/cotizaciones/${data}`);
 }
 
+/**
+ * Cambiar precios, descuentos o líneas de una cotización ya aprobada exige aprobarla de nuevo: la base rechaza el
+ * cambio mientras siga «Aprobada» o «Presentada». En vez de perder lo que la persona escribió, la cotización vuelve
+ * a Borrador y el cambio se guarda; queda pendiente enviarla otra vez a aprobación. Devuelve si la devolvió.
+ */
+type Db = Awaited<ReturnType<typeof createClient>>;
+const NEEDS_REAPPROVAL = "envíala de nuevo a aprobación";
+async function reopenForChange(supabase: Db, quoteId: string | null | undefined, message: string): Promise<boolean> {
+  if (!quoteId || !message.includes(NEEDS_REAPPROVAL)) return false;
+  const { data } = await supabase.from("quotes").update({ status: "Borrador" }).eq("id", quoteId)
+    .in("status", ["Aprobada", "Presentada"]).select("id");
+  return Boolean(data?.length);
+}
+const reopened = (quoteId: string): never => {
+  revalidatePath("/", "layout");
+  redirect(`/cotizaciones/${quoteId}?reabierta=1`);
+};
+const lineQuote = async (supabase: Db, lineId: string) =>
+  (await supabase.from("quote_line_items").select("quote_id").eq("id", lineId).maybeSingle()).data?.quote_id as string | undefined;
+
 export async function addQuoteLine(quoteId: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const productId = str(fd, "product_id");
   const free = str(fd, "_free") === "1";
@@ -195,7 +215,12 @@ export async function addQuoteLine(quoteId: string, _prev: FormState, fd: FormDa
     const line = freeLine(fd);
     if ("errors" in line) return line;
     const { count } = await supabase.from("quote_line_items").select("id", { count: "exact", head: true }).eq("quote_id", quoteId);
-    const { error } = await supabase.from("quote_line_items").insert({ quote_id: quoteId, ...line, quantity, discount, sort_order: (count ?? 0) + 1 });
+    const row = { quote_id: quoteId, ...line, quantity, discount, sort_order: (count ?? 0) + 1 };
+    let { error } = await supabase.from("quote_line_items").insert(row);
+    if (error && await reopenForChange(supabase, quoteId, error.message)) {
+      ({ error } = await supabase.from("quote_line_items").insert(row));
+      if (!error) reopened(quoteId);
+    }
     if (error) return { message: friendly(error.message) };
     revalidatePath("/", "layout");
     return { ok: true, values: { nonce: crypto.randomUUID() } };
@@ -213,7 +238,7 @@ export async function addQuoteLine(quoteId: string, _prev: FormState, fd: FormDa
   if (unitPrice === undefined || unitPrice === null) {
     return { errors: { unit_price: "El producto no tiene precio en la lista de esta cotización; escribe el precio." } };
   }
-  const { error } = await supabase.from("quote_line_items").insert({
+  const row = {
     quote_id: quoteId,
     product_id: productId,
     description: str(fd, "description") || product?.name || null,
@@ -221,7 +246,12 @@ export async function addQuoteLine(quoteId: string, _prev: FormState, fd: FormDa
     unit_price: unitPrice,
     discount,
     sort_order: (count ?? 0) + 1,
-  });
+  };
+  let { error } = await supabase.from("quote_line_items").insert(row);
+  if (error && await reopenForChange(supabase, quoteId, error.message)) {
+    ({ error } = await supabase.from("quote_line_items").insert(row));
+    if (!error) reopened(quoteId);
+  }
   if (error) return { message: friendly(error.message) };
   revalidatePath("/", "layout");
   // `nonce` permite al formulario reiniciar el buscador de producto tras cada alta.
@@ -239,8 +269,16 @@ export async function updateQuoteLine(lineId: string, _prev: FormState, fd: Form
   const delivery = str(fd, "delivery_date");
   if (delivery && !/^\d{4}-\d{2}-\d{2}$/.test(delivery)) return { message: "Fecha de entrega no válida" };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("quote_line_items")
+  const save = () => supabase.from("quote_line_items")
     .update({ quantity, unit_price: unitPrice, discount, ...(fd.has("delivery_date") ? { delivery_date: delivery || null } : {}) }).eq("id", lineId).select("id");
+  let { data, error } = await save();
+  if (error) {
+    const quoteId = await lineQuote(supabase, lineId);
+    if (await reopenForChange(supabase, quoteId, error.message)) {
+      ({ data, error } = await save());
+      if (!error && data?.length) reopened(quoteId!);
+    }
+  }
   if (error) return { message: friendly(error.message) };
   if (!data?.length) return { message: "No tienes permiso para editar esta línea." };
   revalidatePath("/", "layout");
@@ -286,7 +324,13 @@ export async function moveDelivery(quoteId: string, from: string, _prev: FormSta
 
 export async function removeQuoteLine(lineId: string, _prev?: FormState, _fd?: FormData): Promise<FormState> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("quote_line_items").delete().eq("id", lineId).select("id");
+  const quoteId = await lineQuote(supabase, lineId);
+  const remove = () => supabase.from("quote_line_items").delete().eq("id", lineId).select("id");
+  let { data, error } = await remove();
+  if (error && await reopenForChange(supabase, quoteId, error.message)) {
+    ({ data, error } = await remove());
+    if (!error && data?.length) reopened(quoteId!);
+  }
   if (error) return { message: friendly(error.message) };
   if (!data?.length) return { message: "No tienes permiso para quitar esta línea." };
   revalidatePath("/", "layout");

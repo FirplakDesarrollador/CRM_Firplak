@@ -127,6 +127,13 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
                 </Alert>
               </div>
             )}
+            {typeof sp.reabierta === "string" && String(row.status) === "Borrador" && (
+              <div className="2xl:col-span-2">
+                <Alert tone="warning">
+                  {t("El cambio quedó guardado y la cotización volvió a Borrador, porque ya estaba aprobada. Envíala de nuevo a aprobación.")}
+                </Alert>
+              </div>
+            )}
             {expired && <div className="2xl:col-span-2"><Alert tone="warning">{expiredText}</Alert></div>}
             {stale && <div className="2xl:col-span-2"><Alert tone="warning">{staleText}</Alert></div>}
             <div className="min-w-0 space-y-4">

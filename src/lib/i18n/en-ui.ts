@@ -1377,6 +1377,7 @@ export const UI_EN: Record<string, string> = {
   "El cliente aceptó esta entrega": "The customer accepted this delivery",
   "Esta es la entrega que aceptó el cliente, ya separada y Aceptada: desde aquí puedes crear el pedido. La cotización original sigue abierta con las demás entregas.": "This is the delivery the customer accepted, now split off and Accepted: you can create the order from here. The original quote stays open with the other deliveries.",
   "Esta es la entrega separada. La cotización original sigue con las demás entregas.": "This is the split-off delivery. The original quote keeps the other deliveries.",
+  "El cambio quedó guardado y la cotización volvió a Borrador, porque ya estaba aprobada. Envíala de nuevo a aprobación.": "The change was saved and the quote went back to Draft because it was already approved. Submit it for approval again.",
   "No se pudo separar la entrega": "The delivery could not be split off",
   "Facturado": "Invoiced",
   "Oportunidades": "Opportunities",
