@@ -2561,6 +2561,43 @@ await check('entregas parciales: partir en 2, 3 o 4 reparte todos los productos,
   assert.equal((await q(`select has_function_privilege('anon', 'public.split_quote_deliveries(uuid, int, int)', 'execute') ok`))[0].ok, false);
 });
 
+await check('partir en entregas una cotización aprobada no pide aprobación de nuevo; cambiar el descuento sí', async () => {
+  let qt;
+  await as(admin, async () => {
+    const [acc] = await q(`insert into accounts (name, industry, billing_city) values ('Cliente que parte lo aprobado', 'Canal Distribución', 'Cali') returning id`);
+    const [opp] = await q(`insert into opportunities (name, account_id, stage_id, amount, close_date)
+      select 'Negocio aprobado por partes', $1, s.id, 0, '2034-01-10' from pipeline_stages s join pipelines p on p.id = s.pipeline_id
+      where p.is_default and s.name = 'Calificación' returning id`, [acc.id]);
+    [qt] = await q(`insert into quotes (name, opportunity_id, delivery_date) values ('Aprobada y luego partida', $1, '2034-02-10') returning id`, [opp.id]);
+    // Descuentos distintos por producto: a mitad del reparto el descuento promedio cambia.
+    await q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price, discount, sort_order) values
+      ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'A', 100, 1000, 50, 1),
+      ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'B', 100, 1000, 20, 2)`, [qt.id]);
+  });
+  await q(`insert into approval_requests (process_id, process_name, object, record_id, record_name, status, lock_record, submitted_by, decided_by, decided_at)
+    select p.id, p.name, 'quotes', $1, 'Aprobada y luego partida', 'approved', true, $2, $2, now() from approval_processes p where p.object = 'quotes' and p.is_active`, [qt.id, admin.id]);
+  await as(admin, () => q(`update quotes set status = 'Presentada' where id = $1`, [qt.id]));
+  const estado = async () => {
+    const [r] = await q(`select status, discount_percent, net_total, approval_basis_at::text b from quotes where id = $1`, [qt.id]);
+    return [r.status, Number(r.discount_percent), Number(r.net_total), r.b];
+  };
+  const antes = await estado();
+  assert.deepEqual(antes.slice(0, 3), ['Presentada', 35, 130000]);
+  // Partir, volver a partir y dejar una sola entrega: sigue Presentada, con el mismo total y la aprobación vigente.
+  for (const partes of [3, 2, 1, 4]) {
+    await as(admin, () => q(`select split_quote_deliveries($1, $2)`, [qt.id, partes]));
+    assert.deepEqual(await estado(), antes);
+  }
+  assert.equal(await count(`select count(*) n from quote_line_items where quote_id = $1`, [qt.id]), 8);
+  await as(admin, () => q(`update quotes set status = 'Aceptada' where id = $1`, [qt.id]));
+  // La marca no queda puesta: después de partir, cambiar el descuento de una línea sigue pidiendo aprobación.
+  await as(admin, () => q(`update quotes set status = 'Presentada' where id = $1`, [qt.id]));
+  await assert.rejects(as(admin, async () => {
+    await q(`select split_quote_deliveries($1, 2)`, [qt.id]);
+    await q(`update quote_line_items set discount = 60 where quote_id = $1 and description = 'A'`, [qt.id]);
+  }), /envíala de nuevo a aprobación/);
+});
+
 await check('el cliente acepta una entrega: se separa en su propia cotización aceptada, hereda la aprobación y la original sigue con el resto', async () => {
   let acc, opp, qt;
   const crear = async (descuento) => {
