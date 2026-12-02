@@ -14,7 +14,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/cotizac
     const supabase = await createClient();
     const { data } = await supabase
       .from("opportunities")
-      .select("id, name, close_date, project_segment, sale_type, account:accounts!opportunities_account_id_fkey(id, name, industry, market), contact:contacts!opportunities_contact_id_fkey(id, full_name)")
+      .select("id, name, close_date, project_segment, sale_type, delivery_address, delivery_city, account:accounts!opportunities_account_id_fkey(id, name, industry, market), contact:contacts!opportunities_contact_id_fkey(id, full_name)")
       .eq("id", sp.opportunity)
       .maybeSingle();
     if (data) {
@@ -23,10 +23,13 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/cotizac
       // La cuenta es la de la oportunidad; el segmento de obra y el tipo, los que ya tenga.
       if (data.account) Object.assign(defaults, { account_id: data.account.id, account: data.account, currency: data.account.market === "Internacional" ? "USD" : "COP" });
       Object.assign(defaults, { project_segment: data.project_segment, sale_type: data.sale_type });
+      // Canal Constructores: la obra de la oportunidad es el sitio de entrega.
+      if (data.delivery_address) defaults.shipping_address = data.delivery_address;
+      if (data.delivery_city) defaults.delivery_city = data.delivery_city;
       // La entrega estimada parte de la fecha de cierre de la oportunidad, si todavía no pasó.
       if (data.close_date && data.close_date >= todayISO()) defaults.delivery_date = data.close_date;
     }
   }
   // Desde la selección de productos: el formulario avisa qué productos entran al guardar.
-  return <RecordFormPage object="quotes" user={user} defaults={defaults} extra={sp.seleccion === "1" ? <CartField /> : undefined} />;
+  return <RecordFormPage object="quotes" user={user} defaults={defaults} extra={sp.seleccion === "1" ? <CartField key="cart" /> : undefined} />;
 }

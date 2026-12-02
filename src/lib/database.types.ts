@@ -13,6 +13,73 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_delivery_points: {
+        Row: {
+          account_id: string
+          address: string
+          city: string
+          contact_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          is_default: boolean
+          name: string
+          sap_code: string | null
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          address: string
+          city: string
+          contact_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          is_default?: boolean
+          name: string
+          sap_code?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          address?: string
+          city?: string
+          contact_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          is_default?: boolean
+          name?: string
+          sap_code?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_delivery_points_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: true
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "account_delivery_points_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "account_delivery_points_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       account_team_members: {
         Row: {
           account_access: string
@@ -2430,6 +2497,8 @@ export type Database = {
           created_by: string | null
           currency: string
           custom_fields: Json
+          delivery_address: string | null
+          delivery_city: string | null
           description: string | null
           exchange_rate: number | null
           expected_revenue: number | null
@@ -2466,6 +2535,8 @@ export type Database = {
           created_by?: string | null
           currency?: string
           custom_fields?: Json
+          delivery_address?: string | null
+          delivery_city?: string | null
           description?: string | null
           exchange_rate?: number | null
           expected_revenue?: never
@@ -2502,6 +2573,8 @@ export type Database = {
           created_by?: string | null
           currency?: string
           custom_fields?: Json
+          delivery_address?: string | null
+          delivery_city?: string | null
           description?: string | null
           exchange_rate?: number | null
           expected_revenue?: never
@@ -2873,11 +2946,15 @@ export type Database = {
           delivery_access: string | null
           delivery_city: string | null
           delivery_floor: string | null
+          delivery_point_id: string | null
           delivery_terms: string | null
           delivery_type: string | null
           description: string | null
           destination_port: string | null
           discount_total: number
+          end_customer_address: string | null
+          end_customer_city: string | null
+          end_customer_delivery: boolean
           end_customer_name: string | null
           end_customer_tax_id: string | null
           finance_contact_id: string | null
@@ -2895,6 +2972,7 @@ export type Database = {
           opportunity_id: string | null
           order_date: string
           order_number: string
+          order_source: string | null
           owner_id: string | null
           payment_terms: string | null
           port_of_loading: string | null
@@ -2931,11 +3009,15 @@ export type Database = {
           delivery_access?: string | null
           delivery_city?: string | null
           delivery_floor?: string | null
+          delivery_point_id?: string | null
           delivery_terms?: string | null
           delivery_type?: string | null
           description?: string | null
           destination_port?: string | null
           discount_total?: number
+          end_customer_address?: string | null
+          end_customer_city?: string | null
+          end_customer_delivery?: boolean
           end_customer_name?: string | null
           end_customer_tax_id?: string | null
           finance_contact_id?: string | null
@@ -2953,6 +3035,7 @@ export type Database = {
           opportunity_id?: string | null
           order_date?: string
           order_number?: string
+          order_source?: string | null
           owner_id?: string | null
           payment_terms?: string | null
           port_of_loading?: string | null
@@ -2989,11 +3072,15 @@ export type Database = {
           delivery_access?: string | null
           delivery_city?: string | null
           delivery_floor?: string | null
+          delivery_point_id?: string | null
           delivery_terms?: string | null
           delivery_type?: string | null
           description?: string | null
           destination_port?: string | null
           discount_total?: number
+          end_customer_address?: string | null
+          end_customer_city?: string | null
+          end_customer_delivery?: boolean
           end_customer_name?: string | null
           end_customer_tax_id?: string | null
           finance_contact_id?: string | null
@@ -3011,6 +3098,7 @@ export type Database = {
           opportunity_id?: string | null
           order_date?: string
           order_number?: string
+          order_source?: string | null
           owner_id?: string | null
           payment_terms?: string | null
           port_of_loading?: string | null
@@ -3052,6 +3140,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_delivery_point_id_fkey"
+            columns: ["delivery_point_id"]
+            isOneToOne: false
+            referencedRelation: "account_delivery_points"
             referencedColumns: ["id"]
           },
           {
@@ -3794,10 +3889,14 @@ export type Database = {
           custom_fields: Json
           delivery_city: string | null
           delivery_date: string | null
+          delivery_point_id: string | null
           delivery_terms: string | null
           description: string | null
           discount_percent: number | null
           discount_total: number
+          end_customer_address: string | null
+          end_customer_city: string | null
+          end_customer_delivery: boolean
           end_customer_name: string | null
           end_customer_tax_id: string | null
           expiration_date: string | null
@@ -3841,10 +3940,14 @@ export type Database = {
           custom_fields?: Json
           delivery_city?: string | null
           delivery_date?: string | null
+          delivery_point_id?: string | null
           delivery_terms?: string | null
           description?: string | null
           discount_percent?: never
           discount_total?: number
+          end_customer_address?: string | null
+          end_customer_city?: string | null
+          end_customer_delivery?: boolean
           end_customer_name?: string | null
           end_customer_tax_id?: string | null
           expiration_date?: string | null
@@ -3888,10 +3991,14 @@ export type Database = {
           custom_fields?: Json
           delivery_city?: string | null
           delivery_date?: string | null
+          delivery_point_id?: string | null
           delivery_terms?: string | null
           description?: string | null
           discount_percent?: never
           discount_total?: number
+          end_customer_address?: string | null
+          end_customer_city?: string | null
+          end_customer_delivery?: boolean
           end_customer_name?: string | null
           end_customer_tax_id?: string | null
           expiration_date?: string | null
@@ -3943,6 +4050,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_delivery_point_id_fkey"
+            columns: ["delivery_point_id"]
+            isOneToOne: false
+            referencedRelation: "account_delivery_points"
             referencedColumns: ["id"]
           },
           {
@@ -5392,6 +5506,20 @@ export type Database = {
       }
       is_admin: {
         Args: never
+        Returns: boolean
+      }
+      is_own_delivery_address: {
+        Args: {
+          p_account: string
+          p_address: string
+        }
+        Returns: boolean
+      }
+      is_own_delivery_city: {
+        Args: {
+          p_account: string
+          p_city: string
+        }
         Returns: boolean
       }
       is_record_locked: {

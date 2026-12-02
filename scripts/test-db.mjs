@@ -2238,7 +2238,8 @@ console.log('Cotización corta y pedido completo');
       const [{ id }] = await q(`select create_order_from_quote($1) id`, [qt.id]);
       const [o] = await q(`select project_segment, sale_type, end_customer_name, end_customer_tax_id, delivery_city, shipping_address from orders where id = $1`, [id]);
       assert.deepEqual([o.project_segment, o.sale_type, o.end_customer_name, o.end_customer_tax_id, o.delivery_city],
-        ['Hotelería', 'Carpintería de Obra', 'Hotel del Parque', '900.111.222-3', 'Cali']);
+        // La ciudad es la de la obra: la escribió otra cotización de la misma oportunidad.
+        ['Hotelería', 'Carpintería de Obra', 'Hotel del Parque', '900.111.222-3', 'Palmira']);
       assert.equal(await count(`select count(*) n from order_items where order_id = $1 and product_id is null and description = 'Clóset tipo A'`, [id]), 1);
       await q(`update orders set shipping_address = null where id = $1`, [id]);
       await assert.rejects(q(`update orders set status = 'Activado' where id = $1`, [id]), /Completa la dirección y la ciudad de entrega antes de activar el pedido/);
@@ -2246,6 +2247,139 @@ console.log('Cotización corta y pedido completo');
       await q(`update orders set shipping_address = 'Calle 6 Norte # 2-36', logistics_contact_id = $2, delivery_type = 'Entrega en obra', lift_service = true, delivery_floor = '4', status = 'Activado' where id = $1`, [id, log.id]);
       await assert.rejects(q(`insert into order_items (order_id, description, quantity, unit_price) values ($1, 'Otra', 1, 1)`, [id]), /borrador/);
     });
+  });
+}
+
+console.log('Direcciones de entrega por canal');
+{
+  const oppDe = (acc, name) => q(`insert into opportunities (name, account_id, stage_id, amount)
+    select $2, $1, s.id, 0 from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación' returning id`, [acc, name]);
+  let constructora, obraA, tiendas, sala, cedi;
+  await check('Constructores: la dirección de la obra vive en la oportunidad y va y vuelve con sus cotizaciones y pedidos', async () => {
+    await as(admin, async () => {
+      [constructora] = await q(`insert into accounts (name, industry, billing_street, billing_city, billing_state)
+        values ('Constructora Obras', 'Canal Constructores', 'Cra 15 # 93-40', 'Bogotá D.C.', 'Bogotá D.C.') returning id`);
+      [obraA] = await oppDe(constructora.id, 'Torre A');
+      // La cotización escribe la dirección de la obra: queda en la oportunidad.
+      const [qt] = await q(`insert into quotes (name, opportunity_id, project_segment, shipping_address, shipping_manual, delivery_city)
+        values ('Torre A · baños', $1, 'Obras Vis/Vip', 'Calle 80 # 10-20, lote 4', true, 'Soacha') returning id`, [obraA.id]);
+      let [o] = await q(`select delivery_address, delivery_city from opportunities where id = $1`, [obraA.id]);
+      assert.deepEqual([o.delivery_address, o.delivery_city], ['Calle 80 # 10-20, lote 4', 'Soacha']);
+      // Otra cotización de la misma obra la trae sin escribirla, aunque llegue con la ciudad de la cuenta.
+      const [otra] = await q(`insert into quotes (name, opportunity_id, project_segment, delivery_city) values ('Torre A · cocinas', $1, 'Obras Vis/Vip', 'Bogotá D.C.')
+        returning shipping_address, delivery_city, billing_address`, [obraA.id]);
+      assert.deepEqual([otra.shipping_address, otra.delivery_city], ['Calle 80 # 10-20, lote 4', 'Soacha']);
+      // La facturación sigue siendo la oficina del constructor.
+      assert.match(otra.billing_address, /^Cra 15 # 93-40, Bogotá D\.C\./);
+      // Al corregirla en la oportunidad, la llevan sus cotizaciones abiertas.
+      await q(`update opportunities set delivery_address = 'Calle 80 # 10-20, portería 2' where id = $1`, [obraA.id]);
+      assert.equal(await count(`select count(*) n from quotes where opportunity_id = $1 and shipping_address = 'Calle 80 # 10-20, portería 2' and delivery_city = 'Soacha'`, [obraA.id]), 2);
+      // El pedido sin cotización de esa obra también la toma, y lo que se le cambie en borrador vuelve a la obra.
+      const [ped] = await q(`insert into orders (name, account_id, opportunity_id, project_segment, delivery_city, order_source)
+        values ('Pedido Torre A', $1, $2, 'Obras Vis/Vip', 'Bogotá D.C.', 'Visita') returning id, shipping_address, delivery_city`, [constructora.id, obraA.id]);
+      assert.deepEqual([ped.shipping_address, ped.delivery_city], ['Calle 80 # 10-20, portería 2', 'Soacha']);
+      await q(`update orders set delivery_city = 'Sibaté' where id = $1`, [ped.id]);
+      [o] = await q(`select delivery_city from opportunities where id = $1`, [obraA.id]);
+      assert.equal(o.delivery_city, 'Sibaté');
+      assert.equal(await count(`select count(*) n from quotes where id = $1 and delivery_city = 'Sibaté'`, [qt.id]), 1);
+      // Una cotización nueva que llega con otra dirección y otra ciudad escritas a mano las deja en la obra.
+      await q(`insert into quotes (name, opportunity_id, project_segment, shipping_address, shipping_manual, delivery_city)
+        values ('Torre A · torre 2', $1, 'Obras Vis/Vip', 'Calle 80 # 10-20, torre 2', true, 'Chía')`, [obraA.id]);
+      [o] = await q(`select delivery_address, delivery_city from opportunities where id = $1`, [obraA.id]);
+      assert.deepEqual([o.delivery_address, o.delivery_city], ['Calle 80 # 10-20, torre 2', 'Chía']);
+      // La dirección de la cuenta puesta por defecto no se toma como dirección de obra.
+      const [obraB] = await oppDe(constructora.id, 'Torre B');
+      await q(`insert into quotes (name, opportunity_id, project_segment) values ('Torre B', $1, 'Obras Vis/Vip')`, [obraB.id]);
+      [o] = await q(`select delivery_address, delivery_city from opportunities where id = $1`, [obraB.id]);
+      assert.deepEqual([o.delivery_address, o.delivery_city], [null, 'Bogotá D.C.']);
+    });
+  });
+  await check('Distribución: una cuenta tiene varios puntos de entrega y la cotización o el pedido elige a cuál va', async () => {
+    await as(admin, async () => {
+      [tiendas] = await q(`insert into accounts (name, industry, billing_street, billing_city) values ('Distribuidor Salas', 'Canal Distribución', 'Av 3 # 1-10', 'Cali') returning id`);
+      const [recibe] = await q(`insert into contacts (last_name, account_id) values ('Recibidor', $1) returning id`, [tiendas.id]);
+      [sala] = await q(`insert into account_delivery_points (account_id, name, address, city, contact_id, sap_code)
+        values ($1, ' Sala Norte ', 'Calle 70 # 3-15', 'Cali', $2, ' PV-01 ') returning id, name, sap_code, is_default`, [tiendas.id, recibe.id]);
+      // El primero queda predeterminado; al marcar otro, deja de serlo.
+      assert.deepEqual([sala.name, sala.sap_code, sala.is_default], ['Sala Norte', 'PV-01', true]);
+      [cedi] = await q(`insert into account_delivery_points (account_id, name, address, city, is_default) values ($1, 'CEDI Yumbo', 'Km 5 vía Yumbo', 'Yumbo', true) returning id`, [tiendas.id]);
+      assert.equal(await count(`select count(*) n from account_delivery_points where account_id = $1 and is_default`, [tiendas.id]), 1);
+      assert.equal(await count(`select count(*) n from account_delivery_points where id = $1 and is_default`, [cedi.id]), 1);
+      // El contacto debe ser de la misma cuenta.
+      const [ajeno] = await q(`insert into contacts (last_name, account_id) values ('Ajeno', $1) returning id`, [constructora.id]);
+      await assert.rejects(q(`update account_delivery_points set contact_id = $2 where id = $1`, [cedi.id, ajeno.id]), /debe ser de la misma cuenta/);
+
+      const [opp] = await oppDe(tiendas.id, 'Reposición salas');
+      const [qt] = await q(`insert into quotes (name, opportunity_id, delivery_point_id) values ('Reposición Sala Norte', $1, $2)
+        returning id, shipping_address, delivery_city, shipping_manual`, [opp.id, sala.id]);
+      assert.deepEqual([qt.shipping_address, qt.delivery_city, qt.shipping_manual], ['Sala Norte · Calle 70 # 3-15', 'Cali', true]);
+      const [c] = await q(`update quotes set delivery_point_id = $2 where id = $1 returning shipping_address, delivery_city`, [qt.id, cedi.id]);
+      assert.deepEqual([c.shipping_address, c.delivery_city], ['CEDI Yumbo · Km 5 vía Yumbo', 'Yumbo']);
+      // El punto de otra cuenta no se admite.
+      const [deOtra] = await q(`insert into account_delivery_points (account_id, name, address, city) values ($1, 'Bodega obra', 'Calle 1', 'Bogotá D.C.') returning id`, [constructora.id]);
+      await assert.rejects(q(`update quotes set delivery_point_id = $2 where id = $1`, [qt.id, deOtra.id]), /El punto de entrega no es de esta cuenta/);
+      // Al quitarlo, vuelve la dirección de la cuenta.
+      const [sin] = await q(`update quotes set delivery_point_id = null where id = $1 returning shipping_address, shipping_manual`, [qt.id]);
+      assert.deepEqual([sin.shipping_address, sin.shipping_manual], ['Av 3 # 1-10, Cali, Valle del Cauca, Colombia', false]);
+
+      // El pedido directo elige el punto y toma su contacto para recibir el despacho.
+      const [ped] = await q(`insert into orders (name, account_id, delivery_point_id, order_source) values ('Reposición directa', $1, $2, 'Chat o WhatsApp')
+        returning shipping_address, delivery_city, logistics_contact_id`, [tiendas.id, sala.id]);
+      assert.deepEqual([ped.shipping_address, ped.delivery_city, ped.logistics_contact_id], ['Sala Norte · Calle 70 # 3-15', 'Cali', recibe.id]);
+      await assert.rejects(q(`insert into orders (name, account_id, order_source) values ('Origen inventado', $1, 'Telepatía')`, [tiendas.id]), /orders_order_source_check/);
+    });
+    // Quien no puede editar la cuenta no le agrega puntos; quien no la ve, no los ve.
+    await q(`update accounts set owner_id = $2 where id = $1`, [tiendas.id, admin.id ?? admin]);
+    await assert.rejects(as(rep, () => q(`insert into account_delivery_points (account_id, name, address, city) values ($1, 'Colado', 'x', 'y')`, [tiendas.id])), /row-level security/);
+  });
+  await check('el pedido que sale de una cotización trae su punto de entrega, su cliente final y dice de dónde salió', async () => {
+    await as(admin, async () => {
+      const [opp] = await oppDe(tiendas.id, 'Sala con cliente final');
+      const [prod] = await q(`insert into products (name, product_code) values ('Lavamanos de sala', 'PR-SALA') returning id`);
+      const [qt] = await q(`insert into quotes (name, opportunity_id, delivery_point_id, end_customer_delivery, end_customer_name, end_customer_address, end_customer_city)
+        values ('Con cliente final', $1, $2, true, 'Hotel Final', 'Calle 9 # 9-9', 'Buga') returning id`, [opp.id, sala.id]);
+      await q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price) values ($1, $2, 'Lavamanos de sala', 1, 1)`, [qt.id, prod.id]);
+      await q(`update quotes set status = 'Presentada' where id = $1`, [qt.id]);
+      await q(`update quotes set status = 'Aceptada' where id = $1`, [qt.id]);
+      const [{ id }] = await q(`select create_order_from_quote($1) id`, [qt.id]);
+      const [o] = await q(`select delivery_point_id, shipping_address, end_customer_delivery, end_customer_name, end_customer_address, end_customer_city, order_source from orders where id = $1`, [id]);
+      assert.deepEqual([o.delivery_point_id, o.shipping_address, o.end_customer_delivery, o.end_customer_name, o.end_customer_address, o.end_customer_city, o.order_source],
+        [sala.id, 'Sala Norte · Calle 70 # 3-15', true, 'Hotel Final', 'Calle 9 # 9-9', 'Buga', 'Cotización aceptada']);
+    });
+  });
+  await check('cliente final: sus datos solo valen con la casilla marcada', async () => {
+    await as(admin, async () => {
+      const [opp] = await oppDe(tiendas.id, 'Casilla cliente final');
+      // Con nombre y sin casilla (como llega una cotización hecha sin señal), la casilla se marca.
+      const [qt] = await q(`insert into quotes (name, opportunity_id, end_customer_name) values ('Casilla', $1, 'Cliente Tal') returning id, end_customer_delivery`, [opp.id]);
+      assert.equal(qt.end_customer_delivery, true);
+      await q(`update quotes set end_customer_address = 'Calle 5', end_customer_city = 'Tuluá' where id = $1`, [qt.id]);
+      // Al desmarcarla se borran.
+      const [c] = await q(`update quotes set end_customer_delivery = false where id = $1 returning end_customer_name, end_customer_address, end_customer_city`, [qt.id]);
+      assert.deepEqual([c.end_customer_name, c.end_customer_address, c.end_customer_city], [null, null, null]);
+    });
+  });
+  await check('la cotización sigue la dirección de facturación de la cuenta hasta que se presenta al cliente', async () => {
+    await as(admin, async () => {
+      const [acc] = await q(`insert into accounts (name, industry, billing_city) values ('Distribuidor Oficina', 'Canal Distribución', 'Cali') returning id`);
+      const [opp] = await oppDe(acc.id, 'Oficina nueva');
+      const [prod] = await q(`select id from products where product_code = 'PR-SALA'`);
+      const [qt] = await q(`insert into quotes (name, opportunity_id) values ('Sin calle todavía', $1) returning id, billing_address`, [opp.id]);
+      assert.equal(qt.billing_address, 'Cali, Valle del Cauca, Colombia');
+      await q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price) values ($1, $2, 'Lavamanos de sala', 1, 1)`, [qt.id, prod.id]);
+      // Borrador: al completar la cuenta, la cotización la lleva sin tocarla.
+      await q(`update accounts set billing_street = 'Calle 12 # 4-50' where id = $1`, [acc.id]);
+      assert.equal((await q(`select billing_address from quotes where id = $1`, [qt.id]))[0].billing_address, 'Calle 12 # 4-50, Cali, Valle del Cauca, Colombia');
+      // Presentada: queda como la vio el cliente.
+      await q(`update quotes set status = 'Presentada' where id = $1`, [qt.id]);
+      await q(`update accounts set billing_street = 'Calle 99 # 9-99' where id = $1`, [acc.id]);
+      assert.equal((await q(`select billing_address from quotes where id = $1`, [qt.id]))[0].billing_address, 'Calle 12 # 4-50, Cali, Valle del Cauca, Colombia');
+    });
+    for (const fn of ['quote_delivery()', 'order_delivery()', 'site_to_opportunity()', 'opportunity_site_changed()', 'account_billing_to_quotes()', 'delivery_point_default()', 'is_own_delivery_address(uuid, text)']) {
+      for (const role of ['anon', 'authenticated']) {
+        assert.equal((await q(`select has_function_privilege($1, $2::regprocedure, 'EXECUTE') ok`, [role, `public.${fn}`]))[0].ok, false, `${role} ${fn}`);
+      }
+    }
   });
 }
 

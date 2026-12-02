@@ -40,6 +40,12 @@ export const opportunities: ObjectDef = {
     // Del Canal Constructores: los pone la cotización (y aquí se pueden corregir); el pedido los hereda.
     { name: "project_segment", label: "Segmento de obra", type: "select", options: PROJECT_SEGMENTS, section: "info", formChannel: CONSTRUCTION_CHANNEL, hideEmpty: true },
     { name: "sale_type", label: "Tipo de venta", type: "select", options: SALE_TYPES, section: "info", formChannel: CONSTRUCTION_CHANNEL },
+    // La oportunidad es la obra: se entrega allí, no en la oficina del constructor. Sus cotizaciones y pedidos la llevan.
+    {
+      name: "delivery_address", label: "Dirección de la obra", type: "text", section: "info", formChannel: CONSTRUCTION_CHANNEL, hideEmpty: true,
+      help: "Donde se entrega. La llevan las cotizaciones y los pedidos de esta oportunidad; si se escribe en uno de ellos, queda aquí.",
+    },
+    { name: "delivery_city", label: "Ciudad de la obra", type: "text", section: "info", formChannel: CONSTRUCTION_CHANNEL, hideEmpty: true },
     { name: "lead_source", label: "Origen", type: "select", options: LEAD_SOURCES, section: "info" },
     { name: "campaign_id", label: "Campaña de origen", type: "lookup", lookup: "campaigns", relation: "campaign", section: "info" },
     { name: "next_step", label: "Siguiente paso", type: "text", section: "info" },

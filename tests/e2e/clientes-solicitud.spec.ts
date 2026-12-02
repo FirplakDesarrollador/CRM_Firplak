@@ -93,6 +93,7 @@ test("el asesor solicita la creación como cliente y quien coordina la aprueba c
     await asesora.goto(`/pedidos/nuevo?account=${cuenta}`);
     await asesora.locator("#f-shipping_address").fill("Calle 10 # 20-30");
     await asesora.locator("#f-delivery_city").fill("Medellín");
+    await asesora.locator("#f-order_source").selectOption("Correo");
     await guardar(asesora);
     await expect(asesora).toHaveURL(/\/pedidos\/[0-9a-f-]{36}/);
     await expect(asesora.getByTestId("pedido-sin-activar")).toContainText("lo activa y lo envía a SAP quien tiene ese permiso");

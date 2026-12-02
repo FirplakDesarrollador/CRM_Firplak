@@ -92,7 +92,8 @@ const customerOf = (name: string | null | undefined, a: Account): PrintDoc["cust
   lines: [a?.tax_id ? `NIT ${a.tax_id}` : "", a?.phone ? `Tel. ${a.phone}` : "", a?.einvoice_email ? `Facturación electrónica: ${a.einvoice_email}` : "",
     a?.billing_cutoff_day ? `Cierre de facturación: día ${a.billing_cutoff_day} de cada mes` : ""].filter(Boolean),
 });
-const endCustomer = (name: string | null, taxId: string | null) => (name ? `Cliente final: ${name}${taxId ? ` (NIT ${taxId})` : ""}` : "");
+const endCustomer = (name: string | null, taxId: string | null, address?: string | null, city?: string | null) =>
+  (name ? `Cliente final: ${name}${taxId ? ` (NIT ${taxId})` : ""}${[address, city].filter(Boolean).length ? ` · ${[address, city].filter(Boolean).join(", ")}` : ""}` : "");
 
 /** Nota que acompaña a toda cotización o pedido en término FOB. */
 export const FOB_NOTE = "Término FOB: La naviera o agente de carga será seleccionado por el cliente, siempre que cuente con disponibilidad para el retiro del contenedor en Medellín. En caso contrario, el cliente deberá asumir los costos adicionales que se generen o seleccionar una alternativa logística disponible.";
@@ -139,7 +140,7 @@ export async function loadPrintQuote(id: string): Promise<PrintDoc | null> {
     project: { name: q.name, lines: [q.opportunity?.name ?? "", join(q.project_segment, q.sale_type !== "Estándar" && q.sale_type)].filter(Boolean) },
     billing: [billing ?? "—"],
     // La dirección exacta se pide en el pedido: la cotización solo la imprime si se escribió una distinta a la de la cuenta.
-    delivery: [city ? `Ciudad: ${city}` : "—", q.shipping_manual && q.shipping_address ? q.shipping_address : "", endCustomer(q.end_customer_name, q.end_customer_tax_id),
+    delivery: [q.shipping_manual && q.shipping_address ? q.shipping_address : "", city ? `Ciudad: ${city}` : "—", endCustomer(q.end_customer_name, q.end_customer_tax_id, q.end_customer_address, q.end_customer_city),
       q.delivery_date ? `Entrega estimada: ${formatDate(q.delivery_date)}` : ""].filter(Boolean),
     contacts: contact(q.contact as Contact, "Contacto"),
     logistics: [],
@@ -192,7 +193,7 @@ export async function loadPrintOrder(id: string): Promise<PrintDoc | null> {
     customer: customerOf(o.bill_to_name, account),
     project: { name: o.name, lines: [o.opportunity?.name ?? "", join(o.project_segment, o.sale_type !== "Estándar" && o.sale_type)].filter(Boolean) },
     billing: [billing ?? "—"],
-    delivery: [o.shipping_address ?? "—", o.delivery_city ? `Ciudad: ${o.delivery_city}` : "", endCustomer(o.end_customer_name, o.end_customer_tax_id)].filter(Boolean),
+    delivery: [o.shipping_address ?? "—", o.delivery_city ? `Ciudad: ${o.delivery_city}` : "", endCustomer(o.end_customer_name, o.end_customer_tax_id, o.end_customer_address, o.end_customer_city)].filter(Boolean),
     contacts: [...contact(o.contact as Contact, "Compras"), ...contact(o.logistics_contact as Contact, "Logística"), ...contact(o.finance_contact as Contact, "Financiero")],
     logistics: logistics.filter(([, value]) => value),
     lines: mapLines(lines as unknown as Line[] | null),

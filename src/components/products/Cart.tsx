@@ -144,11 +144,14 @@ export function CartButton({ userId }: { userId: string }) {
           ))}
         </ul>
         <p className="border-t border-line px-4 py-2 text-xs text-muted">
-          {t("El precio lo pone la lista del cliente al crear la cotización. Seleccionar no reserva inventario.")}
+          {t("El precio lo pone la lista del cliente al crear la cotización o el pedido. «Hacer pedido» es para cuando el cliente ya lo confirmó: no pasa por cotización ni entra al pronóstico. Seleccionar no reserva inventario.")}
         </p>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => { cart.clear(); dialog.current?.close(); }}>{t("Vaciar")}</button>
-          <Link href="/cotizaciones/nueva?seleccion=1" className="btn btn-primary" onClick={() => dialog.current?.close()}>{t("Convertir en cotización")}</Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/cotizaciones/nueva?seleccion=1" className="btn btn-primary" onClick={() => dialog.current?.close()}>{t("Convertir en cotización")}</Link>
+            <Link href="/pedidos/nuevo?seleccion=1" className="btn btn-order" onClick={() => dialog.current?.close()}>{t("Hacer pedido")}</Link>
+          </div>
         </div>
       </dialog>
     </>
@@ -159,7 +162,7 @@ export function CartButton({ userId }: { userId: string }) {
  * En el formulario de cotización nueva: avisa qué productos de la selección entrarán al guardar y los envía con el
  * formulario. Sin selección, no muestra nada.
  */
-export function CartField() {
+export function CartField({ target = "quote" }: { target?: "quote" | "order" }) {
   const t = useT();
   const cart = useCart();
   if (cart.count === 0) return null;
@@ -170,7 +173,8 @@ export function CartField() {
       <ul className="mt-2 grid gap-x-6 gap-y-0.5 text-sm sm:grid-cols-2">
         {cart.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="min-w-0 truncate">{i.name}</span><span className="num shrink-0 text-muted">× {formatNumber(i.qty)}</span></li>)}
       </ul>
-      <p className="mt-2 text-xs text-muted">{t("Cada uno entra con el precio de la lista de la cuenta que elijas; los que no tengan precio en esa lista no se agregan.")}</p>
+      <p className="mt-2 text-xs text-muted">{t("Cada uno entra con el precio de la lista de la cuenta que elijas; los que no tengan precio en esa lista no se agregan.")}
+        {target === "order" && <> {t("Este pedido va directo, sin cotización ni oportunidad: no cuenta en el pronóstico.")}</>}</p>
     </section>
   );
 }

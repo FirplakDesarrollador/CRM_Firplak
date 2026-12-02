@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { CONSTRUCTION_CHANNEL, DELIVERY_ACCESS, DELIVERY_TYPES, INCOTERMS, LOADING_PORTS, ORDER_STATUSES, PROJECT_SEGMENTS, SALE_TYPES, TRANSPORT_TYPES } from "./picklists";
+import { CONSTRUCTION_CHANNEL, DISTRIBUTION_CHANNEL, ORDER_SOURCES, DELIVERY_ACCESS, DELIVERY_TYPES, INCOTERMS, LOADING_PORTS, ORDER_STATUSES, PROJECT_SEGMENTS, SALE_TYPES, TRANSPORT_TYPES } from "./picklists";
 
 export const orders: ObjectDef = {
   key: "orders",
@@ -15,6 +15,7 @@ export const orders: ObjectDef = {
     "account:accounts!orders_account_id_fkey(id, name, industry, market, billing_cutoff_day)",
     "opportunity:opportunities!orders_opportunity_id_fkey(id, name)",
     "quote:quotes!orders_quote_id_fkey(id, name, quote_number)",
+    "delivery_point:account_delivery_points!orders_delivery_point_id_fkey(id, name)",
     "contact:contacts!orders_contact_id_fkey(id, full_name)",
     "logistics_contact:contacts!orders_logistics_contact_id_fkey(id, full_name)",
     "finance_contact:contacts!orders_finance_contact_id_fkey(id, full_name)",
@@ -53,6 +54,10 @@ export const orders: ObjectDef = {
       formChannel: CONSTRUCTION_CHANNEL, hideEmpty: true, help: "Quien digita la oferta u orden de venta en SAP lo necesita.",
     },
     { name: "status", label: "Estado", type: "select", options: ORDER_STATUSES, required: true, readOnly: true, formHidden: true, section: "info" },
+    {
+      name: "order_source", label: "Cómo se recibió el pedido", type: "select", options: ORDER_SOURCES, formRequired: true, section: "info",
+      help: "Orden de compra, correo, chat, visita o llamada del cliente.",
+    },
     { name: "customer_po", label: "Orden de compra del cliente", type: "text", section: "info" },
     { name: "order_date", label: "Fecha del pedido", type: "date", required: true, section: "info" },
     { name: "requested_delivery_date", label: "Entrega solicitada", type: "date", section: "info" },
@@ -68,8 +73,11 @@ export const orders: ObjectDef = {
     { name: "tax", label: "IVA", type: "currency", currencyField: "currency", readOnly: true, formHidden: true, section: "totals" },
     { name: "shipping", label: "Flete", type: "currency", currencyField: "currency", section: "totals" },
     { name: "grand_total", label: "Total con IVA", type: "currency", currencyField: "currency", readOnly: true, formHidden: true, section: "totals" },
-    { name: "end_customer_name", label: "Cliente final", type: "text", section: "terms", hideEmpty: true, help: "Solo si el despacho va al cliente final de nuestro distribuidor." },
-    { name: "end_customer_tax_id", label: "NIT del cliente final", type: "text", section: "terms", hideEmpty: true },
+    {
+      name: "delivery_point_id", label: "Entregar en", type: "text", relation: "delivery_point", section: "terms", hideEmpty: true, sortable: false,
+      accountPicker: "deliveryPoints", formChannel: DISTRIBUTION_CHANNEL, formCurrency: "COP",
+      help: "Tienda, sala o CEDI de la cuenta. Se crean en la cuenta, en «Puntos de entrega».",
+    },
     {
       name: "shipping_address", label: "Dirección de entrega", type: "text", section: "terms", formRequired: true, accountDefault: "shipping_address",
       help: "Se propone la de la cuenta: cámbiala si se entrega en la obra o en otra bodega.",
@@ -84,6 +92,11 @@ export const orders: ObjectDef = {
     { name: "lift_service", label: "Servicio de subida", type: "checkbox", section: "terms", formCurrency: "COP" },
     { name: "is_sample", label: "Es una muestra", type: "checkbox", section: "terms" },
     { name: "delivery_floor", label: "Piso", type: "text", section: "terms", hideEmpty: true, formCurrency: "COP" },
+    { name: "end_customer_delivery", label: "Entrega a cliente final", type: "checkbox", section: "terms", formOnly: true, help: "Márcala solo si el despacho va al cliente final de nuestro distribuidor." },
+    { name: "end_customer_name", label: "Cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
+    { name: "end_customer_tax_id", label: "NIT del cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
+    { name: "end_customer_address", label: "Dirección del cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
+    { name: "end_customer_city", label: "Ciudad del cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
     { name: "bill_to_name", label: "Facturar a", type: "text", section: "terms" },
     { name: "billing_address", label: "Dirección de facturación", type: "text", section: "terms" },
     { name: "payment_terms", label: "Condiciones de pago", type: "text", section: "terms" },

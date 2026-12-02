@@ -89,6 +89,17 @@ export async function persistRecord(
   // Lo que se llena en pantalla exige ciudad de entrega y, en el Canal Constructores, el segmento de obra; lo que
   // llega de un teléfono sin señal (`newId`) lo completa la base con la cuenta y se exige al presentar.
   if (objectKey === "quotes" || objectKey === "orders") {
+    // Campos que solo muestra un canal (el punto de entrega, la dirección de la obra): si no viajan en el formulario,
+    // se deja lo guardado en vez de borrarlo.
+    if (!formData.has("delivery_point_id")) delete values.delivery_point_id;
+    if (objectKey === "quotes") {
+      if (!formData.has("shipping_address") || !values.shipping_address) delete values.shipping_address;
+      // Escrita a mano (la dirección de la obra): deja de seguir la de la cuenta.
+      else values.shipping_manual = true;
+    }
+    if (objectKey === "orders" && !opts.newId && !values.order_source && !before?.quote_id) {
+      return { ok: false, state: { errors: { order_source: "Campo obligatorio" }, values: echo, message: "Revisa los campos marcados." } };
+    }
     if (!values.sale_type) values.sale_type = "Estándar";
     if (objectKey === "quotes" && !values.validity_days) values.validity_days = 30;
     if (!opts.newId) {

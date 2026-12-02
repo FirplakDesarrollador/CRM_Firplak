@@ -87,6 +87,10 @@ export type FieldDef = {
    * entrega) y que el usuario puede cambiar.
    */
   accountDefault?: string;
+  /** Lista que depende de la cuenta elegida y se pide a /api/cuenta-condiciones (p. ej. sus puntos de entrega). Guarda el id. */
+  accountPicker?: "deliveryPoints";
+  /** En el formulario, solo aparece con esa casilla del mismo formulario marcada (p. ej. los datos del cliente final). */
+  formWhen?: string;
 };
 
 export type ObjectDef = {

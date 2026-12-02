@@ -78,6 +78,7 @@ test.describe("cotización corta y pedido completo", () => {
     await page.locator("#f-sale_type").selectOption("Carpintería de Obra");
     await page.locator("#f-validity_days").selectOption("15");
     await page.locator("#f-delivery_city").fill("Palmira");
+    await page.getByLabel("Entrega a cliente final").check();
     await page.locator("#f-end_customer_name").fill("Conjunto Torre Norte");
     await guardar(page);
     await expect(page).toHaveURL(/\/cotizaciones\/[0-9a-f-]{36}/);

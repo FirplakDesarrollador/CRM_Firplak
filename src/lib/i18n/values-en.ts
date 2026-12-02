@@ -77,4 +77,7 @@ export const VALUES_EN: Record<string, string> = {
   "Ascensor": "Elevator",
   "Montacargas": "Freight elevator",
   "Primer piso": "Ground floor",
+  "Orden de compra": "Purchase order",
+  "Chat o WhatsApp": "Chat or WhatsApp",
+  "Cotización aceptada": "Accepted quote",
 };

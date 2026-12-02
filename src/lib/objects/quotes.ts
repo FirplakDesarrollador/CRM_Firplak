@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { CONSTRUCTION_CHANNEL, INCOTERMS, PROJECT_SEGMENTS, QUOTE_STATUSES, SALE_TYPES, TRANSPORT_TYPES, VALIDITY_DAYS } from "./picklists";
+import { CONSTRUCTION_CHANNEL, DISTRIBUTION_CHANNEL, INCOTERMS, PROJECT_SEGMENTS, QUOTE_STATUSES, SALE_TYPES, TRANSPORT_TYPES, VALIDITY_DAYS } from "./picklists";
 
 export const quotes: ObjectDef = {
   key: "quotes",
@@ -18,6 +18,7 @@ export const quotes: ObjectDef = {
     "split_from:split_from_id(id, name, quote_number)",
     "contact:contacts!quotes_contact_id_fkey(id, full_name)",
     "price_book:price_books!quotes_price_book_id_fkey(id, name)",
+    "delivery_point:account_delivery_points!quotes_delivery_point_id_fkey(id, name)",
   ].join(", "),
   searchColumns: ["name", "quote_number"],
   defaultColumns: ["quote_number", "name", "account_id", "status", "net_total", "expiration_date", "owner_id"],
@@ -72,8 +73,9 @@ export const quotes: ObjectDef = {
     { name: "shipping", label: "Flete", type: "currency", currencyField: "currency", section: "totals" },
     { name: "grand_total", label: "Total con IVA", type: "currency", currencyField: "currency", readOnly: true, formHidden: true, section: "totals" },
     {
-      name: "end_customer_name", label: "Cliente final", type: "text", section: "terms", hideEmpty: true,
-      help: "Solo si el despacho va al cliente final de nuestro distribuidor.",
+      name: "delivery_point_id", label: "Entregar en", type: "text", relation: "delivery_point", section: "terms", hideEmpty: true, sortable: false,
+      accountPicker: "deliveryPoints", formChannel: DISTRIBUTION_CHANNEL, formCurrency: "COP",
+      help: "Tienda, sala o CEDI de la cuenta. Se crean en la cuenta, en «Puntos de entrega».",
     },
     {
       name: "delivery_city", label: "Ciudad de entrega", type: "text", section: "terms", formRequired: true, accountDefault: "delivery_city",
@@ -84,8 +86,17 @@ export const quotes: ObjectDef = {
       help: "Cuándo se entregaría y facturaría: ubica el negocio en ese mes del pronóstico. Si el despacho va por partes, usa «Entregas parciales» en la cotización: esta es la fecha de la primera.",
     },
     { name: "billing_address", label: "Dirección de facturación", type: "text", section: "terms", readOnly: true, formHidden: true },
-    // La dirección exacta se pide en el pedido; la cotización conserva la de la cuenta (o la que ya tenía escrita).
-    { name: "shipping_address", label: "Dirección de entrega", type: "text", section: "terms", readOnly: true, formHidden: true, hideEmpty: true },
+    { name: "end_customer_delivery", label: "Entrega a cliente final", type: "checkbox", section: "terms", formOnly: true, help: "Márcala solo si el despacho va al cliente final de nuestro distribuidor." },
+    { name: "end_customer_name", label: "Cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
+    { name: "end_customer_tax_id", label: "NIT del cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
+    { name: "end_customer_address", label: "Dirección del cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
+    { name: "end_customer_city", label: "Ciudad del cliente final", type: "text", section: "terms", hideEmpty: true, formWhen: "end_customer_delivery" },
+    // Canal Constructores: la dirección de la obra, que queda en la oportunidad. En los demás canales la cotización
+    // conserva la de la cuenta o la del punto de entrega, y la dirección exacta se pide en el pedido.
+    {
+      name: "shipping_address", label: "Dirección de entrega", type: "text", section: "terms", hideEmpty: true, formChannel: CONSTRUCTION_CHANNEL,
+      help: "Dirección de la obra. Queda guardada en la oportunidad y la llevan sus demás cotizaciones y pedidos.",
+    },
     { name: "payment_terms_manual", label: "Cambiar condiciones de pago", type: "checkbox", section: "terms", formOnly: true },
     {
       name: "payment_terms", label: "Condiciones de pago", type: "text", section: "terms", derived: { from: "account_id" }, manualFlag: "payment_terms_manual",

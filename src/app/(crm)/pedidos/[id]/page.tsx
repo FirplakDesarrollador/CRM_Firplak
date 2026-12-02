@@ -11,6 +11,7 @@ import { Tr } from "@/components/ui/Tr";
 import { Alert } from "@/components/ui/Alert";
 import { formatDate } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
+import { CartCleared } from "@/components/products/Cart";
 import { getObjectDef, getRecord, getRecordAccess } from "@/lib/records/data";
 import { createClient } from "@/lib/supabase/server";
 import { ORDER_STATUSES } from "@/lib/objects/picklists";
@@ -83,6 +84,15 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
         count: lines?.length ?? 0,
         content: (
           <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_20rem]">
+            {typeof sp.seleccion === "string" && (
+              <div className="space-y-2 2xl:col-span-2">
+                <CartCleared />
+                <Alert tone="success">{t("Se agregaron {n} productos de tu selección, con el precio de la lista de este pedido.").replace("{n}", String(Number(sp.seleccion) || 0))}</Alert>
+                {typeof sp.sin_precio === "string" && sp.sin_precio && (
+                  <Alert tone="warning">{t("No se agregaron por no tener precio en la lista de este pedido:")} {sp.sin_precio}</Alert>
+                )}
+              </div>
+            )}
             {afterCutoff && <div className="2xl:col-span-2"><Alert tone="warning">{cutoffText}</Alert></div>}
             <QuoteLines kind="order" quoteId={id} lines={(lines ?? []) as unknown as QuoteLine[]} canEdit={access.canEdit && draft} currency={String(row.currency ?? "COP")}
               allowFree={row.sale_type === "Carpintería de Obra"} />

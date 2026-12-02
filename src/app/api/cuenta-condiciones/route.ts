@@ -25,8 +25,12 @@ export async function GET(request: NextRequest) {
     .maybeSingle();
   if (!a) return NextResponse.json({ error: "Cuenta no encontrada" }, { status: 404 });
   const billing = address(a.billing_street, a.billing_city, a.billing_state, a.billing_country);
+  // Tiendas, salas o CEDI de la cuenta, para elegir a cuál va la entrega.
+  const { data: points } = await supabase.from("account_delivery_points").select("id, name, address, city, is_default")
+    .eq("account_id", id).eq("is_active", true).order("is_default", { ascending: false }).order("name");
   return NextResponse.json({
     billing_address: billing,
+    delivery_points: points ?? [],
     shipping_address: address(a.shipping_street, a.shipping_city, a.shipping_state, a.shipping_country) ?? billing,
     payment_terms: a.payment_terms ?? null,
     delivery_city: a.shipping_city?.trim() || a.billing_city?.trim() || null,

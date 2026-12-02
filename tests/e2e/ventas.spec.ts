@@ -124,6 +124,7 @@ test.describe("administrador", () => {
     // …pero sí la ciudad de entrega: se propone la de la cuenta y se cambia si el despacho va al cliente final.
     await expect(page.locator("#f-delivery_city")).toHaveValue("Bogotá");
     await page.locator("#f-delivery_city").fill("Funza");
+    await page.getByLabel("Entrega a cliente final").check();
     await page.locator("#f-end_customer_name").fill("Bodega del cliente final");
     await page.getByLabel("Observaciones").fill("Precios sujetos a disponibilidad.\nIncluye instalación en obra.");
     await guardar(page);
@@ -478,6 +479,7 @@ test.describe("administrador", () => {
     await page.goto("/pedidos/nuevo");
     await page.getByLabel(/Nombre del pedido/).fill(nombre);
     await buscarYElegir(page, /^Cuenta/, "Casa Viva");
+    await page.locator("#f-order_source").selectOption("Orden de compra");
     await guardar(page);
     await expect(page.getByRole("heading", { level: 1, name: new RegExp(nombre) })).toBeVisible();
 

@@ -15,6 +15,7 @@ test.describe("eliminar pedidos", () => {
     await page.goto("/pedidos/nuevo");
     await page.getByLabel(/Nombre del pedido/).fill(nombre);
     await buscarYElegir(page, /^Cuenta/, "Casa Viva");
+    await page.locator("#f-order_source").selectOption("Llamada");
     await page.locator("main").getByRole("button", { name: /^Guardar/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: new RegExp(nombre) })).toBeVisible();
     await buscarYElegir(page, /producto/i, "DEMO-MB-060");

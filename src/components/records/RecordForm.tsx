@@ -89,6 +89,19 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
       form.removeEventListener("change", onMarket);
     };
   }, [fields, ownMarket]);
+  // Casillas que muestran otros campos (`formWhen`): su estado en pantalla; sin tocarlas, vale el guardado.
+  const [flags, setFlags] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const form = formRef.current;
+    const names = new Set(fields.flatMap((f) => (f.formWhen ? [f.formWhen] : [])));
+    if (!form || !names.size) return;
+    const onFlag = (e: Event) => {
+      const el = e.target as HTMLInputElement | null;
+      if (el?.type === "checkbox" && names.has(el.name)) setFlags((prev) => ({ ...prev, [el.name]: el.checked }));
+    };
+    form.addEventListener("change", onFlag);
+    return () => form.removeEventListener("change", onFlag);
+  }, [fields]);
   const custom = (record?.custom_fields ?? {}) as Record<string, unknown>;
   // Valor actual de un campo (el devuelto tras un error de validación, o el del borrador, manda sobre el guardado).
   const currentValue = (name: string) => {
@@ -112,7 +125,7 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
       return { source: currentValue(field.derived.from), manual: field.manualFlag ? ["true", "on"].includes(currentValue(field.manualFlag)) : false };
     }
     if (field.lookupFilter) return { source: currentValue(field.lookupFilter) };
-    if (field.accountDefault) return { source: pickedAccount ?? currentValue("account_id") };
+    if (field.accountDefault || field.accountPicker) return { source: pickedAccount ?? currentValue("account_id") };
     if (field.type === "stage") {
       if (draftAccount !== undefined) return { channel: draftAccount?.channel ?? null, market: draftAccount?.market ?? null };
       const account = record?.account as { industry?: string | null; market?: string | null } | null | undefined;
@@ -136,12 +149,14 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
     setPickedChannel(null);
     setPickedCurrency(null);
     setPickedAccount(null);
+    setFlags({});
     discard();
   };
   const recover = () => {
     setPickedChannel(null);
     setPickedCurrency(null);
     setPickedAccount(null);
+    setFlags({});
     restore();
   };
 
@@ -187,7 +202,8 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
       <Fragment key={mount}>
       {def.sections.map((section) => {
         const sectionFields = fields.filter((f) => (f.section ?? "info") === section.key && (!f.formCurrency || f.formCurrency === currency)
-          && (!f.formChannel || f.formChannel === channel));
+          && (!f.formChannel || f.formChannel === channel)
+          && (!f.formWhen || (flags[f.formWhen] ?? ["true", "on"].includes(currentValue(f.formWhen)))));
         if (!sectionFields.length) return null;
         return (
           <section key={section.key} className="card">

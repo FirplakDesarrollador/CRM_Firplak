@@ -14,6 +14,7 @@ import { FieldHistory } from "@/components/records/FieldHistory";
 import { ActivityPanel } from "@/components/activities/ActivityPanel";
 import { ActivityJump } from "@/components/activities/ActivityJump";
 import { TeamCard } from "@/components/teams/TeamCard";
+import { DeliveryPointsCard } from "@/components/accounts/DeliveryPointsCard";
 import { DocumentsCard } from "@/components/ms365/DocumentsCard";
 import { SapAccountCard } from "@/components/sap/SapCards";
 import { SapAccountSales } from "@/components/sap/SapSales";
@@ -66,7 +67,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
   const wonAmount = oppRows.filter((o) => o.is_won).reduce((s, o) => s + Number(o.amount), 0);
   // SAP: solo con el permiso «Ver información de SAP» y con SAP disponible (en vivo o por el agente).
   const showSap = canSystem(user.access, "view_sap") && (await sapAvailable());
-  const tab = (["detalles", "equipo", "documentos", "historial", ...(showSap ? ["sap" as const] : [])] as const).find((k) => k === sp.tab) ?? "relacionado";
+  const tab = (["detalles", "entregas", "equipo", "documentos", "historial", ...(showSap ? ["sap" as const] : [])] as const).find((k) => k === sp.tab) ?? "relacionado";
   const owner = row.owner as { full_name?: string; email?: string } | null;
   const path = `/cuentas/${id}`;
 
@@ -122,7 +123,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         <div className="min-w-0 space-y-4">
           <div className="card">
             <Tabs basePath={path} active={tab} tabs={[
-              { key: "relacionado", label: "Relacionado" }, { key: "equipo", label: "Equipo" }, { key: "documentos", label: "Documentos" },
+              { key: "relacionado", label: "Relacionado" }, { key: "entregas", label: "Puntos de entrega" }, { key: "equipo", label: "Equipo" }, { key: "documentos", label: "Documentos" },
               ...(showSap ? [{ key: "sap", label: "SAP" }] : []),
               { key: "detalles", label: "Detalles" }, { key: "historial", label: "Historial de cambios" },
             ]} />
@@ -135,6 +136,8 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
               <SapAccountSales accountId={id} />
               <SapAccountCard cardCode={(row.sap_card_code as string | null) ?? null} />
             </div>
+          ) : tab === "entregas" ? (
+            <DeliveryPointsCard accountId={id} canEdit={access.canEdit} />
           ) : tab === "documentos" ? (
             <DocumentsCard object="accounts" recordId={id} recordName={String(row.name)} userId={user.id} />
           ) : tab === "equipo" ? (

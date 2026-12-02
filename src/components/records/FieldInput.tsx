@@ -203,6 +203,90 @@ function DerivedInput({ common, field, initialValue, links }: {
   );
 }
 
+type DeliveryPoint = { id: string; name: string; address: string; city: string; is_default: boolean };
+
+/**
+ * Punto de entrega de la cuenta elegida (tienda, sala o CEDI). Se piden cada vez, sin memoria: alguien pudo agregar
+ * uno hace un momento. En un registro nuevo se propone el predeterminado de la cuenta.
+ */
+function DeliveryPointInput({ common, initialValue, source, isNew, savedName }: {
+  common: { id: string; name: string; "aria-invalid": boolean; required?: boolean };
+  initialValue: string;
+  source?: string;
+  isNew: boolean;
+  savedName?: string;
+}) {
+  const ref = useRef<HTMLSelectElement>(null);
+  const t = useT();
+  const [points, setPoints] = useState<DeliveryPoint[] | null>(source ? null : []);
+  const [value, setValue] = useState(initialValue);
+  const announce = (point: DeliveryPoint) => ref.current?.closest("form")?.dispatchEvent(new CustomEvent("delivery-point:select", { detail: point }));
+  // Solo cuenta la respuesta de la última consulta, y nunca pisa lo que la persona ya eligió para esa cuenta.
+  const request = useRef(0);
+  const picked = useRef(false);
+  const fetchPoints = (accountId: string, propose: boolean) => {
+    const turn = ++request.current;
+    fetch(`/api/cuenta-condiciones?id=${accountId}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((terms: { delivery_points?: DeliveryPoint[] }) => {
+      if (turn !== request.current) return;
+      const list = terms.delivery_points ?? [];
+      setPoints(list);
+      if (!propose || picked.current) return;
+      const preferred = list.find((p) => p.is_default);
+      setValue(preferred?.id ?? "");
+      if (preferred) announce(preferred);
+    });
+  };
+  const load = (accountId: string | null | undefined, propose: boolean) => {
+    if (accountId) return fetchPoints(accountId, propose);
+    setPoints([]);
+    if (propose) setValue("");
+  };
+  useEffect(() => {
+    if (source) fetchPoints(source, isNew && !initialValue);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Tras un intento de guardar que no pasa, React restablece el formulario y una lista controlada vuelve a su primera
+  // opción aunque el estado conserve lo elegido: se le devuelve lo elegido.
+  const chosen = useRef(value);
+  useEffect(() => {
+    chosen.current = value;
+  }, [value]);
+  useEffect(() => {
+    const select = ref.current;
+    const form = select?.closest("form");
+    if (!select || !form) return;
+    const onReset = () => setTimeout(() => {
+      if (select.value !== chosen.current) select.value = chosen.current;
+    });
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, []);
+  // Solo se propone de nuevo al cambiar de cuenta: que el buscador repita la misma no pisa lo que ya se eligió.
+  const account = useRef(source ?? null);
+  useLookupSelect(ref, (name, item) => {
+    if (name !== "account_id" || (item?.id ?? null) === account.current) return;
+    account.current = item?.id ?? null;
+    picked.current = false;
+    load(item?.id, true);
+  });
+  return (
+    <>
+      <select {...common} ref={ref} className="select" value={value}
+        onChange={(e) => {
+          picked.current = true;
+          setValue(e.target.value);
+          const point = points?.find((p) => p.id === e.target.value);
+          if (point) announce(point);
+        }}>
+        <option value="">{t("— La dirección de la cuenta —")}</option>
+        {(points ?? []).map((p) => <option key={p.id} value={p.id}>{p.name} · {p.city}</option>)}
+        {value && !(points ?? []).some((p) => p.id === value) && <option value={value}>{savedName ?? "…"}</option>}
+      </select>
+      {points?.length === 0 && source && <p className="mt-1 text-xs text-muted">{t("Esta cuenta no tiene puntos de entrega. Agrégalos en la cuenta, en «Puntos de entrega».")}</p>}
+    </>
+  );
+}
+
 /**
  * Texto que se propone con un dato de la cuenta (p. ej. la ciudad de entrega): se llena al elegir la cuenta y deja de
  * seguirla en cuanto el usuario escribe otra cosa.
@@ -231,6 +315,18 @@ function AccountDefaultInput({ common, field, initialValue, source }: {
   useLookupSelect(ref, (name, item) => {
     if (name === "account_id") load(item?.id);
   });
+  // Al elegir un punto de entrega de la cuenta, la ciudad y la dirección son las de ese punto.
+  useEffect(() => {
+    const form = ref.current?.closest("form");
+    if (!form || !["delivery_city", "shipping_address"].includes(field.name)) return;
+    const onPoint = (e: Event) => {
+      const point = (e as CustomEvent<DeliveryPoint>).detail;
+      typed.current = true;
+      setValue(field.name === "delivery_city" ? point.city : `${point.name} · ${point.address}`);
+    };
+    form.addEventListener("delivery-point:select", onPoint);
+    return () => form.removeEventListener("delivery-point:select", onPoint);
+  }, [field.name]);
   const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     typed.current = e.target.value.trim() !== "";
     setValue(e.target.value);
@@ -437,8 +533,12 @@ export function FieldInput({
   // Un país nuevo empieza en Colombia; los registros existentes conservan lo que tenían.
   const geoValue = field.geoRole === "country" && !str && ctx.isNew && echo === undefined ? "Colombia" : str;
   const kind = field.geoRole && ctx.geo && place ? "geo" : field.derived ? "derived" : field.choices ? "choices"
-    : field.accountDefault ? "accountDefault" : field.type;
+    : field.accountDefault ? "accountDefault" : field.accountPicker ? "accountPicker" : field.type;
   switch (kind) {
+    case "accountPicker":
+      control = <DeliveryPointInput common={common} initialValue={str} source={links?.source} isNew={Boolean(ctx.isNew)}
+        savedName={(relation as { name?: string } | null)?.name} />;
+      break;
     case "accountDefault":
       control = <AccountDefaultInput common={common} field={field} initialValue={str} source={links?.source} />;
       break;

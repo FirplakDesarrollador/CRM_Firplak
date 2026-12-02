@@ -21,6 +21,9 @@ export const PROJECT_SEGMENTS = ["Obras Estrato Alto", "Obras Estrato Medio", "O
 /** Carpintería de Obra admite tipologías a medida, sin producto del catálogo. La base valida estos dos valores. */
 export const SALE_TYPES = ["Estándar", "Carpintería de Obra"];
 export const CONSTRUCTION_CHANNEL = "Canal Constructores";
+export const DISTRIBUTION_CHANNEL = "Canal Distribución";
+/** Cómo se recibió un pedido. «Cotización aceptada» lo pone el sistema al crearlo desde una cotización. */
+export const ORDER_SOURCES = ["Orden de compra", "Correo", "Chat o WhatsApp", "Visita", "Llamada", "Cotización aceptada"];
 /** Validez de la oferta, en días calendario desde la fecha de la cotización. La base solo acepta estos. */
 export const VALIDITY_DAYS = ["15", "30", "60"];
 /** Rol del contacto en su empresa: sale impreso junto a su nombre en cotizaciones y pedidos. */

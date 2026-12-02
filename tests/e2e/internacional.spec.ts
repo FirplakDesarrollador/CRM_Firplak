@@ -135,6 +135,7 @@ test("un pedido del exterior propone los datos de exportación de la cuenta, se 
   await page.locator("#f-freight_terms").fill("Prepagado hasta puerto");
   await page.locator("#f-shipping_address").fill("Port Royal Street 12");
   await page.locator("#f-delivery_city").fill("Kingston");
+  await page.locator("#f-order_source").selectOption("Orden de compra");
   await guardar(page);
   await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}/);
   const pedido = page.url().split("/pedidos/")[1].split(/[?#]/)[0];
