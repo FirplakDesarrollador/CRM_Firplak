@@ -1528,6 +1528,19 @@ await check('territorios: un asesor no crea clientes fuera de lo suyo; la direcc
   await assert.rejects(as(rep, () => q(`insert into leads (first_name, last_name, company, industry, market, country, state, city)
     values ('Pedro', 'Prospecto', 'Prospecto fuera de zona', 'Canal Distribución', 'Nacional', 'Colombia', 'Tolima', 'Ibagué')`)), fuera);
 
+  // Constructor nacional con oficina en otra ciudad: el territorio y la zona se miran con el lugar de entrega.
+  const constructor = (entrega) => as(rep, () => q(`insert into accounts (name, industry, market, billing_country, billing_state, billing_city, shipping_state, shipping_city)
+    values ('Territorio ' || gen_random_uuid(), 'Canal Constructores', 'Nacional', 'Colombia', 'Bogotá D.C.', 'Bogotá D.C.', $1, $2) returning id, zone`, entrega));
+  await assert.rejects(constructor([null, null]), fuera);                                   // factura en Bogotá y no dice dónde entrega
+  const [obra] = await constructor(['Meta', 'Villavicencio']);                              // factura en Bogotá, entrega en su zona
+  assert.equal(obra.zone, 'Centro del País');
+  await assert.rejects(as(rep, () => q(`update accounts set shipping_state = 'Tolima', shipping_city = 'Ibagué' where id = $1`, [obra.id])), fuera);
+  // Al cambiar el lugar de entrega, la zona lo sigue.
+  assert.equal((await as(admin, () => q(`update accounts set shipping_state = 'Atlántico', shipping_city = 'Barranquilla' where id = $1 returning zone`, [obra.id])))[0].zone, 'Costa Atlántica');
+  // En Distribución la entrega no cuenta: manda la facturación.
+  await assert.rejects(as(rep, () => q(`insert into accounts (name, industry, market, billing_country, billing_state, billing_city, shipping_state, shipping_city)
+    values ('Territorio ' || gen_random_uuid(), 'Canal Distribución', 'Nacional', 'Colombia', 'Tolima', 'Ibagué', 'Antioquia', 'Medellín')`)), fuera);
+
   // La dirección (modifica todo) le asigna al asesor un cliente de otra zona, y otra persona sin territorios no tiene límite.
   assert.equal((await cuenta(admin, { canal: 'Canal Distribución', state: 'Tolima', city: 'Ibagué', owner: rep.id }))[0].owner_id, rep.id);
   assert.equal((await cuenta(mgr, { canal: 'Canal Constructores', state: 'Tolima', city: 'Ibagué' })).length, 1);

@@ -70,3 +70,11 @@ test("la zona sale de la dirección, el asesor no crea fuera de su territorio y 
   }
   await expect(admin.getByText("Todavía no hay territorios.", { exact: false })).toBeVisible();
 });
+
+// Constructores nacionales: la oficina que factura puede estar en otra ciudad; el listado muestra las dos.
+test("el listado de cuentas muestra la ciudad de facturación y la ciudad de entrega", async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+  await page.goto("/cuentas");
+  await expect(page.getByRole("columnheader", { name: "Ciudad de facturación" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Ciudad de entrega" })).toBeVisible();
+});

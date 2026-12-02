@@ -12,9 +12,9 @@ export const accounts: ObjectDef = {
   select:
     "*, owner:profiles!accounts_owner_id_fkey(id, full_name, email), parent:parent_account_id(id, name), price_book:price_books!accounts_price_book_id_fkey(id, name)",
   searchColumns: ["name", "account_number", "tax_id", "sap_card_code", "billing_city", "email"],
-  defaultColumns: ["name", "account_type", "billing_city", "phone", "owner_id"],
+  defaultColumns: ["name", "account_type", "billing_city", "shipping_city", "phone", "owner_id"],
   defaultSort: { field: "name", dir: "asc" },
-  highlightFields: ["account_type", "industry", "zone", "phone", "billing_city", "owner_id"],
+  highlightFields: ["account_type", "industry", "zone", "phone", "billing_city", "shipping_city", "owner_id"],
   sections: [
     { key: "info", label: "Información de la cuenta" },
     { key: "address", label: "Direcciones" },

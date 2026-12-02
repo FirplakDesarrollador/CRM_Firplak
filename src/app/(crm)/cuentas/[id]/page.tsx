@@ -30,6 +30,17 @@ import { Alert } from "@/components/ui/Alert";
 
 import { Tr } from "@/components/ui/Tr";
 import { Val } from "@/components/ui/Val";
+/**
+ * Departamento con el que se mira el territorio: en un constructor nacional con lugar de entrega, el de entrega (la
+ * oficina que factura puede estar en otra zona); en los demás, el de facturación. Igual que `place_and_territory`.
+ */
+function territoryDepartment(row: Row): string | null {
+  const delivery = typeof row.shipping_state === "string" ? row.shipping_state.trim() : "";
+  const national = !row.market || row.market === "Nacional";
+  if (row.industry === "Canal Constructores" && national && delivery) return delivery;
+  return (row.billing_state as string | null) ?? null;
+}
+
 export async function generateMetadata({ params }: PageProps<"/cuentas/[id]">): Promise<Metadata> {
   const { id } = await params;
   const row = await getRecord(await getObjectDef("accounts"), id);
@@ -97,7 +108,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
           <span><Tr>N.º cuenta:</Tr> <span className="text-ink">{String(row.account_number)}</span></span>
         </div>
         <TerritoryHint channel={(row.industry as string | null) ?? null} market={(row.market as string | null) ?? null} zone={(row.zone as string | null) ?? null}
-          department={(row.billing_state as string | null) ?? null} country={(row.billing_country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} />
+          department={territoryDepartment(row)} country={(row.billing_country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} />
         <ApprovalStrip def={def} row={row} basePath={path} />
         <CustomerRequestStrip accountId={id} accountType={(row.account_type as string | null) ?? null} canRequest={access.canEdit} managesCustomers={canSystem(user.access, "manage_customers")} />
       </RecordHeader>
