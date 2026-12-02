@@ -28,6 +28,9 @@ const lineCents = (line: QuoteLineAmounts) => half(gross(line) * (BigInt(10000) 
 /** Total de una línea, como la columna `line_total`. */
 export const lineTotal = (line: QuoteLineAmounts) => money(lineCents(line));
 
+/** Precio unitario neto: el unitario después del descuento de la línea. */
+export const netUnitPrice = (unitPrice: number, discount: number) => Math.round(unitPrice * (100 - Math.min(100, Math.max(0, discount)))) / 100;
+
 /** Totales de la cotización, como `recalc_quote` (sin flete: se agrega en el CRM). */
 export function quoteTotals(lines: QuoteLineAmounts[], currency: string): QuoteTotals {
   const zero = BigInt(0);

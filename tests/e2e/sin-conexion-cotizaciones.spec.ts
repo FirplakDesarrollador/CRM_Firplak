@@ -127,6 +127,8 @@ test.describe("asesora", () => {
     await page.locator('input[id^="sq-disc-"]').fill("10");
     await expect(totales(page)).toContainText("$1,920,000");
     await expect(totales(page)).toContainText("($192,000)");
+    // Precio unitario neto: el de lista menos el descuento de la línea.
+    await expect(page.getByTestId("unitario-neto")).toHaveText("$864,000");
     await expect(totales(page)).toContainText("$1,728,000");
     await expect(totales(page)).toContainText("IVA (19%)");
     await expect(totales(page)).toContainText("$328,320");
@@ -148,6 +150,7 @@ test.describe("asesora", () => {
     await expect(cotizacion(page).getByText(/^Hecha sin señal\. Cuando haya conexión se envía al CRM/)).toBeVisible();
     await expect(cotizacion(page).getByText("Carolina Gómez Salcedo")).toBeVisible();
     await expect(cotizacion(page).getByText("Se crea una nueva con el nombre de la cotización")).toBeVisible();
+    await expect(page.getByText("Unit. neto $864,000")).toBeVisible();
     await expect(cotizacion(page).getByRole("link", { name: "Ver en el CRM" })).toHaveCount(0);
     await expect(totales(page)).toContainText("$2,056,320");
     expect(await bandeja(page)).toEqual([{ kind: "quote", title: nombre, status: "pending", dependsOn: null }]);

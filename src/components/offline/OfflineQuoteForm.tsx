@@ -8,7 +8,7 @@ import { formatCurrency } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { newId } from "@/lib/offline/outbox";
 import { defaultBook, marketCurrency, priceFor, priceIndex, type PriceIndex } from "@/lib/offline/prices";
-import { lineTotal, quoteTotals } from "@/lib/offline/quotes";
+import { lineTotal, netUnitPrice, quoteTotals } from "@/lib/offline/quotes";
 import { addOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
 import type { OfflineAccount, OfflineBook, OfflineProduct, OfflineSnapshot, OutboxItem, OutboxLine } from "@/lib/offline/types";
 import { parseAmount } from "@/lib/records/form";
@@ -90,6 +90,7 @@ function LineRow({ draft, price, currency, errors, unavailable, onChange, onRemo
   const total = price.unit_price !== null && validQuantity(quantity) && validDiscount(discount)
     ? lineTotal({ quantity, unit_price: price.unit_price, discount })
     : null;
+  const net = price.unit_price !== null && validDiscount(discount) ? netUnitPrice(price.unit_price, discount) : null;
   const problems = [errors[`q:${id}`], errors[`p:${id}`], errors[`d:${id}`]];
   return (
     <li className="px-4 py-3">
@@ -104,7 +105,7 @@ function LineRow({ draft, price, currency, errors, unavailable, onChange, onRemo
         </div>
         <button type="button" className="btn btn-icon flex-none" onClick={onRemove} aria-label={`${t("Quitar")}: ${draft.name}`}><Trash2 size={15} /></button>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-5">
         <div>
           <label className="label" htmlFor={`sq-qty-${id}`}>{t("Cantidad")}</label>
           <Amount id={`sq-qty-${id}`} text={draft.quantity} className="input num" onValueChange={(text) => onChange({ quantity: text })} {...invalid(`sq-qty-${id}`, errors[`q:${id}`])} />
@@ -126,7 +127,11 @@ function LineRow({ draft, price, currency, errors, unavailable, onChange, onRemo
             </>
           )}
         </div>
-        <div className="text-right">
+        <div>
+          <p className="label">{t("Unit. neto")}</p>
+          <p className="num flex h-[2.4rem] items-center text-sm" data-testid="unitario-neto">{net === null ? "—" : formatCurrency(net, currency)}</p>
+        </div>
+        <div className="col-span-2 text-right sm:col-span-1">
           <p className="label">{t("Total")}</p>
           <p className="num flex h-[2.4rem] items-center justify-end font-semibold">{total === null ? "—" : formatCurrency(total, currency)}</p>
         </div>

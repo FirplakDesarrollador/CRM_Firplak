@@ -5,7 +5,7 @@ import { Alert } from "@/components/ui/Alert";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { outboxQuoteTotals, quoteNumber } from "@/lib/offline/outbox";
-import { lineTotal, type QuoteTotals } from "@/lib/offline/quotes";
+import { lineTotal, type QuoteTotals, netUnitPrice } from "@/lib/offline/quotes";
 import type { OfflineSnapshot, OutboxItem, OutboxLine } from "@/lib/offline/types";
 import { StatusBadge } from "./OfflineOutbox";
 import { go } from "./route";
@@ -190,6 +190,7 @@ export function OfflineQuote({ item, snapshot, names, online }: {
                   <p className="num mt-1 text-sm text-ink-2">
                     {formatNumber(line.quantity)} × {formatCurrency(line.unit_price, currency)}
                     {line.discount > 0 ? ` · ${t("Desc.")} ${formatNumber(line.discount)}%` : ""}
+                    {` · ${t("Unit. neto")} ${formatCurrency(netUnitPrice(line.unit_price, line.discount), currency)}`}
                   </p>
                   {change && (
                     <p className="mt-1 text-xs text-warning">
