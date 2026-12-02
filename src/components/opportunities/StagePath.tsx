@@ -39,7 +39,17 @@ export function StagePath({ opportunityId, stages, currentStageId, canEdit, loss
   return (
     <div className="border-t border-line px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <ol className="flex min-w-0 flex-1 overflow-x-auto rounded-full bg-surface-3 p-1" aria-label="Etapas">
+        {/* En el celular la ruta horizontal no cabe junto a «Marcar ganada» y «Marcar perdida» (quedaba una sola etapa a
+            la vista): la etapa se elige en una lista desplegable. Desde sm, la ruta de siempre. */}
+        <div className="basis-full sm:hidden">
+          <label className="label" htmlFor={`etapa-${opportunityId}`}><Tr>Etapa</Tr></label>
+          <select id={`etapa-${opportunityId}`} className="select" value={closed ? "" : stageId} disabled={!canEdit || pending}
+            onChange={(e) => { if (e.target.value && e.target.value !== stageId) move(e.target.value); }}>
+            {closed && <option value="">{current ? valueLabel(current.name) : "—"}</option>}
+            {open.map((s) => <option key={s.id} value={s.id}>{valueLabel(s.name)} · {s.probability}%</option>)}
+          </select>
+        </div>
+        <ol className="hidden min-w-0 flex-1 overflow-x-auto rounded-full bg-surface-3 p-1 sm:flex" aria-label="Etapas">
           {open.map((s, i) => {
             const isCurrent = s.id === stageId;
             const isDone = !closed && i < currentIndex;
@@ -66,7 +76,7 @@ export function StagePath({ opportunityId, stages, currentStageId, canEdit, loss
           })}
         </ol>
         {canEdit && (
-          <div className="flex gap-2">
+          <div className="flex basis-full gap-2 sm:basis-auto [&>button]:flex-1 sm:[&>button]:flex-none">
             {/* Cerrada, solo se muestra su resultado: para reabrirla se elige una etapa abierta. */}
             {won && current?.id !== lost?.id && (
               <button type="button" className={`btn btn-sm ${current?.id === won.id ? "btn-primary" : ""}`} disabled={pending || current?.id === won.id}

@@ -242,3 +242,39 @@ test("en el celular el botón Guardar del formulario queda encima de la barra in
   await boton.tap();
   await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
 });
+
+test("en el celular la etapa de la oportunidad se elige en una lista desplegable", async ({ page }) => {
+  const nombre = unico("Oportunidad móvil");
+  await page.goto("/oportunidades/nueva");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel(/Nombre de la oportunidad/).fill(nombre);
+  await page.getByLabel(/^Cuenta/).fill("Casa Viva");
+  await page.getByRole("option", { name: /Casa Viva/i }).first().click();
+  await page.getByLabel(/Etapa/).selectOption({ index: 1 });
+  await page.getByLabel(/Valor/).fill("5000000");
+  await page.locator("main").getByRole("button", { name: /^Guardar/ }).click();
+  await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}/);
+
+  // La ruta horizontal no se muestra: en su lugar hay una lista con todas las etapas abiertas y su probabilidad.
+  await expect(page.getByRole("list", { name: "Etapas" })).toBeHidden();
+  const etapa = page.locator('select[id^="etapa-"]');
+  await expect(etapa).toBeVisible();
+  const opciones = await etapa.locator("option").allTextContents();
+  expect(opciones.length).toBeGreaterThan(2);
+  expect(opciones.every((o) => /· \d+%$/.test(o))).toBe(true);
+  // «Marcar ganada» y «Marcar perdida» caben completas debajo.
+  for (const boton of ["Marcar ganada", "Marcar perdida"]) await expect(page.getByRole("button", { name: boton })).toBeInViewport();
+
+  // Elegir otra etapa la mueve, y sigue ahí al recargar.
+  const destino = opciones[2];
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/oportunidades/")),
+    etapa.selectOption({ label: destino }),
+  ]);
+  await expect(page.locator(".error-text")).toHaveCount(0);
+  await expect(page.locator('select[id^="etapa-"] option:checked')).toHaveText(destino);
+  await page.reload();
+  await expect(page.locator('select[id^="etapa-"] option:checked')).toHaveText(destino);
+  const ancho = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  expect(ancho[0]).toBeLessThanOrEqual(ancho[1]);
+});
