@@ -41,14 +41,15 @@ function SliceRows({ title, items, color, basis, picked, onToggle, columns = fal
               className={`grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto_3rem_4rem] items-center gap-2 rounded-lg px-1 py-1 text-left transition-opacity hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)] ${on ? "bg-[color-mix(in_srgb,var(--brand)_10%,transparent)]" : ""} ${dim ? "opacity-45" : ""}`}>
               <span className="num text-xs text-muted">{i + 1}</span>
               <span className="min-w-0">
-                <span className="flex items-baseline gap-2">
+                {/* En el celular el detalle baja a su propio renglón: al lado del nombre no cabía y se montaba sobre el valor. */}
+                <span className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
                   <span className={`truncate text-sm ${on ? "font-semibold" : "font-medium"}`}>{label(item.key)}</span>
-                  <span className="shrink-0 text-xs text-muted">{sub ? sub(item) : <>{item.customers} {t(item.customers === 1 ? "cliente" : "clientes")}</>}</span>
+                  <span className="min-w-0 text-xs text-muted sm:max-w-[60%] sm:shrink-0 sm:truncate" data-detalle>{sub ? sub(item) : <>{item.customers} {t(item.customers === 1 ? "cliente" : "clientes")}</>}</span>
                 </span>
                 <span className="chart-crece-x mt-1 block h-[6px] rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
                   style={{ width: `${Math.max(amount > 0 ? 1.5 : 0, (Math.max(0, amount) / max) * 100)}%`, background: color, "--i": i } as React.CSSProperties} aria-hidden />
               </span>
-              <span className="num whitespace-nowrap text-sm font-semibold">{formatCompactCurrency(amount)}</span>
+              <span className="num whitespace-nowrap text-sm font-semibold" data-valor>{formatCompactCurrency(amount)}</span>
               <span className="num whitespace-nowrap text-right text-xs font-medium text-ink-2">{share(amount, total)}</span>
               <span className="text-right"><Growth amount={amount} prev={item.prev === null ? null : Number(item.prev)} basis={basis} /></span>
             </button>

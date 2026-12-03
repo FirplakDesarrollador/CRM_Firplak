@@ -200,6 +200,15 @@ test.describe("ventas reales de SAP", () => {
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
     // El asesor sale con su usuario del CRM.
     await expect(asesores.getByRole("button", { name: /LUIS DEMO/ })).toContainText("Luis Demo");
+    // En el celular el usuario y sus clientes bajan a su propio renglón, sin montarse sobre el valor de la fila.
+    const tamano = admin.viewportSize()!;
+    await admin.setViewportSize({ width: 375, height: 812 });
+    const fila = asesores.getByRole("button", { name: /LUIS DEMO/ });
+    await fila.scrollIntoViewIfNeeded();
+    const detalle = (await fila.locator("[data-detalle]").boundingBox())!;
+    const valor = (await fila.locator("[data-valor]").boundingBox())!;
+    expect(detalle.x + detalle.width).toBeLessThanOrEqual(valor.x);
+    await admin.setViewportSize(tamano);
 
     // Cada vendedor de SAP queda relacionado con el usuario del mismo nombre, y se puede cambiar.
     await admin.goto("/configuracion/sap");
