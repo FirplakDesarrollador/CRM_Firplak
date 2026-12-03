@@ -178,11 +178,11 @@ test.describe("SAP por agente", () => {
 
       // Entraron esos dos y ninguno más.
       await page.goto("/productos?q=FP-CO-");
-      await expect(page.getByRole("link", { name: /COCINA INTEGRAL REF 102/ }).first()).toBeVisible();
-      await expect(page.getByRole("link", { name: /COCINA INTEGRAL REF 106/ }).first()).toBeVisible();
-      await expect(page.getByRole("link", { name: /COCINA INTEGRAL REF 110/ })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: /Cocina Integral Ref 102/ }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: /Cocina Integral Ref 106/ }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: /Cocina Integral Ref 110/ })).toHaveCount(0);
       // El producto entró con la familia elegida y el grupo de SAP, que ya está en la lista de valores.
-      await page.getByRole("link", { name: /COCINA INTEGRAL REF 102/ }).first().click();
+      await page.getByRole("link", { name: /Cocina Integral Ref 102/ }).first().click();
       await expect(page.getByText("COC03-Kit de cocinas").first()).toBeVisible();
       await expect(page.getByText("Cocinas", { exact: true }).first()).toBeVisible();
 
@@ -212,10 +212,10 @@ test.describe("SAP por agente", () => {
       // Entran el kit y sus dos componentes, aunque los componentes no se marcaron.
       await expect(page.getByText(/3 artículos leídos de SAP: 3 productos creados y 0 actualizados\. 1 kit quedó con sus componentes\./)).toBeVisible();
       await page.goto("/productos?q=FP-CO-KIT1");
-      await page.getByRole("link", { name: /KIT COCINA CON LAVAMANOS/ }).first().click();
+      await page.getByRole("link", { name: /Kit Cocina con Lavamanos/ }).first().click();
       await expect(page.getByText("KIT", { exact: true }).first()).toBeVisible();
-      await expect(page.getByRole("link", { name: /LAVAMANOS REF 101/ })).toBeVisible();
-      await expect(page.getByRole("link", { name: /DUCHA REF 103/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: /Lavamanos Ref 101/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: /Ducha Ref 103/ })).toBeVisible();
 
       // Al volver a listar, la lista dice cuáles ya están en el CRM.
       await page.goto("/configuracion/sap");

@@ -781,7 +781,7 @@ await check('las solicitudes a SAP las crea la administración y solo el agente 
     [JSON.stringify([{ code: 'ZZ-001', name: 'LAVAMANOS ZZ NUEVO', custom: { linea: 'Otra' } }])]));
   assert.deepEqual(r2, { created: 0, updated: 1, groups_created: 0, kits: 0 });
   const [p1] = await q(`select name, family, unit, is_active, custom_fields from products where product_code = 'ZZ-001'`);
-  assert.deepEqual([p1.name, p1.family, p1.unit, p1.is_active], ['LAVAMANOS ZZ NUEVO', 'Lavamanos y superficies', 'Unidad', true]);
+  assert.deepEqual([p1.name, p1.family, p1.unit, p1.is_active], ['Lavamanos Zz Nuevo', 'Lavamanos y superficies', 'Unidad', true]);
   assert.deepEqual(p1.custom_fields, { linea: 'Otra', otro: 'se conserva' });
   assert.equal((await q(`select name from products where product_code = 'ZZ-002'`))[0].name, 'ZZ-002');
   // Con Familia y Planta elegidas y el Grupo de Artículo de SAP: el grupo que falta se crea en la lista, atado a la familia.
@@ -804,7 +804,7 @@ await check('las solicitudes a SAP las crea la administración y solo el agente 
     ['Lavamanos y superficies', 'Muebles de baño']);
   await as(agent, () => q(`select sap_agent_import_products($1::jsonb)`, [JSON.stringify([{ code: 'ZZ-003', name: 'LAVAMANOS ECO 2' }])]));
   const [p4] = await q(`select name, family, plant, item_group from products where product_code = 'ZZ-003'`);
-  assert.deepEqual([p4.name, p4.family, p4.plant, p4.item_group], ['LAVAMANOS ECO 2', 'Lavamanos y superficies', 'Planta Uno', 'BAN02-Lavamanos ECO']);
+  assert.deepEqual([p4.name, p4.family, p4.plant, p4.item_group], ['Lavamanos Eco 2', 'Lavamanos y superficies', 'Planta Uno', 'BAN02-Lavamanos ECO']);
   // Un kit de SAP entra marcado como Kit, con planta «KIT», y con sus componentes enlazados; cada componente con su planta.
   await q(`insert into picklist_values (object, field, value) values ('products', 'plant', 'Planta Dos')`);
   const kit = [
@@ -1090,6 +1090,47 @@ await check('normalize_address: solo corrige lo escrito todo en mayúscula o tod
     assert.equal((await q(`select normalize_address($1) n`, [entrada]))[0].n, esperado, entrada);
   }
   assert.equal((await q(`select has_function_privilege('anon', 'public.normalize_address(text)', 'execute') p`))[0].p, false);
+});
+await check('normalize_product_name: nombres de SAP en nombre propio, con siglas, medidas y tildes', async () => {
+  const casos = [
+    ['LAVAMANOS OSLO 48X43 BRILLANTE BLANCO', 'Lavamanos Oslo 48x43 Brillante Blanco'],
+    ['LAVARROPAS ECO 46X51 NATURAL CON FLAUTA', 'Lavarropas Eco 46x51 Natural con Flauta'],
+    ['MUEBLE POLOCK ELEVADO LVM 48X43 SODER/MALI', 'Mueble Polock Elevado LVM 48x43 Soder/Mali'],
+    ['MUEBLE MACAO LIFE LVM 48X43 CANTO 2MM FULL EXTENSION SODER/MALI', 'Mueble Macao Life LVM 48x43 Canto 2 mm Full Extension Soder/Mali'],
+    ['MUEBLE INFERIOR COCINA 150CM 2 PUERTAS VIVE SODER/ MALI', 'Mueble Inferior Cocina 150 cm 2 Puertas Vive Soder/Mali'],
+    ['KIT LVM SIENA 48X43 BLANCO-MUEBLE POLOCK 48X43 MITTE/TAMBO', 'Kit LVM Siena 48x43 Blanco - Mueble Polock 48x43 Mitte/Tambo'],
+    ['HIDROMASAJE HONOLULU BASICA DERECHA 180X120 BLANCO-KT-CP-M1.5', 'Hidromasaje Honolulu Básica Derecha 180x120 Blanco-KT-CP-M1.5'],
+    ['MESON COCINA ECO 150X55 GRANITO PERLA-PERF CUBIERTA HACEB 4 PUEST 57X40-SIN PERF GRIF',
+      'Mesón Cocina Eco 150x55 Granito Perla - Perf Cubierta Haceb 4 Puest 57x40 - sin Perf Grif'],
+    ['CANASTILLA LAVAPLATOS 4IN ACERO INOXIDABLE', 'Canastilla Lavaplatos 4 in Acero Inoxidable'],
+    ['  TINA   TIPO A 170X70  ', 'Tina Tipo A 170x70'],
+    ['48X43', '48x43'],
+    // Con alguna minúscula se respeta lo escrito; sin letras también.
+    ['Kit Lvm Oslo con mueble elev 63cm', 'Kit Lvm Oslo con mueble elev 63cm'],
+    ['123-45', '123-45'],
+  ];
+  for (const [entrada, esperado] of casos) {
+    assert.equal((await q(`select normalize_product_name($1) n`, [entrada]))[0].n, esperado, entrada);
+  }
+  assert.equal((await q(`select has_function_privilege('anon', 'public.normalize_product_name(text)', 'execute') p`))[0].p, false);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.products_normalize_name()', 'execute') p`))[0].p, false);
+});
+await check('al guardar un producto, el nombre todo en mayúscula queda en nombre propio y la lista de términos se puede ampliar', async () => {
+  const [p] = await as(admin, () => q(`insert into products (name, product_code) values ('LAVAMANOS PRUEBA XYZ 48X43 BLANCO', 'NP-PRUEBA-1') returning id, name`));
+  assert.equal(p.name, 'Lavamanos Prueba Xyz 48x43 Blanco');
+  // Un término nuevo aplica a lo que se guarde después; lo ya guardado no cambia solo.
+  await as(admin, () => q(`insert into product_name_terms (term, display) values ('xyz', 'XYZ')`));
+  await as(admin, () => q(`update products set unit = 'Unidad' where id = $1`, [p.id]));
+  assert.equal((await q(`select name from products where id = $1`, [p.id]))[0].name, 'Lavamanos Prueba Xyz 48x43 Blanco');
+  await as(admin, () => q(`update products set name = 'LAVAMANOS PRUEBA XYZ 48X43 BLANCO' where id = $1`, [p.id]));
+  assert.equal((await q(`select name from products where id = $1`, [p.id]))[0].name, 'Lavamanos Prueba XYZ 48x43 Blanco');
+  // Un nombre corregido a mano se respeta, y los de demostración quedan tal cual.
+  await as(admin, () => q(`update products set name = 'Lavamanos de prueba xyz' where id = $1`, [p.id]));
+  assert.equal((await q(`select name from products where id = $1`, [p.id]))[0].name, 'Lavamanos de prueba xyz');
+  const [demo] = await q(`insert into products (name, product_code, is_demo) values ('PRODUCTO DEMO TAL CUAL', 'NP-PRUEBA-2', true) returning name`);
+  assert.equal(demo.name, 'PRODUCTO DEMO TAL CUAL');
+  await q(`delete from products where product_code in ('NP-PRUEBA-1', 'NP-PRUEBA-2')`);
+  await q(`delete from product_name_terms where term = 'xyz'`);
 });
 await check('al guardar, las direcciones de cuentas, contactos, prospectos, puntos de entrega y obras quedan en nombre propio', async () => {
   const [cuenta] = await as(admin, () => q(

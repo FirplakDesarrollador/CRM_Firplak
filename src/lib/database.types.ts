@@ -3631,6 +3631,25 @@ export type Database = {
           },
         ]
       }
+      product_name_terms: {
+        Row: {
+          created_at: string
+          display: string
+          term: string
+        }
+        Insert: {
+          created_at?: string
+          display: string
+          term: string
+        }
+        Update: {
+          created_at?: string
+          display?: string
+          term?: string
+        }
+        Relationships: [
+        ]
+      }
       products: {
         Row: {
           available_at: string | null
@@ -5608,6 +5627,12 @@ export type Database = {
         Returns: string
       }
       normalize_name: {
+        Args: {
+          p_text: string
+        }
+        Returns: string
+      }
+      normalize_product_name: {
         Args: {
           p_text: string
         }
