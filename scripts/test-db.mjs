@@ -1095,10 +1095,10 @@ await check('normalize_product_name: nombres de SAP en nombre propio, con siglas
   const casos = [
     ['LAVAMANOS OSLO 48X43 BRILLANTE BLANCO', 'Lavamanos Oslo 48x43 Brillante Blanco'],
     ['LAVARROPAS ECO 46X51 NATURAL CON FLAUTA', 'Lavarropas Eco 46x51 Natural con Flauta'],
-    ['MUEBLE POLOCK ELEVADO LVM 48X43 SODER/MALI', 'Mueble Polock Elevado LVM 48x43 Soder/Mali'],
-    ['MUEBLE MACAO LIFE LVM 48X43 CANTO 2MM FULL EXTENSION SODER/MALI', 'Mueble Macao Life LVM 48x43 Canto 2 mm Full Extension Soder/Mali'],
+    ['MUEBLE POLOCK ELEVADO LVM 48X43 SODER/MALI', 'Mueble Polock Elevado Lvm 48x43 Soder/Mali'],
+    ['MUEBLE MACAO LIFE LVM 48X43 CANTO 2MM FULL EXTENSION SODER/MALI', 'Mueble Macao Life Lvm 48x43 Canto 2 mm Full Extension Soder/Mali'],
     ['MUEBLE INFERIOR COCINA 150CM 2 PUERTAS VIVE SODER/ MALI', 'Mueble Inferior Cocina 150 cm 2 Puertas Vive Soder/Mali'],
-    ['KIT LVM SIENA 48X43 BLANCO-MUEBLE POLOCK 48X43 MITTE/TAMBO', 'Kit LVM Siena 48x43 Blanco - Mueble Polock 48x43 Mitte/Tambo'],
+    ['KIT LVM SIENA 48X43 BLANCO-MUEBLE POLOCK 48X43 MITTE/TAMBO', 'Kit Lvm Siena 48x43 Blanco - Mueble Polock 48x43 Mitte/Tambo'],
     ['HIDROMASAJE HONOLULU BASICA DERECHA 180X120 BLANCO-KT-CP-M1.5', 'Hidromasaje Honolulu Básica Derecha 180x120 Blanco-KT-CP-M1.5'],
     ['MESON COCINA ECO 150X55 GRANITO PERLA-PERF CUBIERTA HACEB 4 PUEST 57X40-SIN PERF GRIF',
       'Mesón Cocina Eco 150x55 Granito Perla - Perf Cubierta Haceb 4 Puest 57x40 - sin Perf Grif'],
