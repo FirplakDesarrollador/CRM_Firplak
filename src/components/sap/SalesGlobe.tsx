@@ -215,7 +215,8 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
     let alive = true;
     import("./globe-data").then((d) => {
       if (!alive) return;
-      geo.current = { coasts: d.COASTS.map(toVecs), home: d.HOME_COASTS.map(toVecs), dots: toVecs(d.LAND_DOTS), homeDots: toVecs(d.HOME_DOTS), grid: buildGrid() };
+      geo.current = { // Ojo: `map(toVecs)` le pasaría el índice como escala y deformaría cada contorno.
+      coasts: d.COASTS.map((c) => toVecs(c)), home: d.HOME_COASTS.map((c) => toVecs(c)), dots: toVecs(d.LAND_DOTS), homeDots: toVecs(d.HOME_DOTS), grid: buildGrid() };
       lastTouch.current = -1e9;
     });
     return () => { alive = false; };
@@ -290,6 +291,23 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   const [hx, hy, hz] = P(...unit(HOME_LL[0], HOME_LL[1]));
   const labelled = new Set(located.slice(0, size < 480 ? 3 : 7).map((p) => p.key));
   const degPerPx = 1 / (size * 0.44 * shown.k * RAD);
+  // Dónde va la etiqueta de cada país en la vista general: si dos quedan una sobre otra del mismo lado, la de abajo se corre.
+  const spots = new Map<string, [number, number]>();
+  if (!zoomed && atHome && !dragging) {
+    const sc = Math.max(0.62, s), gap = Math.max(30, 33 * s);
+    const items = located.filter((c) => labelled.has(c.key)).map((c) => {
+      const [x, y, z] = P(...unit(c.lon!, c.lat!));
+      const [ox, oy] = (LABEL_OFFSET[c.norm] ?? [44, -26]).map((v) => v * sc);
+      return { key: c.key, x: x + ox, y: y + oy, right: ox > 0, z };
+    }).filter((i) => i.z > 0.04);
+    for (const side of [true, false]) {
+      const col = items.filter((i) => i.right === side).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < col.length; i++) {
+        for (let j = 0; j < i; j++) if (Math.abs(col[i].y - col[j].y) < gap && Math.abs(col[i].x - col[j].x) < 150 * sc) col[i].y = col[j].y + gap;
+      }
+      for (const i of col) spots.set(i.key, [i.x, i.y]);
+    }
+  }
 
   return (
     <div ref={wrap} role="group" aria-label={t("Mapa de ventas por país")} tabIndex={0} data-zoom={shown.k.toFixed(2)}
@@ -394,6 +412,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
           const on = selected === c.key;
           const [ox, oy] = (LABEL_OFFSET[c.norm] ?? [44, -26]).map((v) => v * Math.max(0.62, s));
           const right = ox > 0;
+          const [lx, ly] = spots.get(c.key) ?? [x + ox, y + oy];
           const overview = !zoomed && atHome && !dragging && (labelled.has(c.key) || hover === c.key);
           const beside = (zoomed || !atHome || dragging) && (zoomed || hover === c.key || on);
           return (
@@ -411,9 +430,9 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
               </g>
               {overview && (
                 <g aria-hidden="true">
-                  <path d={`M${x},${y} L${x + ox},${y + oy} h${right ? 12 : -12}`} fill="none" stroke={`rgb(${C.glow})`} strokeOpacity="0.6" strokeWidth="0.7" />
-                  <text x={x + ox + (right ? 18 : -18)} y={y + oy - 2} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={Math.max(11, 13 * s)} fontWeight="600">{c.share}</text>
-                  <text x={x + ox + (right ? 18 : -18)} y={y + oy + 11} textAnchor={right ? "start" : "end"} fill={C.soft} fontSize={Math.max(7, 7.5 * s)} letterSpacing="0.14em">{c.key.toUpperCase()}</text>
+                  <path d={`M${x},${y} L${lx},${ly} h${right ? 12 : -12}`} fill="none" stroke={`rgb(${C.glow})`} strokeOpacity="0.6" strokeWidth="0.7" />
+                  <text x={lx + (right ? 18 : -18)} y={ly - 2} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={Math.max(11, 13 * s)} fontWeight="600">{c.share}</text>
+                  <text x={lx + (right ? 18 : -18)} y={ly + 11} textAnchor={right ? "start" : "end"} fill={C.soft} fontSize={Math.max(7, 7.5 * s)} letterSpacing="0.14em">{c.key.toUpperCase()}</text>
                 </g>
               )}
               {beside && (
