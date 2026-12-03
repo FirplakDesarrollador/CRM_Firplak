@@ -57,6 +57,47 @@ const toVecs = (flat: number[], per = 10): Vecs => {
   }
   return out;
 };
+/**
+ * Trama de puntos sobre la tierra firme: una rejilla pareja (las filas se abren hacia los polos para que la densidad
+ * sea la misma) con los puntos que caen dentro de algún contorno. Se calcula una vez, al cargar los contornos.
+ */
+const DOT_STEP = 1.35;
+const buildDots = (source: number[][]): number[] => {
+  // Un contorno que cruza el antimeridiano (Rusia, islas del Pacífico) se desenrolla: sus longitudes negativas pasan
+  // al otro lado, y el punto se prueba también corrido 360°. La Antártida da la vuelta entera y se deja como viene.
+  const rings = source.map((r) => {
+    let a = Infinity, c = -Infinity, b = Infinity;
+    for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); }
+    return c - a > 3000 && b > -600 ? r.map((v, i) => (i % 2 === 0 && v < 0 ? v + 3600 : v)) : r;
+  });
+  const boxes = rings.map((r) => {
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]); }
+    return [a, b, c, d];
+  });
+  const inside = (r: number[], x: number, y: number) => {
+    let hit = false;
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      if ((r[i + 1] > y) !== (r[j + 1] > y) && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) hit = !hit;
+    }
+    return hit;
+  };
+  const out: number[] = [];
+  for (let lat = -84; lat <= 84; lat += DOT_STEP) {
+    const stepLon = DOT_STEP / Math.max(0.12, Math.cos(lat * RAD));
+    for (let lon = -180 + (Math.round(lat / DOT_STEP) % 2 ? stepLon / 2 : 0); lon < 180; lon += stepLon) {
+      const x = lon * 10, y = lat * 10;
+      for (let k = 0; k < rings.length; k++) {
+        const box = boxes[k];
+        if (y < box[1] || y > box[3]) continue;
+        const px = x < box[0] && box[2] > 1800 ? x + 3600 : x;
+        if (px < box[0] || px > box[2]) continue;
+        if (inside(rings[k], px, y)) { out.push(x, y); break; }
+      }
+    }
+  }
+  return out;
+};
 /** Retícula: meridianos y paralelos cada 15°. */
 const buildGrid = (): Vecs[] => {
   const lines: Vecs[] = [];
@@ -110,14 +151,21 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     }
     ctx.stroke();
   };
+  // Puntos finos y juntos: se pintan por tandas de la misma opacidad (más tenues hacia el borde de la esfera).
   const dots = (v: Vecs, rgb: string) => {
-    const grow = Math.min(1.9, view.k ** 0.45) * (size / 660);
+    const grow = Math.min(2.4, view.k ** 0.6) * Math.max(0.8, size / 660);
+    const bands: number[][] = [[], [], [], [], []];
     for (let i = 0; i < v.length; i += 3) {
       const [x, y, z] = P(v[i], v[i + 1], v[i + 2]);
       if (z <= 0.05 || x < -4 || y < -4 || x > size + 4 || y > size + 4) continue;
-      ctx.fillStyle = `rgba(${rgb},${(0.25 + 0.6 * z).toFixed(2)})`;
-      ctx.beginPath(); ctx.arc(x, y, (0.55 + 0.75 * z) * grow, 0, Math.PI * 2); ctx.fill();
+      bands[Math.min(4, Math.floor(z * 5))].push(x, y, (0.3 + 0.4 * z) * grow);
     }
+    bands.forEach((band, b) => {
+      ctx.fillStyle = `rgba(${rgb},${(0.22 + 0.12 * b).toFixed(2)})`;
+      ctx.beginPath();
+      for (let i = 0; i < band.length; i += 3) { ctx.moveTo(band[i] + band[i + 2], band[i + 1]); ctx.arc(band[i], band[i + 1], band[i + 2], 0, Math.PI * 2); }
+      ctx.fill();
+    });
   };
   if (geo) {
     lines(geo.grid, `rgba(${C.line},0.13)`, 0.5);
@@ -216,7 +264,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
     import("./globe-data").then((d) => {
       if (!alive) return;
       geo.current = { // Ojo: `map(toVecs)` le pasaría el índice como escala y deformaría cada contorno.
-      coasts: d.COASTS.map((c) => toVecs(c)), home: d.HOME_COASTS.map((c) => toVecs(c)), dots: toVecs(d.LAND_DOTS), homeDots: toVecs(d.HOME_DOTS), grid: buildGrid() };
+      coasts: d.COASTS.map((c) => toVecs(c)), home: d.HOME_COASTS.map((c) => toVecs(c)), dots: toVecs(buildDots(d.COASTS)), homeDots: toVecs(buildDots(d.HOME_COASTS)), grid: buildGrid() };
       lastTouch.current = -1e9;
     });
     return () => { alive = false; };
