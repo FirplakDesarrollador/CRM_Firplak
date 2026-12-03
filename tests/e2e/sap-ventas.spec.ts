@@ -217,6 +217,31 @@ test.describe("ventas reales de SAP", () => {
   });
 
   // Colombia también está en el mapa: se toca y el globo se acerca para mostrarla por zonas comerciales.
+  test("el mapa se acerca con la rueda del mouse, se queda donde se dejó y vuelve con «Vista general»", async ({ browser }) => {
+    subirVentas();
+    const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
+    await admin.goto("/indicadores");
+    const globo = admin.locator(".mapa-hud [data-zoom]");
+    await globo.scrollIntoViewIfNeeded();
+    await expect(globo).toHaveAttribute("data-zoom", "1.00");
+    const caja = (await globo.boundingBox())!;
+    await admin.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+    const arriba = await admin.evaluate(() => window.scrollY);
+    // La rueda hacia arriba acerca el globo y la página no se mueve.
+    await expect(async () => {
+      await admin.mouse.wheel(0, -400);
+      expect(Number(await globo.getAttribute("data-zoom"))).toBeGreaterThan(1.5);
+    }).toPass();
+    expect(await admin.evaluate(() => window.scrollY)).toBe(arriba);
+    // Se queda acercado (no vuelve solo a América) y ofrece volver.
+    const cerca = Number(await globo.getAttribute("data-zoom"));
+    await admin.waitForTimeout(3200);
+    expect(Number(await globo.getAttribute("data-zoom"))).toBeCloseTo(cerca, 1);
+    await globo.getByRole("button", { name: "Vista general" }).click();
+    await expect(globo).toHaveAttribute("data-zoom", "1.00");
+    await expect(globo.getByRole("button", { name: "Vista general" })).toHaveCount(0);
+  });
+
   test("Colombia se abre por zonas en el mapa: participación sobre la venta nacional y clientes de la zona", async ({ browser }) => {
     subirVentas();
     const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
