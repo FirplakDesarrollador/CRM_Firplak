@@ -57,7 +57,7 @@ export type SalesSummary = {
 export async function loadSalesSummary(from: string, to: string, owner: string | null, filters: SalesFilters, market: SalesMarket = null): Promise<SalesSummary | null> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("sap_sales_dashboard", {
-    p_from: from, p_to: upToToday(to), p_top: 15, p_owner: owner ?? undefined, p_market: market ?? undefined, p_filters: filters,
+    p_from: from, p_to: upToToday(to), p_top: 30, p_owner: owner ?? undefined, p_market: market ?? undefined, p_filters: filters,
   });
   return (data as unknown as SalesSummary | null) ?? null;
 }

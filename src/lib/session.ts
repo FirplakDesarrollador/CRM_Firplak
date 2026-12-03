@@ -11,6 +11,8 @@ export type Preferences = {
   home_page: string;
   density: "comfortable" | "compact";
   glass: "clear" | "medium" | "solid";
+  /** Tamaño de toda la interfaz: compacta (más en pantalla), normal o cómoda (todo más grande). */
+  view: "compact" | "normal" | "comfortable";
   page_size: number;
 };
 
@@ -20,6 +22,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   home_page: "/inicio",
   density: "comfortable",
   glass: "medium",
+  view: "normal",
   page_size: 25,
 };
 

@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/Alert";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { savePreferences, saveProfile } from "./actions";
 import { GlassField } from "./GlassField";
+import { ViewField } from "./ViewField";
 import { updatePassword } from "@/app/(auth)/actions";
 import type { Preferences } from "@/lib/session";
 
@@ -25,6 +26,7 @@ export function PreferencesForm({ prefs }: { prefs: Preferences }) {
           ))}
         </div>
       </fieldset>
+      <ViewField saved={prefs.view ?? "normal"} />
       <GlassField saved={prefs.glass} />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

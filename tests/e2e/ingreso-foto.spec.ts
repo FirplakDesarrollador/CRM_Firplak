@@ -45,3 +45,14 @@ test("en celular el ingreso lleva arriba el azul con el logo FIRPLAK CRM y la ta
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(marca).toBeHidden();
 });
+
+// Los avisos van en vidrio oscuro con texto claro: con el color suave del CRM no se leían sobre la foto.
+test("el aviso de enlace vencido se lee sobre la foto", async ({ page }) => {
+  await page.goto("/login?error=link");
+  const aviso = page.getByRole("alert").filter({ hasText: "El enlace no es válido o ya expiró." });
+  await expect(aviso).toBeVisible();
+  const estilo = await aviso.evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.backgroundColor, c.backdropFilter]; });
+  expect(estilo[0]).toBe("rgb(246, 247, 248)");
+  expect(estilo[1]).toBe("rgba(9, 16, 22, 0.66)");
+  expect(estilo[2]).toContain("blur(18px)");
+});

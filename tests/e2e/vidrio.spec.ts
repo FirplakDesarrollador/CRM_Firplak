@@ -57,3 +57,36 @@ test("la barra de efecto de vidrio cambia el nivel, y solo queda al guardar", as
   await page.reload();
   expect(await nivel(page)).toBeNull();
 });
+
+// Tamaño de la vista: compacta, normal (la de siempre) y cómoda. Cambia la base de todo el CRM.
+test("el tamaño de la vista agranda o achica todo el CRM, y solo queda al guardar", async ({ page }) => {
+  const base = () => page.evaluate(() => [document.documentElement.getAttribute("data-view"), getComputedStyle(document.documentElement).fontSize, getComputedStyle(document.body).fontSize]);
+  await page.goto("/preferencias");
+  // Por defecto la normal, que no cambia nada: 16 px de base y 14 px de texto.
+  await expect(page.getByRole("radio", { name: "Normal" })).toBeChecked();
+  expect(await base()).toEqual([null, "16px", "14px"]);
+
+  // Se ve al elegirla, pero al irse sin guardar vuelve la que había.
+  await expect(async () => {
+    await page.getByRole("radio", { name: "Cómoda" }).check();
+    expect(await base()).toEqual(["comfortable", "18.4px", "16.1px"]);
+  }).toPass();
+  await page.getByRole("link", { name: "Indicadores" }).first().click();
+  await page.waitForURL(/indicadores/);
+  await expect.poll(async () => (await base())[0]).toBeNull();
+
+  // Compacta guardada: queda en toda la app y al recargar.
+  await page.goto("/preferencias");
+  await page.getByRole("radio", { name: "Compacta" }).check();
+  await guardar(page);
+  await page.goto("/cuentas");
+  expect(await base()).toEqual(["compact", "14px", "12.25px"]);
+
+  // De vuelta a la normal, para no tocar las demás pruebas.
+  await page.goto("/preferencias");
+  await expect(page.getByRole("radio", { name: "Compacta" })).toBeChecked();
+  await page.getByRole("radio", { name: "Normal" }).check();
+  await guardar(page);
+  await page.goto("/cuentas");
+  expect(await base()).toEqual([null, "16px", "14px"]);
+});

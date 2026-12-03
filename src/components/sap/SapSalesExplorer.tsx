@@ -8,7 +8,7 @@ import { ColumnChart } from "@/components/dashboard/Charts";
 import { Tr } from "@/components/ui/Tr";
 import { Fmt } from "@/components/ui/Fmt";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatCompactCurrency, formatCurrency, formatDate, formatMillions, formatMonth, todayISO } from "@/lib/format";
+import { formatCompactCurrency, formatCurrency, formatDate, formatMillions, formatMonth, formatNumber, todayISO } from "@/lib/format";
 import { loadSalesSummary, type SalesFilters, type SalesMarket, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
 import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
@@ -192,9 +192,8 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   const topKey = JSON.stringify(filters);
   // El mes en curso todavía no está completo: no entra en el cálculo de la tendencia.
   const partialLast = data.by_month.at(-1)?.month === todayISO().slice(0, 7);
-  // La cifra de cada barra va en miles de millones; si la selección es pequeña, en millones.
-  const inBillions = Math.max(0, ...data.by_month.map((m) => Number(m.amount))) >= 1e9;
-  const barLabel = (v: number) => (inBillions ? (v / 1e9).toFixed(2) : String(Math.round(v / 1e6)));
+  // La cifra de cada barra va en millones con separador de miles: «5,242» son 5.242 millones de pesos.
+  const barLabel = (v: number) => formatNumber(Math.round(v / 1e6));
   const unlinked = (data.by_seller ?? []).filter((s) => !s.user && s.key !== "Sin vendedor");
 
   return (
@@ -230,7 +229,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
               <ColumnChart format={formatCompactCurrency} barLabel={barLabel} trend={{ label: t("Media móvil de 3 meses"), average: t("Promedio del periodo"), skipLast: partialLast }}
                 items={data.by_month.map((m) => ({ key: m.month, label: formatMonth(m.month, locale), value: Math.max(0, Number(m.amount)) }))} />
               <p className="mt-2 text-xs text-muted" data-testid="leyenda-ventas-mes">
-                <Tr>{inBillions ? "Cifra de cada barra en miles de millones de pesos." : "Cifra de cada barra en millones de pesos."}</Tr>
+                <Tr>Cifra de cada barra en millones de pesos.</Tr>
                 {data.by_month.length - (partialLast ? 1 : 0) >= 3 && (
                   <> <span className="chart-tendencia-muestra" aria-hidden /> <Tr>Media móvil de 3 meses</Tr> · <span className="chart-promedio-muestra" aria-hidden /> <Tr>Promedio del periodo</Tr>
                     {data.by_month.length - (partialLast ? 1 : 0) >= 4 && <> · <Tr>En verde los picos y en rojo los valles: meses a más de una desviación estándar del promedio</Tr></>}

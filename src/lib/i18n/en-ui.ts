@@ -1540,7 +1540,6 @@ export const UI_EN: Record<string, string> = {
   "meses sin comprar": "months without buying",
   "Media móvil de 3 meses": "3-month moving average",
   "Promedio del periodo": "Period average",
-  "Cifra de cada barra en miles de millones de pesos.": "Figure on each bar in billions of pesos.",
   "Cifra de cada barra en millones de pesos.": "Figure on each bar in millions of pesos.",
   "En verde los picos y en rojo los valles: meses a más de una desviación estándar del promedio": "Peaks in green and troughs in red: months more than one standard deviation from the average",
   "Cargando el pronóstico real": "Loading the real forecast",
@@ -1643,4 +1642,10 @@ export const UI_EN: Record<string, string> = {
   "¿Quitar el punto de entrega": "Remove the delivery point",
   "— La dirección de la cuenta —": "— The account address —",
   "Unit. neto": "Net unit", "Precio unitario después del descuento": "Unit price after discount",
+  "Tamaño de la vista": "View size",
+  "Todo un poco más pequeño: caben más filas y tarjetas en la pantalla.": "Everything a bit smaller: more rows and cards fit on the screen.",
+  "El tamaño de siempre.": "The usual size.",
+  "Texto, botones y espacios más grandes, para leer con menos esfuerzo.": "Larger text, buttons and spacing, for easier reading.",
+  "Cambia todo el CRM en este dispositivo y en los demás donde inicies sesión.": "Changes the whole CRM on this device and on any other where you sign in.",
+  "Normal": "Normal",
 };

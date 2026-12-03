@@ -31,6 +31,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const theme = store.get("fp-theme")?.value;
   const density = store.get("fp-density")?.value;
   const glass = store.get("fp-glass")?.value;
+  const view = store.get("fp-view")?.value;
   const lang = store.get("fp-lang")?.value === "en" ? "en" : "es-CO";
 
   return (
@@ -40,6 +41,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       data-theme={theme === "light" || theme === "dark" ? theme : undefined}
       data-density={density === "compact" ? "compact" : undefined}
       data-glass={glass === "clear" || glass === "solid" ? glass : undefined}
+      data-view={view === "compact" || view === "comfortable" ? view : undefined}
     >
       <body>
         {children}

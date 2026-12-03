@@ -135,7 +135,9 @@ test.describe("ventas reales de SAP", () => {
     await expect(grupos).not.toContainText("Constructores ·");
     // Ventas por mes: cada barra lleva su cifra, y la leyenda dice en qué unidad va.
     await expect(ventas.getByTestId("cifra-columna").first()).toBeVisible();
-    await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText(/Cifra de cada barra en (miles de )?millones de pesos/);
+    // La cifra va en millones enteros con separador de miles («5,242»), nunca con decimales («5.24»).
+    for (const cifra of await ventas.getByTestId("cifra-columna").allTextContents()) expect(cifra).toMatch(/^\d{1,3}(,\d{3})*$/);
+    await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText("Cifra de cada barra en millones de pesos");
     // Las listas largas tienen alto fijo y barra propia: clientes, familias, subgrupos y asesores.
     await expect(ventas.getByTestId("lista-con-barra")).toHaveCount(4);
     // El mapa es un panel por sí solo, sin tarjeta detrás, con su título adentro.
