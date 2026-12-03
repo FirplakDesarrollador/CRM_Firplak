@@ -264,7 +264,10 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               ))}
             </ul>
             <p className="mt-3 text-[11px] leading-relaxed" style={{ color: C.dim }}>
-              <Tr>Cada punto es un país donde vendemos; su tamaño y el porcentaje son su participación en la venta internacional. La malla se hunde donde más se vende. Arrastra el globo para girarlo y usa la rueda del mouse, o pellizca, para acercarte; elige un país para ver sus principales clientes.</Tr>
+              <Tr>Cada punto es un país donde vendemos; su tamaño y el porcentaje son su participación en la venta internacional.</Tr>{" "}
+              {/* La malla solo se dibuja con mouse o trackpad: en pantallas táctiles el globo va limpio. */}
+              <span className="hidden [@media(hover:hover)_and_(pointer:fine)]:inline"><Tr>La malla se hunde donde más se vende y cede bajo el cursor.</Tr>{" "}</span>
+              <Tr>Arrastra el globo para girarlo y usa la rueda del mouse, o pellizca, para acercarte; elige un país para ver sus principales clientes.</Tr>
               {globeHome && <>{" "}<Tr>Colombia, en verde, es el mercado nacional: su porcentaje es sobre toda la venta; tócala para verla por zonas.</Tr></>}
             </p>
           </>
