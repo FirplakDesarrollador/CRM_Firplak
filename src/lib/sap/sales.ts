@@ -80,6 +80,13 @@ export async function loadSalesCountry(country: string, from: string, to: string
   return (data ?? []).map((r) => ({ key: r.key, names: r.names, amount: Number(r.amount), usd: r.usd === null ? null : Number(r.usd), branches: Number(r.branches) }));
 }
 
+/** Qué departamentos forman cada zona comercial (Configuración → Territorios), para pintar Colombia por zonas. */
+export async function loadZoneDepartments(): Promise<{ zone: string; department: string }[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("zone_places").select("zone, department").is("city", null);
+  return data ?? [];
+}
+
 /** Relaciona un vendedor de SAP con un usuario del CRM: a ese usuario se le cuentan sus ventas. */
 export async function saveSapSeller(_prev: FormState, fd: FormData): Promise<FormState> {
   const user = await getCurrentUser();

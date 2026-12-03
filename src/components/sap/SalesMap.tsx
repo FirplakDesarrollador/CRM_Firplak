@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCompactUsd, formatCurrency, formatDate } from "@/lib/format";
-import { loadSalesCountry, type SalesCountryCustomer, type SalesFilters, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
+import { loadSalesCountry, loadZoneDepartments, type SalesCountryCustomer, type SalesFilters, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { COUNTRY_ALIASES, COUNTRY_LL } from "./globe-countries";
-import { SalesGlobe } from "./SalesGlobe";
+import { placeKey, SalesGlobe, type GlobeRegion } from "./SalesGlobe";
 import { groupName } from "./SapSalesExplorer";
+import type { SalesGroup } from "./SapSalesTop";
 
 // Panel tipo centro de control, siempre oscuro (en tema claro y oscuro): navy de la app con líneas de luz azul y el
 // origen en oliva. Los colores son propios del panel, no del tema.
@@ -34,8 +35,12 @@ const growth = (amount: number, prev: number | null) => {
  * Al elegir un país (en el globo o en la lista) el globo gira y se acerca, el panel muestra sus principales clientes
  * y los demás tableros se filtran por él.
  */
-export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, owner, filters, selected, onSelect, loading = false }: {
+export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, owner, filters, selected, onSelect, loading = false, zones, home, onHome, zone, onZone, top }: {
   items: SalesSlice[]; intl: SalesSummary["intl"]; grandTotal: number; usdFrom: string | null; basis: string;
+  /** Ventas por zona (las mismas del tablero «Ventas por zona»): con ellas Colombia se abre por zonas comerciales. */
+  zones: SalesSlice[]; home: boolean; onHome: (open: boolean) => void;
+  /** La zona elegida la lleva quien usa el mapa, igual que el país; `top` son los clientes que más compran con esa selección. */
+  zone: string | null; onZone: (key: string | null) => void; top: SalesGroup[];
   from: string; to: string; owner: string | null; filters: SalesFilters;
   /** El país elegido lo lleva quien usa el mapa: al elegirlo, los demás tableros se filtran por él. */
   selected: string | null; onSelect: (key: string | null) => void;
@@ -69,22 +74,61 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
   const marketGrowth = intl ? growth(marketUsdCompare ? Number(intl.usd) : Number(intl.amount), marketUsdCompare ? Number(intl.prev_usd) : intl.prev === null ? null : Number(intl.prev)) : null;
   const customers = Number(intl?.customers ?? 0);
 
-  const [rows, setRows] = useState<SalesCountryCustomer[] | "loading">("loading");
+  // Los clientes cargados llevan anotado de qué país y selección son: mientras llegan los nuevos se muestra «Cargando».
+  const [loaded, setLoaded] = useState<{ key: string; rows: SalesCountryCustomer[] } | null>(null);
   const [, start] = useTransition();
   const pick = (key: string | null) => onSelect(key);
   // Al cambiar el país elegido (aquí o quitando el filtro arriba) se cargan sus clientes con la selección de los demás tableros.
   const filtersKey = JSON.stringify({ ...filters, countries: [], customers: [] });
+  const rowsKey = `${selected}|${from}|${to}|${owner}|${filtersKey}`;
+  const rows = loaded?.key === rowsKey ? loaded.rows : "loading";
   useEffect(() => {
     if (!selected) return;
     let alive = true;
     start(async () => {
       const data = await loadSalesCountry(selected, from, to, owner, filters).catch(() => []);
-      if (alive) setRows(data);
+      if (alive) setLoaded({ key: rowsKey, rows: data });
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- los filtros entran por su texto
   }, [selected, from, to, owner, filtersKey]);
   const current = selected ? points.find((c) => c.key === selected) ?? null : null;
+
+  // Mercado nacional: las zonas que no son «Exterior». Cada zona se pinta con los departamentos que le asigna el CRM;
+  // si SAP trae como zona el nombre de un departamento (p. ej. Arauca), ese departamento va solo.
+  const [places, setPlaces] = useState<{ zone: string; department: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    loadZoneDepartments().then((rows) => { if (alive) setPlaces(rows); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const national = useMemo(() => zones.filter((z) => placeKey(z.key) !== "exterior").map((z) => ({ ...z, amount: Number(z.amount) })), [zones]);
+  const nationalTotal = national.reduce((n, z) => n + Math.max(0, z.amount), 0);
+  // Base de la participación de Colombia: toda la venta, nacional y exterior (el tablero de zonas no se filtra por zona).
+  const allZones = zones.reduce((n, z) => n + Math.max(0, Number(z.amount)), 0);
+  const nationalPrev = national.every((z) => z.prev !== null) ? national.reduce((n, z) => n + Number(z.prev), 0) : null;
+  const nationalMax = Math.max(1, ...national.map((z) => z.amount));
+  const regions = useMemo<GlobeRegion[]>(() => {
+    const sold = new Set(national.map((z) => placeKey(z.key)));
+    const ofDept = (p: { zone: string; department: string }) => (sold.has(placeKey(p.department)) ? placeKey(p.department) : placeKey(p.zone));
+    const withSales = national.map((z) => ({
+      key: z.key, value: Math.max(0, z.amount), share: pct(z.amount, nationalTotal),
+      departments: places.filter((p) => ofDept(p) === placeKey(z.key)).map((p) => p.department),
+    }));
+    // Zonas sin venta en el periodo: se pintan igual, apagadas, para que el país se vea completo.
+    const empty = [...new Set(places.filter((p) => !sold.has(ofDept(p))).map((p) => p.zone))].map((name) => ({
+      key: name, value: 0, share: "", departments: places.filter((p) => p.zone === name && !sold.has(ofDept(p))).map((p) => p.department),
+    }));
+    return [...withSales, ...empty];
+  }, [national, nationalTotal, places]);
+  const currentZone = home && zone ? national.find((z) => z.key === zone) ?? null : null;
+  const zoneGrowth = currentZone ? growth(currentZone.amount, currentZone.prev === null ? null : Number(currentZone.prev)) : null;
+  const nationalGrowth = growth(nationalTotal, nationalPrev);
+  const globeHome = national.length > 0 ? {
+    share: pct(nationalTotal, allZones), active: home, regions, selected: currentZone?.key ?? null,
+    onEnter: () => onHome(true), onSelect: onZone,
+  } : undefined;
+  const label = "text-[10px] uppercase tracking-[0.18em]";
   const globePoints = useMemo(() => points.map((c) => ({ key: c.key, norm: c.norm, rank: c.rank, value: c.value, share: pct(c.value, total), lon: c.lon, lat: c.lat, span: c.span })), [points, total]);
 
   return (
@@ -92,13 +136,82 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
       style={{ background: "radial-gradient(120% 90% at 30% 20%, #0f2a42 0%, #081420 55%, #04090f 100%)", color: "#d5e3ed" }}>
       {loading && <span className="mapa-cargando absolute inset-x-0 top-0 h-[2px]" aria-hidden />}
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2">
-        <h3 className="text-base font-medium" style={{ color: C.text }}><Tr>Ventas facturadas por país</Tr></h3>
-        <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Mercado internacional</Tr></span>
+        <h3 className="text-base font-medium" style={{ color: C.text }}>{home ? <Tr>Ventas facturadas por zona</Tr> : <Tr>Ventas facturadas por país</Tr>}</h3>
+        <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: home ? C.home : C.line }}>{home ? <Tr>Mercado nacional</Tr> : <Tr>Mercado internacional</Tr>}</span>
       </div>
-      <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} />
+      <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} />
 
       <div className="min-w-0 px-1 pt-1">
-        {!current ? (
+        {home ? (
+          <>
+            <button type="button" onClick={() => (currentZone ? onZone(null) : onHome(false))} className="inline-flex items-center gap-1 rounded text-xs tracking-wide hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]" style={{ color: C.glow }}>
+              <ChevronLeft size={14} aria-hidden /> {currentZone ? <Tr>Volver a las zonas</Tr> : <Tr>Volver a América</Tr>}
+            </button>
+            {!currentZone ? (
+              <>
+                <p className={`mt-3 ${label}`} style={{ color: C.home }}><Tr>Ventas del periodo</Tr></p>
+                <p className="num mt-1 text-4xl font-light" style={{ color: C.text }} data-testid="mapa-total-nacional" title={formatCurrency(nationalTotal)}>{formatCompactCurrency(nationalTotal)}</p>
+                <dl className="my-4 flex flex-wrap gap-x-7 gap-y-2 border-b pb-4" style={{ borderColor: "rgba(197,213,154,.2)" }}>
+                  {[[String(national.length), t(national.length === 1 ? "Zona" : "Zonas")], [pct(nationalTotal, allZones) || "—", t("De la venta del periodo")]].map(([v, l]) => (
+                    <div key={l}><dd className="num text-xl" style={{ color: C.text }}>{v}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{l}</dt></div>
+                  ))}
+                  {nationalGrowth && (
+                    <div title={basis}><dd className="num text-xl" style={{ color: nationalGrowth.up ? C.up : C.down }}>{nationalGrowth.text}</dd>
+                      <dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>
+                  )}
+                </dl>
+                <ul aria-label={t("Ventas facturadas por zona")} className="max-h-[26rem] overflow-y-auto pr-1">
+                  {national.map((z, i) => (
+                    <li key={z.key}>
+                      <button type="button" onClick={() => onZone(z.key)} data-testid="mapa-zona"
+                        className="grid w-full grid-cols-[1.4rem_minmax(0,1fr)_auto_3.4rem] items-center sm:grid-cols-[1.4rem_minmax(0,12.5rem)_minmax(1rem,1fr)_auto_3.4rem] gap-2.5 rounded-md border-b px-1 py-1.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]"
+                        style={{ borderColor: "rgba(197,213,154,.1)" }} title={formatCurrency(z.amount)}>
+                        <span className="num text-[10px] opacity-70" style={{ color: C.home }}>{String(i + 1).padStart(2, "0")}</span>
+                        <span className="truncate" style={{ color: "#d5e3ed" }}>{z.key}</span>
+                        <span className="hidden h-[3px] rounded-full sm:block" style={{ background: "rgba(197,213,154,.14)" }} aria-hidden>
+                          <span className="chart-crece-x block h-full rounded-full" style={{ width: `${Math.max(2, (Math.max(0, z.amount) / nationalMax) * 100)}%`, background: "linear-gradient(90deg,#7d8c4a,#c5d59a)", "--i": i } as React.CSSProperties} />
+                        </span>
+                        <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{formatCompactCurrency(z.amount)}</span>
+                        <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(z.amount, nationalTotal)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-[11px] leading-relaxed" style={{ color: C.dim }}>
+                  <Tr>Cada zona se pinta más intensa cuanto más pesa en la venta nacional; el porcentaje es su participación en ella. Elige una zona para ver sus principales clientes.</Tr>{" "}
+                  <Tr>En constructores la zona es la de la ciudad de entrega, así que un mismo cliente puede vender en varias zonas.</Tr>
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="mt-3 rounded-xl border p-4" style={{ background: "rgba(197,213,154,.07)", borderColor: "rgba(197,213,154,.26)" }} aria-live="polite">
+                  <p className={label} style={{ color: C.home }}><Tr>Zona seleccionada</Tr></p>
+                  <h4 className="text-2xl" style={{ color: C.text }}>{currentZone.key}</h4>
+                  <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
+                    <div><dd className="num text-xl" style={{ color: C.text }} title={formatCurrency(currentZone.amount)}>{formatCompactCurrency(currentZone.amount)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt></div>
+                    <div><dd className="num text-xl" style={{ color: C.text }} data-testid="mapa-zona-participacion">{pct(currentZone.amount, nationalTotal)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>De la venta nacional</Tr></dt></div>
+                    <div><dd className="num text-xl" style={{ color: C.text }}>{currentZone.customers}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{t(currentZone.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
+                    {zoneGrowth && <div title={basis}><dd className="num text-xl" style={{ color: zoneGrowth.up ? C.up : C.down }}>{zoneGrowth.text}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>}
+                  </dl>
+                </div>
+                <p className={`mt-5 ${label}`} style={{ color: C.home }}><Tr>Principales clientes</Tr></p>
+                {loading ? <p className="py-3 text-xs" style={{ color: C.dim }}><Tr>Cargando…</Tr></p> : (
+                  <ul aria-label={`${t("Principales clientes")} · ${currentZone.key}`} className="max-h-[22rem] overflow-y-auto pr-1">
+                    {top.length === 0 && <li className="py-3 text-xs" style={{ color: C.dim }}><Tr>Sin ventas en el periodo.</Tr></li>}
+                    {top.slice(0, 15).map((r, i) => (
+                      <li key={r.key} className="grid grid-cols-[1.4rem_minmax(0,1fr)_auto_3.4rem] items-baseline gap-2.5 border-b px-1 py-2 text-[13px]" style={{ borderColor: "rgba(197,213,154,.1)" }} data-testid="mapa-zona-cliente">
+                        <span className="num text-[10px] opacity-70" style={{ color: C.home }}>{String(i + 1).padStart(2, "0")}</span>
+                        <span className="truncate" style={{ color: "#d5e3ed" }}>{r.name}{r.branches > 1 && <span className="ml-2 text-[11px]" style={{ color: C.dim }}>{r.branches} {t("sucursales")}</span>}</span>
+                        <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }} title={formatCurrency(r.amount)}>{formatCompactCurrency(r.amount)}</span>
+                        <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(r.amount, currentZone.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </>
+        ) : !current ? (
           <>
             <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Ventas del periodo</Tr></p>
             <p className="num mt-1 text-4xl font-light" style={{ color: C.text }} data-testid="mapa-total">{money(marketValue)}</p>
@@ -117,6 +230,22 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                 </div>
               )}
             </dl>
+            {globeHome && (
+              <button type="button" onClick={() => onHome(true)} data-testid="mapa-colombia"
+                className="mb-3 grid w-full grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#c5d59a]"
+                style={{ background: "rgba(197,213,154,.07)", borderColor: "rgba(197,213,154,.3)" }} title={formatCurrency(nationalTotal)}>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium" style={{ color: C.text }}>Colombia</span>
+                  <span className="block text-[10px] uppercase tracking-[0.14em]" style={{ color: C.home }}><Tr>Ver por zonas</Tr></span>
+                </span>
+                <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{formatCompactCurrency(nationalTotal)}</span>
+                <span className="text-right">
+                  <span className="num block font-semibold" style={{ color: C.text }}>{pct(nationalTotal, allZones)}</span>
+                  <span className="block text-[9px] uppercase tracking-[0.12em]" style={{ color: C.soft }}><Tr>de la venta</Tr></span>
+                </span>
+                <ChevronRight size={15} aria-hidden style={{ color: C.home }} />
+              </button>
+            )}
             <ul aria-label={t("Ventas facturadas por país")} className="max-h-[26rem] overflow-y-auto pr-1">
               {points.map((c) => (
                 <li key={c.key}>
@@ -136,6 +265,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
             </ul>
             <p className="mt-3 text-[11px] leading-relaxed" style={{ color: C.dim }}>
               <Tr>Cada punto es un país donde vendemos; su tamaño y el porcentaje son su participación en la venta internacional. Arrastra el globo para girarlo; elige un país para acercarte y ver sus principales clientes.</Tr>
+              {globeHome && <>{" "}<Tr>Colombia, en verde, es el mercado nacional: su porcentaje es sobre toda la venta; tócala para verla por zonas.</Tr></>}
             </p>
           </>
         ) : (

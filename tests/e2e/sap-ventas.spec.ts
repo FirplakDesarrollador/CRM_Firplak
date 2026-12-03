@@ -216,6 +216,52 @@ test.describe("ventas reales de SAP", () => {
     await expect(suyas.getByText("2 sucursales")).toHaveCount(0);
   });
 
+  // Colombia también está en el mapa: se toca y el globo se acerca para mostrarla por zonas comerciales.
+  test("Colombia se abre por zonas en el mapa: participación sobre la venta nacional y clientes de la zona", async ({ browser }) => {
+    subirVentas();
+    const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
+    await admin.goto("/indicadores");
+    const mapa = admin.locator(".mapa-hud");
+    // En la vista general, Colombia lleva su parte de toda la venta: 10 de 14 millones.
+    await expect(mapa.getByTestId("mapa-colombia")).toContainText("71,4 %");
+    await expect(mapa.locator("[data-colombia]")).toBeVisible();
+    await expect(async () => {
+      await mapa.getByTestId("mapa-colombia").click();
+      await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    // Las zonas con venta, de mayor a menor, con su participación sobre la venta nacional.
+    await expect(mapa.getByTestId("mapa-total-nacional")).toHaveText("$10 M");
+    await expect(mapa.getByTestId("mapa-zona")).toHaveCount(2);
+    await expect(mapa.getByTestId("mapa-zona").nth(0)).toContainText("CENTRO DEL PAIS");
+    await expect(mapa.getByTestId("mapa-zona").nth(0)).toContainText("70 %");
+    await expect(mapa.getByTestId("mapa-zona").nth(1)).toContainText("30 %");
+    // El país se pinta completo: las dos zonas con venta y las seis que no vendieron en el periodo.
+    await expect(mapa.locator("[data-zona]")).toHaveCount(8);
+    await expect(mapa.locator('[data-zona="CENTRO DEL PAIS"]')).toHaveAttribute("aria-label", "CENTRO DEL PAIS, 70 %");
+
+    // Al elegir una zona: su detalle, sus clientes, y los demás tableros filtrados por ella.
+    await mapa.getByTestId("mapa-zona").filter({ hasText: "TOLIMA GRANDE" }).click();
+    await expect(mapa.getByTestId("mapa-zona-participacion")).toHaveText("30 %");
+    await expect(mapa.getByTestId("mapa-zona-cliente")).toHaveCount(1);
+    await expect(mapa.getByTestId("mapa-zona-cliente")).toContainText(/MAXI/i);
+    await expect(mapa.getByTestId("mapa-zona-cliente")).toContainText("100 %");
+    await expect(admin.getByRole("button", { name: "Quitar filtro TOLIMA GRANDE" })).toBeVisible();
+    await expect(mapa.locator('[data-zona="TOLIMA GRANDE"]')).toHaveAttribute("aria-pressed", "true");
+    // Con el teclado, sobre el mapa mismo, se cambia de zona.
+    await mapa.locator('[data-zona="CENTRO DEL PAIS"]').focus();
+    await admin.keyboard.press("Enter");
+    await expect(mapa.getByRole("heading", { name: "CENTRO DEL PAIS" })).toBeVisible();
+    await expect(mapa.getByTestId("mapa-zona-participacion")).toHaveText("70 %");
+
+    // De vuelta: primero a las zonas (sin filtro) y luego al mundo.
+    await mapa.getByRole("button", { name: "Volver a las zonas" }).click();
+    await expect(mapa.getByTestId("mapa-zona")).toHaveCount(2);
+    await expect(admin.getByRole("button", { name: /Quitar filtro CENTRO/ })).toHaveCount(0);
+    await mapa.getByRole("button", { name: "Volver a América" }).click();
+    await expect(mapa.getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
+    await expect(mapa.getByTestId("mapa-total")).toBeVisible();
+  });
+
   test("en el celular, al filtrar o quitar un filtro el tablero que se toca no se mueve de su sitio", async ({ browser }) => {
     subirVentas();
     // Un teléfono: los tableros van uno debajo del otro, y al filtrar cambian de alto los de arriba.

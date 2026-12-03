@@ -9,6 +9,25 @@ export type GlobePoint = {
   /** Longitud, latitud y ancho (en grados) del acercamiento; nulos si el país no está ubicado. */
   lon: number | null; lat: number | null; span: number;
 };
+/** Una zona comercial de Colombia: los departamentos que la forman y su participación en la venta nacional. */
+export type GlobeRegion = { key: string; value: number; share: string; departments: string[] };
+/** Colombia en el globo: su participación en la venta total y, al entrar, sus zonas. */
+export type GlobeHome = {
+  share: string; active: boolean; regions: GlobeRegion[]; selected: string | null;
+  onEnter: () => void; onSelect: (key: string | null) => void;
+};
+
+/** Nombre de un departamento o de una zona sin tildes, signos ni mayúsculas, para compararlos. */
+export const placeKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, " ").trim().toLowerCase();
+
+/** Encuadre de Colombia al entrar a sus zonas. */
+const HOME_VIEW = { lon: -73.4, lat: 4.3, k: 5.1 };
+/** El departamento que ancla la etiqueta de su zona (donde está su ciudad principal), y hacia dónde sale la etiqueta. */
+const REGION_ANCHORS: [string, [number, number]][] = [
+  ["bogota d c", [150, 26]], ["antioquia", [-124, -40]], ["atlantico", [64, -58]], ["valle del cauca", [-96, 122]], ["tolima", [-162, 50]],
+  ["caldas", [-152, 10]], ["santander", [124, -30]], ["cordoba", [-110, -70]], ["arauca", [112, -96]], ["amazonas", [70, 40]],
+];
+type Dept = { key: string; center: [number, number, number]; rings: Vecs[] };
 
 // Colores propios del panel (centro de control): líneas de luz azul sobre navy y el origen en oliva.
 const C = { line: "111,180,224", glow: "127,208,255", text: "#f2f9ff", soft: "#9cbbd0", home: "197,213,154" };
@@ -30,10 +49,10 @@ const unit = (lon: number, lat: number): [number, number, number] => {
   const l = lon * RAD, p = lat * RAD;
   return [Math.cos(p) * Math.sin(l), Math.sin(p), Math.cos(p) * Math.cos(l)];
 };
-const toVecs = (flat: number[]): Vecs => {
+const toVecs = (flat: number[], per = 10): Vecs => {
   const out = new Float32Array((flat.length / 2) * 3);
   for (let i = 0, j = 0; i < flat.length; i += 2, j += 3) {
-    const [x, y, z] = unit(flat[i] / 10, flat[i + 1] / 10);
+    const [x, y, z] = unit(flat[i] / per, flat[i + 1] / per);
     out[j] = x; out[j + 1] = y; out[j + 2] = z;
   }
   return out;
@@ -65,7 +84,7 @@ function projector(view: View, size: number) {
   };
 }
 
-function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][]) {
+function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][], homeDot = true) {
   const c = size / 2, r = size * 0.44 * view.k;
   const P = projector(view, size);
   ctx.clearRect(0, 0, size, size);
@@ -138,7 +157,7 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
   }
   ctx.setLineDash([]);
   const [hx, hy, hz] = P(h[0], h[1], h[2]);
-  if (hz > 0) {
+  if (hz > 0 && homeDot) {
     ctx.shadowColor = "#a7b77a"; ctx.shadowBlur = 8; ctx.fillStyle = `rgb(${C.home})`;
     ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
   }
@@ -150,9 +169,10 @@ const shortest = (from: number, to: number) => from + ((((to - from) % 360) + 54
  * La Tierra como esfera, con América al frente: un punto por país donde se vende. Se arrastra para girarla (al
  * soltarla vuelve despacio a América) y, al elegir un país, gira y se acerca hasta dejarlo al centro. En reposo se
  * mece apenas; se detiene al acercar el cursor, y no se mueve si la persona pidió menos movimiento.
+ * Con `home`, Colombia también se puede tocar: el globo se acerca y la muestra por zonas comerciales.
  */
-export function SalesGlobe({ points, total, selected, onSelect }: {
-  points: GlobePoint[]; total: number; selected: string | null; onSelect: (key: string | null) => void;
+export function SalesGlobe({ points, total, selected, onSelect, home }: {
+  points: GlobePoint[]; total: number; selected: string | null; onSelect: (key: string | null) => void; home?: GlobeHome;
 }) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
@@ -167,8 +187,20 @@ export function SalesGlobe({ points, total, selected, onSelect }: {
   const [hover, setHover] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   // Lo que cambia sin volver a montar el ciclo de animación.
-  const live = useRef({ points, total, selected, size });
-  useEffect(() => { live.current = { points, total, selected, size }; });
+  const inHome = Boolean(home?.active);
+  const live = useRef({ points, total, selected, size, inHome });
+  useEffect(() => { live.current = { points, total, selected, size, inHome }; });
+  // Los departamentos se cargan la primera vez que se entra a Colombia.
+  const [depts, setDepts] = useState<Dept[] | null>(null);
+  const [hoverRegion, setHoverRegion] = useState<string | null>(null);
+  useEffect(() => {
+    if (!inHome || depts) return;
+    let alive = true;
+    import("./globe-colombia").then((d) => {
+      if (alive) setDepts(d.DEPARTMENTS.map((x) => ({ key: placeKey(x.n), center: unit(x.c[0], x.c[1]), rings: x.r.map((r) => toVecs(r, 20)) })));
+    });
+    return () => { alive = false; };
+  }, [inHome, depts]);
 
   useEffect(() => {
     const el = wrap.current;
@@ -193,12 +225,13 @@ export function SalesGlobe({ points, total, selected, onSelect }: {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0, drawn = "";
     const tick = (now: number) => {
-      const { points: pts, selected: sel, size: px } = live.current;
+      const { points: pts, selected: sel, size: px, inHome: atColombia } = live.current;
       const v = view.current;
       const target = sel ? pts.find((p) => p.key === sel) : null;
       if (!drag.current) {
         let goal: View | null = null;
-        if (target && target.lon !== null && target.lat !== null) goal = { lon: target.lon, lat: target.lat, k: Math.max(1.3, Math.min(3.6, 56 / target.span)) };
+        if (atColombia) goal = HOME_VIEW;
+        else if (target && target.lon !== null && target.lat !== null) goal = { lon: target.lon, lat: target.lat, k: Math.max(1.3, Math.min(3.6, 56 / target.span)) };
         else if (now - lastTouch.current > 2600) {
           // En reposo: América al frente, meciéndose apenas (si no se pidió menos movimiento ni está el cursor encima).
           const sway = reduce || hovered.current ? 0 : 5 * Math.sin((now / 18000) * Math.PI * 2);
@@ -211,7 +244,7 @@ export function SalesGlobe({ points, total, selected, onSelect }: {
           v.k += (goal.k - v.k) * ease;
         }
       }
-      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${px}/${geo.current ? 1 : 0}/${pts.length}`;
+      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${px}/${geo.current ? 1 : 0}/${pts.length}/${atColombia ? 1 : 0}`;
       if (key !== drawn) {
         drawn = key;
         const el = canvas.current;
@@ -220,8 +253,8 @@ export function SalesGlobe({ points, total, selected, onSelect }: {
           const dpr = Math.min(2, window.devicePixelRatio || 1);
           if (el.width !== Math.round(px * dpr)) { el.width = Math.round(px * dpr); el.height = Math.round(px * dpr); }
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          const arcs = pts.filter((p) => p.lon !== null).slice(0, 7).map((p) => unit(p.lon!, p.lat!));
-          drawGlobe(ctx, px, v, geo.current, arcs);
+          const arcs = atColombia ? [] : pts.filter((p) => p.lon !== null).slice(0, 7).map((p) => unit(p.lon!, p.lat!));
+          drawGlobe(ctx, px, v, geo.current, arcs, !atColombia);
         }
         setShown({ ...v });
       }
@@ -235,7 +268,26 @@ export function SalesGlobe({ points, total, selected, onSelect }: {
   const P = projector(shown, size);
   const zoomed = shown.k > 1.25;
   const atHome = Math.abs(shortest(DEFAULT_VIEW[0], shown.lon) - DEFAULT_VIEW[0]) < 9 && Math.abs(shown.lat - DEFAULT_VIEW[1]) < 8;
-  const located = points.filter((p) => p.lon !== null);
+  const located = inHome ? [] : points.filter((p) => p.lon !== null);
+  // Colombia por zonas: cada zona, con sus departamentos proyectados y el punto donde va su etiqueta.
+  const regionMax = Math.max(1, ...(home?.regions ?? []).map((r) => r.value));
+  const zones = inHome && depts && shown.k > 2.4 ? (home?.regions ?? []).map((region) => {
+    const own = region.departments.map(placeKey);
+    const parts = depts.filter((d) => own.includes(d.key));
+    let d = "";
+    for (const part of parts) for (const ring of part.rings) {
+      for (let i = 0; i < ring.length; i += 3) {
+        const [x, y] = P(ring[i], ring[i + 1], ring[i + 2]);
+        d += `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+      }
+      d += "Z";
+    }
+    const anchor = REGION_ANCHORS.find(([k]) => own.includes(k));
+    const at = (anchor ? parts.find((p) => p.key === anchor[0]) : null) ?? parts[0];
+    const [ax, ay] = at ? P(at.center[0], at.center[1], at.center[2]) : [0, 0];
+    return { region, d, ax, ay, offset: anchor?.[1] ?? ([60, 40] as [number, number]), drawn: parts.length > 0 };
+  }).filter((z) => z.drawn) : [];
+  const [hx, hy, hz] = P(...unit(HOME_LL[0], HOME_LL[1]));
   const labelled = new Set(located.slice(0, size < 480 ? 3 : 7).map((p) => p.key));
   const degPerPx = 1 / (size * 0.44 * shown.k * RAD);
 
@@ -261,7 +313,7 @@ export function SalesGlobe({ points, total, selected, onSelect }: {
       onPointerUp={(e) => {
         if (!drag.current) return;
         // Si giró el globo con un país elegido, ese país deja de estar elegido: manda la mano.
-        if (drag.current.moved > 6 && selected) onSelect(null);
+        if (drag.current.moved > 6 && selected && !inHome) onSelect(null);
         drag.current = null; setDragging(false); lastTouch.current = performance.now();
         e.currentTarget.releasePointerCapture(e.pointerId);
       }}
@@ -270,13 +322,70 @@ export function SalesGlobe({ points, total, selected, onSelect }: {
         const step = e.key === "ArrowLeft" ? [-8, 0] : e.key === "ArrowRight" ? [8, 0] : e.key === "ArrowUp" ? [0, 6] : e.key === "ArrowDown" ? [0, -6] : null;
         if (step && e.target === e.currentTarget) {
           e.preventDefault();
-          if (selected) onSelect(null);
+          if (selected && !inHome) onSelect(null);
           view.current.lon += step[0]; view.current.lat = Math.max(-70, Math.min(70, view.current.lat + step[1]));
           lastTouch.current = performance.now();
-        } else if (e.key === "Escape" && selected) onSelect(null);
+        } else if (e.key === "Escape" && inHome && home?.selected) home.onSelect(null);
+        else if (e.key === "Escape" && selected) onSelect(null);
       }}>
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={{ width: size, height: size }} aria-hidden />
       <svg viewBox={`0 0 ${size} ${size}`} className="pointer-events-none absolute inset-0 h-full w-full">
+        {/* Colombia por zonas: el relleno de cada zona es más intenso cuanto más pesa en la venta nacional. */}
+        {zones.map(({ region, d }) => {
+          const on = home?.selected === region.key, lit = on || hoverRegion === region.key;
+          const dim = Boolean(home?.selected) && !on;
+          const can = region.value > 0;
+          return (
+            <path key={region.key} d={d} data-punto data-zona={region.key} role={can ? "button" : undefined} tabIndex={can ? 0 : undefined}
+              aria-label={can ? `${region.key}, ${region.share}` : undefined} aria-pressed={can ? on : undefined}
+              className={can ? "pointer-events-auto cursor-pointer outline-none" : undefined}
+              fill={`rgb(${C.home})`} fillOpacity={(0.08 + 0.5 * (region.value / regionMax)) * (dim ? 0.45 : 1) + (lit ? 0.14 : 0)}
+              stroke={lit ? "#f2f9ff" : `rgb(${C.home})`} strokeOpacity={lit ? 0.95 : dim ? 0.3 : 0.6} strokeWidth={lit ? 1.1 : 0.6} strokeLinejoin="round"
+              onClick={can ? () => home?.onSelect(on ? null : region.key) : undefined}
+              onMouseEnter={can ? () => setHoverRegion(region.key) : undefined} onMouseLeave={can ? () => setHoverRegion(null) : undefined}
+              onFocus={can ? () => setHoverRegion(region.key) : undefined} onBlur={can ? () => setHoverRegion(null) : undefined}
+              onKeyDown={can ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); home?.onSelect(on ? null : region.key); } } : undefined} />
+          );
+        })}
+        {zones.filter((z) => z.region.value > 0).map(({ region, ax, ay, offset }) => {
+          const on = home?.selected === region.key;
+          if (home?.selected && !on && hoverRegion !== region.key) return null;
+          // En pantallas angostas la etiqueta lleva solo el porcentaje y sale más corta: el nombre está en la lista de abajo.
+          const narrow = size < 480;
+          const k = Math.max(0.5, s);
+          const ox = offset[0] * k * (narrow ? 0.8 : 1), oy = offset[1] * k, right = ox > 0;
+          return (
+            <g key={region.key} aria-hidden="true">
+              <circle cx={ax} cy={ay} r="2" fill="#f2f9ff" />
+              <path d={`M${ax},${ay} L${ax + ox},${ay + oy} h${right ? 10 : -10}`} fill="none" stroke={`rgb(${C.home})`} strokeOpacity="0.75" strokeWidth="0.7" />
+              <text x={ax + ox + (right ? 15 : -15)} y={ay + oy + (narrow ? 4 : -2)} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={Math.max(11, 13 * s)} fontWeight="600"
+                style={{ paintOrder: "stroke", stroke: "#06101a", strokeWidth: 3, strokeOpacity: 0.7 }}>{region.share}</text>
+              {!narrow && <text x={ax + ox + (right ? 15 : -15)} y={ay + oy + 10} textAnchor={right ? "start" : "end"} fill={`rgb(${C.home})`} fontSize={Math.max(6.5, 7.5 * s)} letterSpacing="0.12em"
+                style={{ paintOrder: "stroke", stroke: "#06101a", strokeWidth: 3, strokeOpacity: 0.7 }}>{region.key.toUpperCase()}</text>}
+            </g>
+          );
+        })}
+        {/* Colombia en la vista general: el origen también es un mercado, y se toca para verlo por zonas. */}
+        {home && !inHome && hz > 0.04 && (() => {
+          const k = Math.max(0.62, s), ox = 26 * k, oy = 86 * k;
+          const overview = !zoomed && atHome && !dragging;
+          return (
+            <g data-punto data-colombia role="button" tabIndex={0} aria-label={`Colombia, ${home.share}. ${t("Ver por zonas")}`} className="pointer-events-auto cursor-pointer outline-none"
+              onClick={home.onEnter} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); home.onEnter(); } }}>
+              <circle cx={hx} cy={hy} r={9 * Math.max(0.8, s)} fill={`rgb(${C.home})`} fillOpacity="0.16" className="mapa-pulso" />
+              <circle cx={hx} cy={hy} r={6.5 * Math.max(0.8, s)} fill="none" stroke={`rgb(${C.home})`} strokeWidth="0.9" />
+              <circle cx={hx} cy={hy} r="2.4" fill={`rgb(${C.home})`} />
+              <circle cx={hx} cy={hy} r="16" fill="transparent" />
+              {overview && (
+                <>
+                  <path d={`M${hx},${hy} L${hx + ox},${hy + oy} h12`} fill="none" stroke={`rgb(${C.home})`} strokeOpacity="0.7" strokeWidth="0.7" />
+                  <text x={hx + ox + 18} y={hy + oy - 2} fill={`rgb(${C.home})`} fontSize={Math.max(11, 13 * s)} fontWeight="600">{home.share}</text>
+                  <text x={hx + ox + 18} y={hy + oy + 11} fill={`rgb(${C.home})`} fillOpacity="0.85" fontSize={Math.max(7, 7.5 * s)} letterSpacing="0.14em">COLOMBIA</text>
+                </>
+              )}
+            </g>
+          );
+        })()}
         {located.map((c) => {
           const [ux, uy, uz] = unit(c.lon!, c.lat!);
           const [x, y, z] = P(ux, uy, uz);

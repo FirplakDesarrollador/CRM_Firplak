@@ -162,6 +162,19 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
     if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
     apply({ ...filters, countries: key ? [key] : [] });
   };
+  // Colombia por zonas dentro del mismo mapa. Entrar no filtra nada; elegir una zona filtra los demás tableros por
+  // ella (como en «Ventas por zona»), y con eso los clientes que más compran pasan a ser los de la zona.
+  // Quien solo tiene venta nacional entra directo a Colombia.
+  const [mapHome, setMapHome] = useState(() => (initial.by_country ?? []).length === 0);
+  const openHome = (open: boolean) => {
+    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
+    setMapHome(open);
+    if (open ? filters.countries.length : filters.zones.length) apply({ ...filters, countries: [], zones: open ? filters.zones : [] });
+  };
+  const pickZone = (key: string | null) => {
+    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
+    apply({ ...filters, countries: [], zones: key ? [key] : [] });
+  };
 
   const c = data.compare;
   // Contra qué se compara el crecimiento, dicho en una línea.
@@ -298,9 +311,9 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
       </div>
       {/* El mapa va al final: es la vista del mercado internacional, con su propio total. Es un panel oscuro por sí
           solo, sin tarjeta detrás, y no se atenúa mientras cargan los datos: avisa con una línea de luz arriba. */}
-      {(data.by_country ?? []).length > 0 && (
+      {((data.by_country ?? []).length > 0 || mapHome || data.by_zone.some((z) => z.key.trim().toUpperCase() !== "EXTERIOR")) && (
         <section data-tablero ref={globeCard} aria-label={t("Ventas facturadas por país")}>
-          <SalesMap key={topKey} items={data.by_country} intl={data.intl} grandTotal={Number(data.total)} usdFrom={data.usd_from} basis={basis} loading={loading}
+          <SalesMap items={data.by_country ?? []} zones={data.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={groups} intl={data.intl} grandTotal={Number(data.total)} usdFrom={data.usd_from} basis={basis} loading={loading}
             from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
         </section>
       )}
