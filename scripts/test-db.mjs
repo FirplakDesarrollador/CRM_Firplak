@@ -1071,6 +1071,64 @@ await check('al guardar, nombres, ciudades y correos quedan limpios; los demo no
   await q(`delete from leads where company = 'Grupo Urbano'`);
 });
 
+await check('normalize_address: solo corrige lo escrito todo en mayúscula o todo en minúscula', async () => {
+  const casos = [
+    ['CL 48 A 49 12 BRR LA PLAZUELA', 'Cl 48 A 49 12 Brr La Plazuela'],
+    ['calle 80 # 10-20 torre b', 'Calle 80 # 10-20 Torre B'],
+    ['CR 104 148 07 LC 1-52 CC PLAZA IMPERIAL', 'Cr 104 148 07 Lc 1-52 CC Plaza Imperial'],
+    ['AV PEDRO DE HEREDIA # 33 69 SECTOR ALCIBIA', 'Av Pedro de Heredia # 33 69 Sector Alcibia'],
+    ['KM 17 AUT MEDELLIN, BODEGA 12B', 'KM 17 Aut Medellin, Bodega 12B'],
+    ['CR 7 42 111 LEON XIII', 'Cr 7 42 111 Leon XIII'],
+    ['  carrera 43a   1-50 piso 2do  ', 'Carrera 43A 1-50 Piso 2do'],
+    ['CALLE 5 Y CARRERA 3 VALLE DE LA PRADERA', 'Calle 5 y Carrera 3 Valle de la Pradera'],
+    // Con mayúsculas y minúsculas mezcladas se respeta lo escrito.
+    ['Cra 15 # 93-40 Torre AR', 'Cra 15 # 93-40 Torre AR'],
+    ['Calle 80 # 10-20, lote 4', 'Calle 80 # 10-20, lote 4'],
+    ['123 45', '123 45'],
+  ];
+  for (const [entrada, esperado] of casos) {
+    assert.equal((await q(`select normalize_address($1) n`, [entrada]))[0].n, esperado, entrada);
+  }
+  assert.equal((await q(`select has_function_privilege('anon', 'public.normalize_address(text)', 'execute') p`))[0].p, false);
+});
+await check('al guardar, las direcciones de cuentas, contactos, prospectos, puntos de entrega y obras quedan en nombre propio', async () => {
+  const [cuenta] = await as(admin, () => q(
+    `insert into accounts (name, industry, billing_street, shipping_street) values ('Constructora Direcciones', 'Canal Constructores', 'CL 10 5 20 BRR CENTRO', 'Bodega 4 Zona FRANCA')
+     returning id, billing_street, shipping_street`));
+  assert.deepEqual([cuenta.billing_street, cuenta.shipping_street], ['Cl 10 5 20 Brr Centro', 'Bodega 4 Zona FRANCA']);
+  const [contacto] = await as(admin, () => q(
+    `insert into contacts (first_name, last_name, account_id, mailing_street) values ('Ana', 'Ruiz', $1, 'carrera 7 # 12-34') returning mailing_street`, [cuenta.id]));
+  assert.equal(contacto.mailing_street, 'Carrera 7 # 12-34');
+  const [lead] = await as(admin, () => q(
+    `insert into leads (first_name, last_name, company, street) values ('Ana', 'Direcciones', 'Grupo Direcciones', 'AV 3 NORTE 45 60') returning street`));
+  assert.equal(lead.street, 'Av 3 Norte 45 60');
+  const [punto] = await as(admin, () => q(
+    `insert into account_delivery_points (account_id, name, address, city) values ($1, 'Sala Norte', 'CL 100 15 20 LC 3', 'BOGOTÁ D.C.') returning address, city`, [cuenta.id]));
+  assert.deepEqual([punto.address, punto.city], ['Cl 100 15 20 Lc 3', 'Bogotá D.C.']);
+  // La obra: la dirección escrita en la cotización llega a la oportunidad en nombre propio y vuelve así a la cotización.
+  const [opp] = await as(admin, () => q(`
+    insert into opportunities (name, account_id, pipeline_id, stage_id)
+    select 'Obra Direcciones', $1, s.pipeline_id, s.id from pipeline_stages s order by s.sort_order limit 1 returning id`, [cuenta.id]));
+  const [qt] = await as(admin, () => q(`insert into quotes (name, opportunity_id, project_segment, shipping_address, shipping_manual, delivery_city)
+    values ('Obra Direcciones · baños', $1, 'Obras Vis/Vip', 'CRA 7 # 12-34 TORRE B', true, 'Soacha') returning id`, [opp.id]));
+  assert.equal((await q(`select delivery_address from opportunities where id = $1`, [opp.id]))[0].delivery_address, 'Cra 7 # 12-34 Torre B');
+  assert.equal((await q(`select shipping_address from quotes where id = $1`, [qt.id]))[0].shipping_address, 'Cra 7 # 12-34 Torre B');
+  // Lo ya guardado no se toca al editar otro campo; al cambiar la dirección, sí se corrige.
+  await q(`alter table accounts disable trigger accounts_normalize_text`);
+  await q(`update accounts set billing_street = 'CL 10 5 20 BRR CENTRO' where id = $1`, [cuenta.id]);
+  await q(`alter table accounts enable trigger accounts_normalize_text`);
+  await as(admin, () => q(`update accounts set phone = '6045550001' where id = $1`, [cuenta.id]));
+  assert.equal((await q(`select billing_street from accounts where id = $1`, [cuenta.id]))[0].billing_street, 'CL 10 5 20 BRR CENTRO');
+  await as(admin, () => q(`update accounts set billing_street = 'CL 11 5 20 BRR CENTRO' where id = $1`, [cuenta.id]));
+  assert.equal((await q(`select billing_street from accounts where id = $1`, [cuenta.id]))[0].billing_street, 'Cl 11 5 20 Brr Centro');
+
+  await q(`delete from quotes where id = $1`, [qt.id]);
+  await q(`delete from opportunities where id = $1`, [opp.id]);
+  await q(`delete from contacts where account_id = $1`, [cuenta.id]);
+  await q(`delete from accounts where id = $1`, [cuenta.id]);
+  await q(`delete from leads where company = 'Grupo Direcciones'`);
+});
+
 console.log('Prospectos alineados con cuentas');
 await check('el prospecto usa las listas de Cuentas y al convertir la cuenta nace como Prospecto con su Mercado, Canal y Segmento', async () => {
   await as(admin, () => q(`

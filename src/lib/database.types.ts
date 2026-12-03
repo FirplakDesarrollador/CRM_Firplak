@@ -5601,6 +5601,12 @@ export type Database = {
         Args: never
         Returns: Json
       }
+      normalize_address: {
+        Args: {
+          p_text: string
+        }
+        Returns: string
+      }
       normalize_name: {
         Args: {
           p_text: string
