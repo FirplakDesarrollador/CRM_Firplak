@@ -3846,4 +3846,52 @@ await check('la lista de cuentas lee con la regla de siempre, calculada una vez 
   }
 });
 
+await check('contactos, oportunidades, cotizaciones, pedidos, prospectos y productos leen con la regla de siempre, calculada una vez por consulta', async () => {
+  const perfiles = await q(`select id from profiles`);
+  const tablas = [
+    ['contacts', 'contactos: ver', `can_read_team_record('contacts', owner_id, id)`],
+    ['opportunities', 'oportunidades: ver', `can_read_team_record('opportunities', owner_id, id)`],
+    ['quotes', 'cotizaciones: ver', `can_read_team_record('quotes', owner_id, id)`],
+    ['orders', 'pedidos: ver', `can_read_team_record('orders', owner_id, id)`],
+    ['leads', 'prospectos: ver', `can_read_record('leads', owner_id)`],
+    ['products', 'productos: ver', `has_perm('products', 'read')`],
+  ];
+  // El asesor entra por equipo a una cuenta ajena (contactos y oportunidades) y a una oportunidad ajena.
+  const [cuenta] = await q(`select a.id from accounts a where a.owner_id is distinct from $1
+                            order by (select count(*) from contacts c where c.account_id = a.id and c.owner_id is distinct from $1)
+                                   + (select count(*) from opportunities o where o.account_id = a.id and o.owner_id is distinct from $1) desc, a.id limit 1`, [rep.id]);
+  await q(`insert into account_team_members (account_id, user_id, account_access, contact_access, opportunity_access) values ($1, $2, 'read', 'read', 'edit')
+           on conflict (account_id, user_id) do update set contact_access = 'read', opportunity_access = 'edit'`, [cuenta.id, rep.id]);
+  const [opp] = await q(`select o.id from opportunities o where o.owner_id is distinct from $1 and o.account_id <> $2 order by o.id limit 1`, [rep.id, cuenta.id]);
+  if (opp) await q(`insert into opportunity_team_members (opportunity_id, user_id, access) values ($1, $2, 'read') on conflict do nothing`, [opp.id, rep.id]);
+  const antes = Object.fromEntries(await Promise.all(tablas.slice(0, 5).map(async ([t]) => [t, (await q(`select public.sharing_access('${t}') access`))[0].access])));
+  const parciales = {};
+  for (const privado of [true, false]) {
+    for (const [t] of tablas.slice(0, 5)) {
+      await q(`insert into sharing_settings (object, access) values ($1, $2) on conflict (object) do update set access = excluded.access`, [t, privado ? 'private' : antes[t]]);
+    }
+    for (const p of perfiles) for (const [t, , regla] of tablas) {
+      // Lo esperado: la función de antes, registro por registro, sin la política y con la identidad de la persona.
+      await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [p.id]);
+      const esperado = (await q(`select id from ${t} where ${regla} order by id`)).map((r) => r.id);
+      await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
+      const visto = (await as(p, () => q(`select id from ${t} order by id`))).map((r) => r.id);
+      assert.deepEqual(visto, esperado, `${t} para ${p.id}`);
+      if (visto.length > 0 && visto.length < await count(`select count(*) n from ${t}`)) parciales[t] = (parciales[t] ?? 0) + 1;
+    }
+  }
+  // La comparación vale algo: en contactos y oportunidades hay quien ve solo una parte.
+  assert.ok(parciales.contacts > 0 && parciales.opportunities > 0, JSON.stringify(parciales));
+  await q(`delete from account_team_members where account_id = $1 and user_id = $2`, [cuenta.id, rep.id]);
+  if (opp) await q(`delete from opportunity_team_members where opportunity_id = $1 and user_id = $2`, [opp.id, rep.id]);
+  for (const [t, politica] of tablas) {
+    const [{ qual }] = await q(`select qual from pg_policies where tablename = $1 and policyname = $2`, [t, politica]);
+    assert.match(qual, /^\(*\s*\(?\s*SELECT/i, `${t}: ${qual}`);
+    assert.doesNotMatch(qual, /can_read_team_record|can_read_record/);
+  }
+  for (const f of ['team_readable_account_ids(text)', 'readable_team_opportunity_ids(text)']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

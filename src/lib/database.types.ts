@@ -5862,6 +5862,12 @@ export type Database = {
         Args: never
         Returns: string[]
       }
+      readable_team_opportunity_ids: {
+        Args: {
+          p_object: string
+        }
+        Returns: string[]
+      }
       reads_all_records: {
         Args: {
           p_object: string
@@ -6328,6 +6334,12 @@ export type Database = {
           p_id: string
         }
         Returns: string
+      }
+      team_readable_account_ids: {
+        Args: {
+          p_object: string
+        }
+        Returns: string[]
       }
       territory_matches: {
         Args: {
