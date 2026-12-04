@@ -76,7 +76,9 @@ export function SapSalesTop({ groups, total, from, to, owner, filters, market = 
                     <span className={`truncate text-sm ${on ? "font-semibold" : "font-medium"}`}>{g.name}</span>
                     {g.branches > 1 && <span className="badge shrink-0">{g.branches} <Tr>sucursales</Tr></span>}
                   </span>
-                  <span className="chart-crece-x mt-1 block h-[6px] rounded-full bg-brand" style={{ width: `${Math.max(1.5, (g.amount / max) * 100)}%`, "--i": i } as React.CSSProperties} aria-hidden />
+                  <span className="sala-pista mt-1" aria-hidden>
+                    <span className="chart-crece-x block h-[6px] rounded-full bg-brand" style={{ width: `${Math.max(1.5, (g.amount / max) * 100)}%`, "--i": i } as React.CSSProperties} />
+                  </span>
                 </span>
                 <span className="num whitespace-nowrap text-sm font-semibold">{formatCompactCurrency(g.amount)}</span>
                 <span className="num whitespace-nowrap text-right text-xs font-medium text-ink-2" data-testid="participacion">{pct(g.amount, total)}</span>

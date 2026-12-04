@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { ObjectIcon } from "@/components/ui/icons";
+import { IBM_Plex_Mono } from "next/font/google";
 import { BarList, Funnel, KpiCell, KpiGroup, KpiTile, MonthlyColumns } from "@/components/dashboard/Charts";
 import { StageBadge } from "@/components/records/FieldValue";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +14,9 @@ import { PERIODS, resolvePeriod } from "@/lib/periods";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n/server";
 import { DashboardFilters } from "./DashboardFilters";
-import { GoalSummary } from "@/components/goals/GoalSummary";
+import { Mision, pickGoalMetric, type GoalRow } from "@/components/sala/Mision";
+import { SalaEfectos } from "@/components/sala/SalaEfectos";
+import { elapsedFraction } from "@/lib/goals/periods";
 import { SapSalesSection } from "@/components/sap/SapSales";
 import type { GoalPeriodType } from "@/lib/goals/periods";
 
@@ -22,6 +24,9 @@ import { Tr } from "@/components/ui/Tr";
 import { Fmt } from "@/components/ui/Fmt";
 import { Val } from "@/components/ui/Val";
 export const metadata: Metadata = { title: "Indicadores" };
+
+// Letra de máquina para los rótulos de instrumento de la sala de mando; el resto sigue en Outfit.
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-sala-mono", display: "swap" });
 
 type FunnelStage = Dashboard["funnel"][number];
 /** Un embudo por pipeline: cada canal de venta el suyo (crm_funnels). */
@@ -61,12 +66,22 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
     .limit(8);
   if (owner) closingQuery = closingQuery.eq("owner_id", owner);
 
-  const [{ data: raw, error }, { data: closing }, { data: extraRaw }, { data: funnelsRaw }] = await Promise.all([
+  // Meta del periodo (si el periodo es un mes, un trimestre o un año): la misión de arriba y el aro de cada asesor.
+  const goalType: GoalPeriodType | null = period === "this_month" || period === "last_month" ? "month"
+    : period === "this_quarter" ? "quarter" : period === "this_year" ? "year" : null;
+  const [{ data: raw, error }, { data: closing }, { data: extraRaw }, { data: funnelsRaw }, { data: goalsRaw }] = await Promise.all([
     supabase.rpc("crm_dashboard", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
     closingQuery,
     supabase.rpc("crm_dashboard_extra", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
     supabase.rpc("crm_funnels", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
+    goalType ? supabase.rpc("goal_progress", { p_period_type: goalType, p_period_start: from }) : Promise.resolve({ data: [] }),
   ]);
+  const goals = ((goalsRaw ?? []) as GoalRow[]).map((g) => ({ ...g, target: Number(g.target), actual: Number(g.actual) }));
+  const goalMetric = pickGoalMetric(goals);
+  const sellerGoals = goalType ? {
+    elapsed: elapsedFraction(goalType, from),
+    byUser: Object.fromEntries(goals.filter((g) => g.user_id && g.metric === goalMetric && g.target > 0).map((g) => [g.user_name, g.actual / g.target])),
+  } : undefined;
   // Los pipelines de un canal siempre; uno sin canal solo si tiene oportunidades.
   const funnels = ((funnelsRaw ?? []) as unknown as PipelineFunnel[])
     .filter((f) => f.channel || f.stages.some((s) => Number(s.count) > 0));
@@ -82,11 +97,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
   const canPickOwner = user.access.isAdmin || Boolean(user.access.permissions.opportunities?.view_all) || Boolean(user.roleId);
 
   return (
-    <div className="space-y-4">
+    <div className={`sala space-y-4 ${mono.variable}`}>
+      <SalaEfectos />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <ObjectIcon object="dashboard" />
+          <span className="sala-marca" aria-hidden />
           <div>
+            <p className="sala-mono"><Tr>Sala de mando comercial</Tr></p>
             <h1 className="text-xl font-medium">{t("Indicadores")} · {t(PERIODS[period])} · <Fmt date={from} /> – <Fmt date={to} /></h1>
           </div>
         </div>
@@ -96,21 +113,31 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
 
       {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">No se pudieron calcular los indicadores: {error.message}</p>}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <KpiTile label="Ventas ganadas" {...formatMillions(n("won_amount"))} sub={`${n("won_count")} ${t(plural(n("won_count"), "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />
-        <KpiTile label="Pipeline abierto" {...formatMillions(n("open_amount"))}
-          sub={`${n("open_count")} ${t(plural(n("open_count"), "abierta · ponderado", "abiertas · ponderado"))} ${formatCompactCurrency(n("weighted_amount"))}`} />
-        <KpiTile label="Tasa de éxito" value={k.win_rate === null || k.win_rate === undefined ? "—" : formatPercent(k.win_rate)}
-          sub={`${n("won_count")} ${t(plural(n("won_count"), "ganada /", "ganadas /"))} ${n("lost_count")} ${t(plural(n("lost_count"), "perdida", "perdidas"))}`} />
-        <KpiTile label="Ticket promedio" {...formatMillions(n("avg_deal"))}
-          sub={k.avg_cycle_days ? `${t("Ciclo de venta:")} ${formatNumber(k.avg_cycle_days)} ${t(plural(k.avg_cycle_days, "día", "días"))}` : t("Sin cierres en el periodo")} />
+      {/* Arriba, la misión (meta y ritmo del mes) junto a las cuatro cifras del CRM. Sin meta ni ventas de SAP, las cifras ocupan todo el ancho. */}
+      <div className="grid gap-4 xl:has-[>section]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <Suspense fallback={null}>
+          <Mision type={goalType} start={from} rows={goals} userId={owner ?? undefined} owner={owner} market={market} />
+        </Suspense>
+        <div className="grid grid-cols-2 content-start gap-3 xl:grid-cols-4 xl:[section+&]:grid-cols-2">
+          <KpiTile label="Ventas ganadas" {...formatMillions(n("won_amount"))} sub={`${n("won_count")} ${t(plural(n("won_count"), "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />
+          <KpiTile label="Pipeline abierto" {...formatMillions(n("open_amount"))}
+            sub={`${n("open_count")} ${t(plural(n("open_count"), "abierta · ponderado", "abiertas · ponderado"))} ${formatCompactCurrency(n("weighted_amount"))}`} />
+          <KpiTile label="Tasa de éxito" value={k.win_rate === null || k.win_rate === undefined ? "—" : formatPercent(k.win_rate)}
+            sub={`${n("won_count")} ${t(plural(n("won_count"), "ganada /", "ganadas /"))} ${n("lost_count")} ${t(plural(n("lost_count"), "perdida", "perdidas"))}`} />
+          <KpiTile label="Ticket promedio" {...formatMillions(n("avg_deal"))}
+            sub={k.avg_cycle_days ? `${t("Ciclo de venta:")} ${formatNumber(k.avg_cycle_days)} ${t(plural(k.avg_cycle_days, "día", "días"))}` : t("Sin cierres en el periodo")} />
+        </div>
+
       </div>
 
-      {(() => {
-        const goalType: GoalPeriodType | null = period === "this_month" || period === "last_month" ? "month"
-          : period === "this_quarter" ? "quarter" : period === "this_year" ? "year" : null;
-        return goalType ? <GoalSummary type={goalType} start={from} userId={owner ?? undefined} perUser={!owner} /> : null;
-      })()}
+      {/* Ventas reales de SAP (si el agente ya las cargó): lo facturado, frente a lo que el CRM da por ganado. */}
+      {/* Es la consulta más pesada de la página (cerca de 1 s con el año completo): el resto se muestra sin esperarla. */}
+      <Suspense key={`${from}/${to}/${owner ?? ""}`}
+        fallback={<div className="skeleton h-80 w-full" aria-busy="true" aria-label={t("Cargando ventas de SAP")} />}>
+        <SapSalesSection from={from} to={to} owner={owner} market={market} canLinkSellers={canSystem(user.access, "customize")} sellerGoals={sellerGoals} />
+      </Suspense>
+
+      <p className="sala-mono pt-2"><Tr>Gestión comercial · CRM</Tr></p>
 
       <KpiGroup id="seguimiento" title="Seguimiento comercial" className="xl:grid-cols-4">
         <KpiCell label="Nuevas oportunidades" value={formatNumber(n("new_count"))} sub={`${formatCompactCurrency(n("new_amount"))} ${t("creadas en el periodo")}`} />
@@ -166,13 +193,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
         <div className="card-header"><h2 className="card-title"><Tr>Ventas ganadas por mes</Tr></h2></div>
         <div className="p-4"><MonthlyColumns data={d?.by_month ?? []} /></div>
       </section>
-
-      {/* Ventas reales de SAP (si el agente ya las cargó): lo facturado, frente a lo que el CRM da por ganado. */}
-      {/* Es la consulta más pesada de la página (cerca de 1 s con el año completo): el resto se muestra sin esperarla. */}
-      <Suspense key={`${from}/${to}/${owner ?? ""}`}
-        fallback={<div className="skeleton h-80 w-full" aria-busy="true" aria-label={t("Cargando ventas de SAP")} />}>
-        <SapSalesSection from={from} to={to} owner={owner} market={market} canLinkSellers={canSystem(user.access, "customize")} />
-      </Suspense>
 
       <section className="card overflow-hidden">
         <div className="card-header"><h2 className="card-title"><Tr>Ventas por asesor</Tr></h2></div>

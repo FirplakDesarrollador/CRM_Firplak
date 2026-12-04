@@ -14,6 +14,40 @@ import { NO_FILTERS } from "@/lib/sap/filters";
 import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
 import { SalesMap } from "./SalesMap";
 import { Growth, SapSalesTop, type SalesGroup } from "./SapSalesTop";
+import { Cuenta, Ficha } from "@/components/sala/Telemetria";
+
+/** Colores de los canales, en orden fijo: el mismo canal conserva su color en los anillos y en la lista. */
+const RING_COLORS = ["#9fd2f2", "#b9cc6c", "#f2b866", "#6f9fc2", "#d8cda9"];
+
+/**
+ * Anillos concéntricos: uno por canal (los cinco de mayor venta), lleno según su participación en la venta. Cada
+ * anillo se toca para filtrar, igual que su fila en la lista de abajo, que es la que se lee con teclado.
+ */
+function ChannelRings({ items, picked, onToggle }: { items: SalesSlice[]; picked: string[]; onToggle: (key: string) => void }) {
+  const t = useT();
+  const rings = items.filter((i) => Number(i.amount) > 0).slice(0, RING_COLORS.length);
+  const total = items.reduce((n, i) => n + Math.max(0, Number(i.amount)), 0);
+  if (!rings.length || !(total > 0)) return null;
+  const lead = picked.length === 1 ? rings.find((r) => r.key === picked[0]) ?? rings[0] : rings[0];
+  return (
+    <svg className="sala-anillos mb-3" viewBox="0 0 200 200" aria-hidden="true" data-testid="anillos-canal">
+      {rings.map((r, i) => {
+        const radius = 90 - i * 15, length = 2 * Math.PI * radius, part = Math.max(0, Number(r.amount)) / total;
+        const dim = picked.length > 0 && !picked.includes(r.key);
+        return (
+          <g key={r.key} transform="rotate(-90 100 100)" opacity={dim ? 0.3 : 1}>
+            <circle className="pista" cx="100" cy="100" r={radius} strokeWidth="9" />
+            <circle className="anillo" cx="100" cy="100" r={radius} strokeWidth="9" stroke={RING_COLORS[i]} strokeDasharray={`${(part * length).toFixed(1)} ${length.toFixed(1)}`}
+              onClick={() => onToggle(r.key)}><title>{`${r.key}: ${formatCurrency(Number(r.amount))}`}</title></circle>
+          </g>
+        );
+      })}
+      <text x="100" y="98" textAnchor="middle" fontSize="24" fontWeight="300" className="num">{Math.round((Math.max(0, Number(lead.amount)) / total) * 100)} %</text>
+      <text x="100" y="116" textAnchor="middle" fontSize="9.5" opacity="0.7">{lead.key.length > 24 ? `${lead.key.slice(0, 23)}…` : lead.key}</text>
+      <text x="100" y="129" textAnchor="middle" fontSize="8" opacity="0.5">{t("de la venta")}</text>
+    </svg>
+  );
+}
 
 /** Nombre de un grupo de sucursales: lo que sus nombres de SAP tienen en común al principio («ALMACENES ACME S A S»). */
 export function groupName(names: string[]) {
@@ -57,8 +91,8 @@ function fixedBars(): { top: number; bottom: number } {
 }
 
 /** Barras que se pueden tocar para filtrar: lo elegido queda marcado y lo demás, atenuado. */
-function PickBars({ title, items, picked, onToggle, color }: {
-  title: string; items: SalesSlice[]; picked: string[]; onToggle: (key: string) => void; color: string;
+function PickBars({ title, items, picked, onToggle, color, dots, tone }: {
+  title: string; items: SalesSlice[]; picked: string[]; onToggle: (key: string) => void; color: string; dots?: string[]; tone?: string;
 }) {
   const t = useT();
   const max = Math.max(1, ...items.map((i) => Number(i.amount)));
@@ -73,10 +107,13 @@ function PickBars({ title, items, picked, onToggle, color }: {
           <li key={item.key}>
             <button type="button" aria-pressed={on} onClick={() => onToggle(item.key)} title={`${formatCurrency(Number(item.amount))} · ${t(on ? "Toca para quitar el filtro" : "Toca para filtrar")}`}
               className={`grid w-full grid-cols-[minmax(6rem,11rem)_1fr] items-center gap-3 rounded-lg px-1.5 py-1 text-left transition-opacity hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)] ${on ? "bg-[color-mix(in_srgb,var(--brand)_10%,transparent)]" : ""} ${dim ? "opacity-45" : ""}`}>
-              <span className={`truncate text-sm ${on ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{item.key}</span>
+              <span className={`flex min-w-0 items-center gap-2 text-sm ${on ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>
+                {dots && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: dots[i] ?? "var(--pista)" }} aria-hidden />}
+                <span className="truncate">{item.key}</span>
+              </span>
               <span className="flex items-center gap-2">
                 <span className="chart-crece-x h-[18px] rounded-r-[4px] transition-[width] duration-500 ease-out motion-reduce:transition-none"
-                  style={{ width: `${Math.max(Number(item.amount) > 0 ? 1.5 : 0, (Math.max(0, Number(item.amount)) / max) * 82)}%`, background: color, "--i": i } as React.CSSProperties} />
+                  style={{ width: `${Math.max(Number(item.amount) > 0 ? 1.5 : 0, (Math.max(0, Number(item.amount)) / max) * 82)}%`, background: color, "--i": i } as React.CSSProperties} data-tono={tone} />
                 <span className="num whitespace-nowrap text-xs font-semibold text-ink">{formatCompactCurrency(Number(item.amount))}</span>
               </span>
             </button>
@@ -91,8 +128,10 @@ function PickBars({ title, items, picked, onToggle, color }: {
  * Ventas reales de SAP con tableros que se filtran entre sí: al tocar un canal, una zona, un cliente, una familia, un
  * subgrupo o segmento, un asesor o un país, todos los demás muestran solo lo de esa selección. Se pueden sumar varias.
  */
-export function SapSalesExplorer({ initial, from, to, owner, market = null, canLinkSellers = false }: {
+export function SapSalesExplorer({ initial, from, to, owner, market = null, canLinkSellers = false, sellerGoals }: {
   initial: SalesSummary; from: string; to: string; owner: string | null; market?: SalesMarket; canLinkSellers?: boolean;
+  /** Cumplimiento de la meta del periodo por usuario del CRM (nombre → avance y ritmo esperado), para el aro de cada asesor. */
+  sellerGoals?: { elapsed: number; byUser: Record<string, number> };
 }) {
   const t = useT();
   const locale = useLocale();
@@ -208,14 +247,27 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   // La cifra de cada barra va en millones con separador de miles: «5,242» son 5.242 millones de pesos.
   const barLabel = (v: number) => formatNumber(Math.round(v / 1e6));
   const unlinked = (data.by_seller ?? []).filter((s) => !s.user && s.key !== "Sin vendedor");
+  // Telemetría de la selección: la venta, su crecimiento, los clientes y la factura promedio.
+  const totalNow = Number(data.total), totalPrev = data.total_prev === null ? null : Number(data.total_prev);
+  const growth = totalPrev !== null && totalPrev > 0 ? ((totalNow - totalPrev) / totalPrev) * 100 : null;
+  const series = data.by_month.map((m) => Math.max(0, Number(m.amount)));
+  const millions = (v: number) => formatMillions(v).value;
+  // Concentración: qué parte de la venta hacen los cinco clientes que más compraron.
+  const base = Number(data.top_total ?? data.total);
+  const top5 = [...groups].sort((a, b) => b.amount - a.amount).slice(0, 5).reduce((n, g) => n + Math.max(0, g.amount), 0);
+  const concentration = base > 0 && groups.length > 5 ? Math.round((top5 / base) * 100) : null;
 
   return (
     <section className="space-y-4" aria-label={t("Ventas reales (SAP)")} aria-busy={loading} ref={root} onPointerDownCapture={holdPlace} onKeyDownCapture={holdPlace}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-medium"><Tr>Ventas reales (SAP)</Tr></h2>
-        <p className="text-xs text-muted"><Tr>Facturación neta: facturas menos notas crédito, sin IVA.</Tr> · <Tr>Actualizado</Tr> <Fmt datetime={data.loaded_at} /></p>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          <span><Tr>Facturación neta: facturas menos notas crédito, sin IVA.</Tr></span>
+          <span className="sala-pill"><span className="sala-vivo" aria-hidden /><Tr>Actualizado</Tr> <b><Fmt datetime={data.loaded_at} /></b></span>
+        </p>
       </div>
-      <div className="flex min-h-8 flex-wrap items-center gap-2 text-sm" aria-live="polite" data-tablero>
+      {/* Con filtros puestos, la barra se queda a la vista mientras se recorren los tableros. */}
+      <div className={`flex min-h-8 flex-wrap items-center gap-2 text-sm ${active.length ? "sala-filtros" : ""}`} aria-live="polite" data-tablero>
         {active.length === 0 ? <span className="text-muted"><Tr>Toca cualquier barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.</Tr></span> : (
           <>
             <span className="text-muted"><Tr>Viendo solo</Tr>:</span>
@@ -228,6 +280,23 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
         )}
       </div>
       <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" data-tablero data-testid="telemetria">
+          <Ficha label={t("Ventas facturadas")} series={series} sub={<>{formatNumber(data.invoices)} {t(data.invoices === 1 ? "factura" : "facturas")}</>}>
+            <Cuenta value={totalNow} format={millions} /><small>{t(total.unit)}</small>
+          </Ficha>
+          <Ficha label={t("Crecimiento")} sub={totalPrev !== null && totalPrev > 0 ? <>{t("Antes")}: {formatCompactCurrency(totalPrev)}</> : t("Sin base para comparar")}
+            series={series} tone={growth !== null && growth < 0 ? "var(--danger)" : "var(--olive)"}>
+            {growth === null ? "—" : <span style={{ color: growth < 0 ? "var(--danger)" : "var(--olive)" }}>
+              <Cuenta value={growth} format={(v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v) >= 10 ? Math.round(Math.abs(v)) : Math.abs(v).toFixed(1).replace(".", ",")} %`} />
+            </span>}
+          </Ficha>
+          <Ficha label={t("Clientes con compra")} sub={concentration === null ? undefined : <>{t("Los 5 primeros hacen el")} <b className="num font-medium text-ink">{concentration} %</b> {t("de la venta")}</>}>
+            <Cuenta value={Number(data.customers)} format={(v) => formatNumber(Math.round(v))} />
+          </Ficha>
+          <Ficha label={t("Factura promedio")} sub={<>{t("Venta neta entre el número de facturas")}</>}>
+            {data.invoices > 0 ? <Cuenta value={totalNow / data.invoices} format={(v) => formatCompactCurrency(v)} /> : "—"}
+          </Ficha>
+        </div>
         {/* Las listas largas no estiran su tarjeta: tienen alto fijo y su propia barra a la derecha. Las dos tarjetas de una fila miden lo mismo. */}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <section className="glass" data-tablero>
@@ -253,14 +322,18 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
           </section>
           <section className="card" data-tablero>
             <div className="card-header"><h3 className="card-title"><Tr>Ventas facturadas por canal</Tr></h3></div>
-            <div className="p-3"><PickBars title={t("Ventas facturadas por canal")} items={data.by_channel} picked={filters.channels} onToggle={(k) => toggle("channels", k)} color="var(--brand)" /></div>
+            <div className="p-3">
+              <ChannelRings items={data.by_channel} picked={filters.channels} onToggle={(k) => toggle("channels", k)} />
+              <PickBars title={t("Ventas facturadas por canal")} items={data.by_channel} picked={filters.channels} onToggle={(k) => toggle("channels", k)} color="var(--brand)"
+                dots={data.by_channel.map((c, i) => (Number(c.amount) > 0 ? RING_COLORS[data.by_channel.filter((x, j) => j < i && Number(x.amount) > 0).length] : undefined) ?? "var(--pista)")} />
+            </div>
           </section>
         </div>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <section className="card" data-tablero>
             <div className="card-header flex-wrap gap-2">
               <h3 className="card-title"><Tr>Clientes que más compraron</Tr></h3>
-              <span className="text-xs text-muted">{basis}</span>
+              <span className="text-xs text-muted">{concentration !== null && <span data-testid="concentracion"><Tr>Los 5 primeros</Tr>: <b className="num font-medium text-ink">{concentration} %</b> · </span>}{basis}</span>
             </div>
             <div className="p-4">
               <div className="scroll-lista max-h-[24.5rem]" data-testid="lista-con-barra">
@@ -272,7 +345,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
           </section>
           <section className="card" data-tablero>
             <div className="card-header"><h3 className="card-title"><Tr>Ventas facturadas por zona</Tr></h3></div>
-            <div className="p-3"><div className="scroll-lista max-h-[24.5rem]"><PickBars title={t("Ventas facturadas por zona")} items={data.by_zone} picked={filters.zones} onToggle={(k) => toggle("zones", k)} color="var(--accent)" /></div></div>
+            <div className="p-3"><div className="scroll-lista max-h-[24.5rem]"><PickBars title={t("Ventas facturadas por zona")} items={data.by_zone} picked={filters.zones} onToggle={(k) => toggle("zones", k)} color="var(--accent)" tone="oliva" /></div></div>
           </section>
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
@@ -297,7 +370,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
             <span className="text-xs text-muted"><Tr>Vendedor de SAP y su usuario del CRM</Tr></span>
           </div>
           <div className="p-4">
-            <div className="scroll-lista max-h-[22rem]" data-testid="lista-con-barra"><SalesBySeller items={data.by_seller ?? []} basis={basis} picked={filters.sellers} onToggle={(k) => toggle("sellers", k)} /></div>
+            <div className="scroll-lista max-h-[22rem]" data-testid="lista-con-barra"><SalesBySeller items={data.by_seller ?? []} basis={basis} picked={filters.sellers} onToggle={(k) => toggle("sellers", k)} goals={sellerGoals} /></div>
             {unlinked.length > 0 && (
               <p className="mt-3 text-xs text-muted" data-testid="vendedores-sin-relacionar">
                 {unlinked.length} {t(unlinked.length === 1 ? "vendedor de SAP sin relacionar con un usuario del CRM" : "vendedores de SAP sin relacionar con un usuario del CRM")}.{" "}

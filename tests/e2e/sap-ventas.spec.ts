@@ -74,6 +74,11 @@ test.describe("ventas reales de SAP", () => {
     await expect(ventas.getByRole("heading", { name: "Ventas reales (SAP)" })).toBeVisible();
     // 5 + 3 + 2,5 − 0,5 + 4 = 14 millones: «Excluido», la nota crédito y la venta de Exterior cuentan.
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
+    // Sala de mando: fichas de telemetría (venta, crecimiento, clientes y factura promedio) y un anillo por canal.
+    const telemetria = ventas.getByTestId("telemetria");
+    await expect(telemetria).toContainText("Ventas facturadas");
+    await expect(telemetria).toContainText("Factura promedio");
+    await expect(ventas.getByTestId("anillos-canal").locator("circle.anillo")).toHaveCount(2);
     const grupo = cliente(ventas, /MAXI S A S/);
     await expect(grupo).toContainText("2 sucursales");
     await expect(ventas.getByText("MAXI S A S ACACIAS")).toHaveCount(0);

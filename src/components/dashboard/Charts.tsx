@@ -232,7 +232,8 @@ export function ColumnChart({ items, format, trend, barLabel }: {
           {items.map((d, i) => {
             const m = mark(d.value, i);
             return (
-              <div key={d.key} className="group relative flex h-full flex-1 items-end justify-center" data-marca={m ?? undefined}>
+              <div key={d.key} className="group relative flex h-full flex-1 items-end justify-center" data-marca={m ?? undefined}
+                data-parcial={trend?.skipLast && i === items.length - 1 ? "" : undefined}>
                 <div className="chart-carril" aria-hidden />
                 <div className="chart-crece-y relative w-full max-w-6 rounded-t-[4px] bg-brand transition-opacity group-hover:opacity-80" style={{ height: `${(d.value / max) * 100}%`, "--i": i } as React.CSSProperties} />
                 {barLabel && d.value > 0 && (

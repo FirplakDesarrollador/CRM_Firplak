@@ -148,7 +148,7 @@ test("Cuenta principal: la lista del buscador queda encima de la tarjeta Direcci
 });
 
 test("teclado: el primer Tab ofrece «Saltar al contenido», que lleva al contenido; el foco se ve con contraste", async ({ page }) => {
-  await page.goto("/indicadores");
+  await page.goto("/metas");
   await page.waitForLoadState("networkidle");
   await page.keyboard.press("Tab");
   const saltar = page.getByRole("link", { name: "Saltar al contenido" });

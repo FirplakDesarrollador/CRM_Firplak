@@ -90,3 +90,22 @@ test("el tamaño de la vista agranda o achica todo el CRM, y solo queda al guard
   await page.goto("/cuentas");
   expect(await base()).toEqual([null, "16px", "14px"]);
 });
+
+// Sala de mando: Indicadores se ve siempre oscuro, también con el tema claro; al salir, la app vuelve a su tema.
+test("Indicadores es una sala de mando oscura aunque el tema sea claro, y al salir vuelve el tema claro", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const fondo = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  await page.goto("/indicadores");
+  await expect(page.locator(".sala")).toBeVisible();
+  await expect.poll(fondo).toBe("rgb(4, 9, 15)");
+  // El texto es claro sobre el fondo oscuro y los controles del navegador también van en oscuro.
+  await expect.poll(() => page.getByRole("heading", { level: 1 }).evaluate((e) => getComputedStyle(e).color)).toBe("rgb(243, 249, 254)");
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
+  // El tema guardado no cambia: es solo esta pantalla.
+  expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBeNull();
+  // La barra de filtros de las ventas queda justo debajo de la cabecera de la app.
+  await expect.poll(() => page.locator(".sala").evaluate((e) => parseFloat(getComputedStyle(e).getPropertyValue("--sala-tope")))).toBeGreaterThan(40);
+  await page.getByRole("link", { name: "Metas" }).first().click();
+  await page.waitForURL(/metas/);
+  await expect.poll(fondo).toBe("rgb(255, 255, 255)");
+});
