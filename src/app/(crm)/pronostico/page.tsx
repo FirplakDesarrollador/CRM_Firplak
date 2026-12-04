@@ -160,7 +160,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   };
 
   return (
-    <div className={`sala space-y-4 ${mono.variable}`}>
+    <div className={`sala sala-pronostico space-y-4 ${mono.variable}`}>
       <SalaEfectos />
       {/* Título y periodo en una sola barra, que en PC se queda a la vista al recorrer los tableros. */}
       <div className="sala-filtros flex flex-wrap items-center justify-between gap-3" data-solo-pc>

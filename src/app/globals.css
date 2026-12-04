@@ -1956,6 +1956,12 @@ tr[data-peek] > td { background: var(--brand-soft); }
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
+/* Pronóstico: capas en colores de tablero de instrumentos, vivos sobre el azul noche (pedido de Luis). */
+.sala-pronostico {
+  --chart-commit: #45b8ff;
+  --chart-best: #b58cff;
+  --chart-projected: #ff9a2e;
+}
 /* En el celular la barra no se pega: ocuparía media pantalla. */
 @media (max-width: 767px) { .sala-filtros[data-solo-pc] { position: static; } }
 .sala .badge-info { background: rgba(159, 210, 242, 0.16); border: 1px solid var(--border-strong); color: var(--ice-hi); }
