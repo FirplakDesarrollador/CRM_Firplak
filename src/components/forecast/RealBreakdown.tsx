@@ -29,7 +29,7 @@ const pct = (part: number, whole: number) => {
 /** Barra con las capas de una fila, a la misma escala que las demás. */
 function Layers({ row, max, label }: { row: BreakdownRow; max: number; label: string }) {
   return (
-    <span className="flex h-3 gap-[2px]" role="img" aria-label={label}>
+    <span className="flex h-3 gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista, transparent)" }} role="img" aria-label={label}>
       {REAL_LAYERS.map((l) => (row[l.key] > 0
         ? <span key={l.key} className="h-full first:rounded-l-[3px] last:rounded-r-[3px]" style={{ width: `${(row[l.key] / max) * 100}%`, background: layerBackground(l) }} />
         : null))}

@@ -8,7 +8,9 @@ import { REAL_LAYERS, layerBackground, type RealDay } from "./real-layers";
 import { niceScale } from "./scale";
 
 const PAD = { top: 30, right: 12, bottom: 44, left: 64 };
-const TOTAL = "var(--text)"; // la línea del total va en la tinta de la app, sobre los colores de siempre
+// La línea del total: en la sala de mando, luz de hielo; fuera de ella, la tinta de la app.
+const TOTAL = "var(--ice-hi, var(--text))";
+const META = "var(--olive, var(--text))";
 
 type Bucket = { key: string; label: string; start: string; end: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 
@@ -75,7 +77,8 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
   const band = innerW / Math.max(1, buckets.length);
-  const barW = Math.max(6, Math.min(band * 0.46, 72));
+  // Columnas de cápsula, como las de Indicadores.
+  const barW = Math.max(6, Math.min(band * 0.46, 34));
   const x = (i: number) => PAD.left + band * i + band / 2;
   const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
   // El tramo donde cae hoy: hasta ahí la línea es real; después, proyección.
@@ -113,6 +116,12 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
               <stop offset="0" stopColor={TOTAL} stopOpacity={0.14} />
               <stop offset="1" stopColor={TOTAL} stopOpacity={0.02} />
             </linearGradient>
+            {/* Luz de la cápsula: clara por un lado y en sombra por el otro, sobre el color de cada capa. */}
+            <linearGradient id={`${id}-luz`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#fff" stopOpacity={0.3} />
+              <stop offset="0.45" stopColor="#fff" stopOpacity={0} />
+              <stop offset="1" stopColor="#000" stopOpacity={0.22} />
+            </linearGradient>
           </defs>
           {ticks.map((v) => (
             <g key={v}>
@@ -125,15 +134,24 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
           {hover !== null && <rect x={x(hover) - band / 2} y={PAD.top} width={band} height={innerH} fill="var(--text)" fillOpacity={0.05} rx={8} />}
           {buckets.map((b, i) => {
             let base = 0;
+            const alto = Math.max(0, y(0) - y(total(b)));
             return (
               <g key={b.key}>
-                {REAL_LAYERS.map((l) => {
-                  const v = b[l.key];
-                  if (v <= 0) return null;
-                  const top = y(base + v), height = Math.max(2, y(base) - top - (base > 0 ? 2 : 0));
-                  base += v;
-                  return <rect key={l.key} x={x(i) - barW / 2} y={top} width={barW} height={height} rx={Math.min(5, barW / 3, height / 2)} fill={l.color} />;
-                })}
+                {/* El carril: la cápsula vacía que la columna va llenando. */}
+                <rect x={x(i) - barW / 2} y={PAD.top} width={barW} height={innerH} rx={barW / 2} fill="var(--pista, transparent)" />
+                <clipPath id={`${id}-c${i}`}><rect x={x(i) - barW / 2} y={y(total(b))} width={barW} height={alto} rx={Math.min(barW / 2, alto / 2)} /></clipPath>
+                <g style={hover === i || i === todayIndex ? { filter: "drop-shadow(0 0 9px rgba(111, 192, 240, 0.5))" } : undefined}>
+                  <g clipPath={`url(#${id}-c${i})`} className="chart-pila" style={{ "--i": i } as React.CSSProperties}>
+                    {REAL_LAYERS.map((l) => {
+                      const v = b[l.key];
+                      if (v <= 0) return null;
+                      const top = y(base + v), height = Math.max(2, y(base) - top - (base > 0 ? 2 : 0));
+                      base += v;
+                      return <rect key={l.key} x={x(i) - barW / 2} y={top} width={barW} height={height} fill={l.color} />;
+                    })}
+                    <rect x={x(i) - barW / 2} y={y(total(b))} width={barW} height={alto} fill={`url(#${id}-luz)`} />
+                  </g>
+                </g>
                 <text x={x(i)} y={H - 24} fontSize={11} textAnchor="middle" fill={i === todayIndex ? "var(--text)" : "var(--muted)"} fontWeight={i === todayIndex ? 600 : 400}>{axisLabel(b)}</text>
                 {i === todayIndex && <text x={x(i)} y={H - 8} fontSize={10} textAnchor="middle" fill="var(--muted)">{t("Hoy")}</text>}
               </g>
@@ -141,12 +159,12 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
           })}
           {shownQuota ? (
             <g>
-              <line x1={PAD.left} x2={W - PAD.right} y1={y(shownQuota)} y2={y(shownQuota)} stroke="var(--text)" strokeOpacity={0.6} strokeWidth={1.25} strokeDasharray="5 4" />
-              <text x={PAD.left + 6} y={y(shownQuota) - 6} fontSize={11} fill="var(--muted)">{t("Meta")} {formatCompactCurrency(shownQuota)}</text>
+              <line x1={PAD.left} x2={W - PAD.right} y1={y(shownQuota)} y2={y(shownQuota)} stroke={META} strokeOpacity={0.9} strokeWidth={1.5} strokeDasharray="5 4" />
+              <text x={PAD.left + 6} y={y(shownQuota) - 6} fontSize={11} fill={META}>{t("Meta")} {formatCompactCurrency(shownQuota)}</text>
             </g>
           ) : null}
           {buckets.length > 1 && (
-            <g>
+            <g className="chart-total">
               {split > 0 && <polyline fill="none" stroke={TOTAL} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" points={buckets.slice(0, split + 1).map((_, i) => point(i)).join(" ")} />}
               {split < last && <polyline fill="none" stroke={TOTAL} strokeWidth={2.5} strokeDasharray="1 7" strokeLinejoin="round" strokeLinecap="round" points={buckets.slice(split).map((_, k) => point(split + k)).join(" ")} />}
             </g>

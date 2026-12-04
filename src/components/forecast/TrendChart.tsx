@@ -66,7 +66,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
           <li key={s.key} className="chart-pastilla"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{t(s.label)}
             {points.length > 0 && <span className="num font-semibold text-ink">{formatCompactCurrency(points[last][s.key])}</span>}</li>
         ))}
-        {quota > 0 && <li className="chart-pastilla"><span className="w-4 border-t-2 border-dashed border-ink" />{t("Meta")}
+        {quota > 0 && <li className="chart-pastilla"><span className="w-4 border-t-2 border-dashed" style={{ borderColor: "var(--olive, var(--text))" }} />{t("Meta")}
           <span className="num font-semibold text-ink">{formatCompactCurrency(quota)}</span></li>}
       </ul>
       <div className="relative" ref={box}>
@@ -92,7 +92,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
               textAnchor={points.length > 1 && i === 0 ? "start" : points.length > 1 && i === last ? "end" : "middle"}>{axisLabel(p)}</text>
           ))}
           {quota > 0 && (
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(quota)} y2={y(quota)} stroke="var(--text)" strokeWidth={1.5} strokeDasharray="5 4" />
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(quota)} y2={y(quota)} stroke="var(--olive, var(--text))" strokeWidth={1.5} strokeDasharray="5 4" />
           )}
           {/* Sombra bajo «Cerrado», la cifra principal: un degradado de su mismo color que se apaga hacia la base. */}
           <defs>

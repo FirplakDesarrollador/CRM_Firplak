@@ -128,14 +128,16 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
     { label: "Pipeline", value: r.pipeline, href: drill(r.user_id, "pipeline") },
   ];
   const composition = (r: ForecastRow) => (
-    <div className="relative flex h-3.5 gap-[2px]" role="img"
+    <div className="relative h-3.5" role="img"
       aria-label={`${t("Cerrado")} ${formatCompactCurrency(r.closed)}, ${t("Compromiso")} ${formatCompactCurrency(r.commit_amount)}, ${t("Mejor caso")} ${formatCompactCurrency(r.best_case)}${r.quota ? `, ${t("Meta")} ${formatCompactCurrency(r.quota)}` : ""}`}
       title={`${formatCurrency(r.closed)} · ${formatCurrency(r.commit_amount)} · ${formatCurrency(r.best_case)}`}>
-      {SEGMENTS.map((s) => {
-        const v = r[s.key];
-        return v > 0 ? <span key={s.key} className="h-full first:rounded-l-[4px] last:rounded-r-[4px]" style={{ width: `${(v / scaleMax) * 100}%`, background: s.color }} /> : null;
-      })}
-      {r.quota ? <span className="absolute -top-1 h-5.5 w-0.5 rounded bg-ink" style={{ left: `${Math.min(100, (r.quota / scaleMax) * 100)}%` }} /> : null}
+      <span className="absolute inset-0 flex gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista)" }}>
+        {SEGMENTS.map((s) => {
+          const v = r[s.key];
+          return v > 0 ? <span key={s.key} className="h-full" style={{ width: `${(v / scaleMax) * 100}%`, background: s.color }} /> : null;
+        })}
+      </span>
+      {r.quota ? <span className="absolute -top-1 h-5.5 w-0.5 rounded" style={{ left: `${Math.min(100, (r.quota / scaleMax) * 100)}%`, background: "var(--olive)", boxShadow: "0 0 6px var(--olive)" }} /> : null}
     </div>
   );
   // Pronóstico final con su origen; quien puede ajustar edita aquí mismo el valor.
@@ -189,6 +191,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
       </div>
       {error && <p className="error-text">{error.message}</p>}
 
+      <h2 className="sala-mono pt-1"><Tr>Pronóstico real · SAP</Tr></h2>
       {/* Lo real de SAP y su composición son las consultas pesadas: el resto de la página se muestra sin esperarlas. */}
       <Suspense key={`${type}/${start}`} fallback={<div className="skeleton h-[34rem] w-full" aria-busy="true" aria-label={t("Cargando el pronóstico real")} />}>
         <RealPart type={type} start={start} end={end} userId={user.id} seesAll={seesAll} locale={locale}
@@ -247,7 +250,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
             {SEGMENTS.map((s) => (
               <li key={s.key} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} /><Tr>{s.label}</Tr></li>
             ))}
-            <li className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded bg-ink" /><Tr>Meta</Tr></li>
+            <li className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded" style={{ background: "var(--olive)" }} /><Tr>Meta</Tr></li>
           </ul>
         </div>
         {rows.length === 0 ? (
@@ -551,12 +554,13 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
               <p className="text-xs text-muted"><Tr>De lo más seguro a lo menos</Tr></p>
             </div>
             {/* Una sola barra, de lo más seguro a lo menos, con la meta como marca. */}
-            <div className="relative mt-4 flex h-5 gap-[2px]" role="img"
+            <div className="relative mt-4 h-5" role="img"
               aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(real[l.key])}`).join(", ")}>
-              {REAL_LAYERS.map((l) => (real[l.key] > 0
-                ? <span key={l.key} className="h-full first:rounded-l-[5px] last:rounded-r-[5px]" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
-                : null))}
-              <span className="h-full min-w-0 flex-1 rounded-r-[5px]" style={{ background: "var(--pista)" }} />
+              <span className="absolute inset-0 flex gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista)" }}>
+                {REAL_LAYERS.map((l) => (real[l.key] > 0
+                  ? <span key={l.key} className="h-full" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
+                  : null))}
+              </span>
               {realQuota ? <span className="absolute -top-1 h-7 w-0.5 rounded" style={{ left: `${Math.min(100, (realQuota / realScale) * 100)}%`, background: "var(--olive)", boxShadow: "0 0 6px var(--olive)" }} title={t("Meta")} /> : null}
             </div>
             <dl className="mt-4 grid gap-3 sm:grid-cols-2">

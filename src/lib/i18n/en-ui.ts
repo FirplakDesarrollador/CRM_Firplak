@@ -1393,6 +1393,7 @@ export const UI_EN: Record<string, string> = {
   "Pronóstico con lo real de SAP": "Forecast with SAP actuals",
   "Lo tuyo": "Yours",
   "Pronóstico del periodo": "Period forecast",
+  "Pronóstico real · SAP": "Actual forecast · SAP",
   "De qué está hecho el pronóstico": "What the forecast is made of",
   "De lo más seguro a lo menos": "From most to least certain",
   "Cómo se llega al cierre": "How the period closes",

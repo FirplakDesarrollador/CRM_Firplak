@@ -1956,6 +1956,12 @@ tr[data-peek] > td { background: var(--brand-soft); }
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
+/* Gráficas de Pronóstico: las columnas suben como las de Indicadores y las líneas llevan su luz. */
+@media (prefers-reduced-motion: no-preference) {
+  .chart-pila { transform-box: fill-box; transform-origin: bottom; animation: chart-sube 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 45ms) backwards; }
+}
+.sala .chart-total,
+.sala .chart-traza { filter: drop-shadow(0 0 5px rgba(159, 210, 242, 0.45)); }
 /* Pronóstico: capas en colores de tablero de instrumentos, vivos sobre el azul noche (pedido de Luis). */
 .sala-pronostico {
   --chart-commit: #45b8ff;
