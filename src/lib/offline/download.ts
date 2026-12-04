@@ -1,4 +1,4 @@
-// «Preparar el día»: baja al dispositivo lo que el asesor consulta sin señal y deja lista la pantalla que lo
+// «Preparar la semana»: baja al dispositivo lo que el asesor consulta sin señal y deja lista la pantalla que lo
 // muestra, para que abra aunque la app arranque sin internet.
 
 import { purgeSent, saveSnapshot, SHELL_CACHE } from "./store";

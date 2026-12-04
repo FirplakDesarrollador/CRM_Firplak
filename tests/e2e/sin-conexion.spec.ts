@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ingresar, sesion, USUARIOS } from "./ayuda";
 import { staticAssets } from "../../src/lib/offline/download";
 
-// Modo sin conexión, parte A: «Preparar el día» baja al dispositivo los clientes, la agenda y los precios del
+// Modo sin conexión, parte A: «Preparar la semana» baja al dispositivo los clientes, la agenda y los precios del
 // asesor, y la pantalla «Consulta sin señal» los muestra sin pedirle nada al servidor.
 //
 // Estas pruebas corren sobre el servidor de desarrollo, donde una página no termina de cargar si el servidor no
@@ -35,6 +35,22 @@ const descargado = (page: Page) =>
     };
   }), [BASE, ALMACEN]);
 
+/** Hace que lo descargado en este navegador parezca bajado hace tantos días. */
+const descargadoHace = (page: Page, dias: number) =>
+  page.evaluate(([base, almacen, atras]) => new Promise<void>((resolve, reject) => {
+    const abrir = indexedDB.open(base as string);
+    abrir.onerror = () => reject(abrir.error);
+    abrir.onsuccess = () => {
+      const db = abrir.result;
+      const tx = db.transaction(almacen as string, "readwrite");
+      const store = tx.objectStore(almacen as string);
+      const meta = store.get("meta");
+      meta.onsuccess = () => store.put({ ...meta.result, savedAt: Date.now() - (atras as number) * 86_400_000 }, "meta");
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }), [BASE, ALMACEN, dias] as const);
+
 /** Archivos de la pantalla guardados para abrirla sin red. */
 const pantallaGuardada = (page: Page) =>
   page.evaluate(async (base) => ((await caches.has(base)) ? (await (await caches.open(base)).keys()).length : 0), BASE);
@@ -43,7 +59,7 @@ const tarjeta = (page: Page) => page.getByRole("region", { name: "Consulta sin s
 
 async function prepararElDia(page: Page) {
   await expect(tarjeta(page).getByText("Descarga tus clientes, agenda y precios para consultarlos sin señal.")).toBeVisible();
-  await tarjeta(page).getByRole("button", { name: "Preparar el día" }).click();
+  await tarjeta(page).getByRole("button", { name: "Preparar la semana" }).click();
   await expect(tarjeta(page).getByText(/^Descargado hoy, /)).toBeVisible();
   await expect(tarjeta(page).getByText(/^\d+ clientes? · \d+ actividad(es)? · \d+ productos?$/)).toBeVisible();
   // Con la descarga de hoy, el botón pasa a ser solo «Actualizar».
@@ -133,6 +149,36 @@ test.describe("asesora", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Consulta sin señal" })).toBeVisible();
     await context.setOffline(false);
   });
+
+  test("la copia sirve toda la semana, el domingo se empieza de nuevo y con red se actualiza sola", async ({ page }) => {
+    await page.goto("/inicio");
+    await prepararElDia(page);
+
+    // Mientras no haya cómo descargar, la tarjeta dice de cuándo es la copia que quedó.
+    await page.route("**/api/sin-conexion/descarga", (route) => route.abort());
+    const hoy = new Date(Date.now() - 5 * 3_600_000).getUTCDay(); // día de la semana en Colombia; 0 es domingo
+    if (hoy !== 0) {
+      // De ayer, en la misma semana: sigue sirviendo y solo se ofrece actualizarla.
+      await descargadoHace(page, 1);
+      await page.reload();
+      await expect(tarjeta(page).getByText(/^Descargado ayer, /)).toBeVisible();
+      await expect(tarjeta(page).getByRole("button", { name: "Actualizar" })).toBeEnabled();
+      await expect(tarjeta(page).getByText("Actualiza antes de salir.")).toHaveCount(0);
+    }
+    // De la semana pasada: hay que prepararla otra vez. La actualización sola falló sin interrumpir con avisos.
+    await descargadoHace(page, 8);
+    await page.reload();
+    await expect(tarjeta(page).getByText("Actualiza antes de salir.")).toBeVisible();
+    await expect(tarjeta(page).getByRole("button", { name: "Preparar la semana" })).toBeEnabled();
+    await expect(tarjeta(page).getByRole("alert")).toHaveCount(0);
+    expect((await descargado(page))?.clientes).toBeGreaterThanOrEqual(3);
+
+    // Con red, al abrir se actualiza sola: nadie tiene que acordarse del botón.
+    await page.unroute("**/api/sin-conexion/descarga");
+    await page.reload();
+    await expect(tarjeta(page).getByText(/^Descargado hoy, /)).toBeVisible();
+    await expect(tarjeta(page).getByRole("button", { name: "Actualizar" })).toBeEnabled();
+  });
 });
 
 test("una pantalla guardada a medias se completa sola al volver a entrar con red", async ({ page }) => {
@@ -163,7 +209,7 @@ test.describe("administrador", () => {
 
   test("la agenda y las oportunidades quedan descargadas; lo de otra persona se borra al entrar", async ({ page }) => {
     await page.goto("/sin-conexion");
-    await expect(page.getByText("Aún no has preparado el día en este dispositivo.")).toBeVisible();
+    await expect(page.getByText("Aún no has preparado la semana en este dispositivo.")).toBeVisible();
     await prepararElDia(page);
 
     const panel = page.locator("#panel-sin-conexion");
@@ -195,7 +241,7 @@ test.describe("administrador", () => {
     }), [BASE, ALMACEN]);
     expect((await descargado(page))?.userId).toBe("otra-persona");
     await page.goto("/inicio");
-    await expect(tarjeta(page).getByRole("button", { name: "Preparar el día" })).toBeVisible();
+    await expect(tarjeta(page).getByRole("button", { name: "Preparar la semana" })).toBeVisible();
     await expect(tarjeta(page).getByRole("link", { name: "Modo Offline" })).toHaveCount(0);
     await expect.poll(() => descargado(page)).toBeNull();
   });

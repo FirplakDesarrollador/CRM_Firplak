@@ -1024,26 +1024,26 @@ export const UI_EN: Record<string, string> = {
   "Hay un borrador de este registro guardado en este dispositivo, pero el registro cambió después.":
     "There's a draft of this record saved on this device, but the record has changed since.",
   "Recuperar borrador": "Restore draft", "Descartar borrador": "Discard draft",
-  // Modo sin conexión: preparar el día y consulta sin señal.
-  "Preparar el día": "Prepare the day", "Actualizar": "Update", "Descargando…": "Downloading…",
+  // Modo sin conexión: preparar la semana y consulta sin señal.
+  "Preparar la semana": "Prepare the week", "Actualizar": "Update", "Descargando…": "Downloading…",
   "Descargado hoy": "Downloaded today", "Descargado ayer": "Downloaded yesterday", "Descargado el": "Downloaded on",
   cliente: "customer", clientes: "customers", actividad: "activity", actividades: "activities", producto: "product", productos: "products",
   "Actualiza antes de salir.": "Update before you head out.",
   "Descarga tus clientes, agenda y precios para consultarlos sin señal.": "Download your customers, agenda and prices to look them up without signal.",
   "Necesitas conexión para descargar.": "You need a connection to download.",
   "Modo Offline": "Offline mode", "Comparten clientes": "Share customers", "y negocios": "and deals", "Con «y negocios» ven además las oportunidades, cotizaciones, pedidos y actividades: es lo que necesita un promotor para apoyar a su ejecutivo.": "With “and deals” they also see opportunities, quotes, orders and activities: what a promoter needs to support their account executive.", "Con «Comparten clientes», quienes tienen ese rol o uno que depende de él ven entre sí los clientes, contactos y prospectos, sin poder modificarlos.": "With “Share customers”, people with that role or one below it see each other's accounts, contacts and leads, without being able to change them.", "ya existe y está a cargo de": "already exists and is handled by", "otra persona": "someone else", "Clientes a cargo de otras personas": "Customers handled by other people", "Ya existen en el CRM. No puedes abrirlos; si necesitas trabajar con uno, pide que te agreguen a su equipo.": "They already exist in the CRM. You can't open them; if you need to work with one, ask to be added to its team.", "A cargo de": "Handled by", Completar: "Complete", Reprogramar: "Reschedule", Deshacer: "Undo", "Nueva fecha": "New date", "Nueva fecha y hora": "New date and time", "Reprogramar para": "Reschedule to", "No se pudo guardar en este dispositivo.": "It couldn't be saved on this device.", "La actividad ya no existe en el CRM o ya no tienes acceso a ella.": "The activity no longer exists in the CRM or you no longer have access to it.", "Lo descargado": "Downloaded data",
-  "Tu sesión venció.": "Your session expired.", "Inicia sesión": "Sign in", "para preparar el día.": "to prepare the day.",
+  "Tu sesión venció.": "Your session expired.", "Inicia sesión": "Sign in", "para preparar la semana.": "to prepare the week.",
   "No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.": "The download failed. Check your connection and try again.",
   "Los datos quedaron en este dispositivo, pero la pantalla para verlos sin señal no se guardó. Vuelve a intentarlo.":
     "The data is on this device, but the screen to view it without signal wasn't saved. Try again.",
   "Consulta sin señal": "Offline lookup", "Sin señal": "No signal", "Volver al CRM": "Back to the CRM", "Iniciar sesión": "Sign in",
-  "Tu sesión se cerró y lo descargado en este dispositivo se borró. Inicia sesión para volver a preparar el día.":
-    "You were signed out and the data downloaded to this device was deleted. Sign in to prepare the day again.",
-  "Aún no has preparado el día en este dispositivo.": "You haven't prepared the day on this device yet.",
-  "Toca «Preparar el día» para descargar tus clientes, tu agenda y los precios. Después podrás consultarlos aquí aunque no tengas señal.":
-    "Tap “Prepare the day” to download your customers, your agenda and the prices. After that you can look them up here even without signal.",
-  "Cuando vuelvas a tener conexión, toca «Preparar el día» para descargar tus clientes, tu agenda y los precios.":
-    "When you're back online, tap “Prepare the day” to download your customers, your agenda and the prices.",
+  "Tu sesión se cerró y lo descargado en este dispositivo se borró. Inicia sesión para volver a preparar la semana.":
+    "You were signed out and the data downloaded to this device was deleted. Sign in to prepare the week again.",
+  "Aún no has preparado la semana en este dispositivo.": "You haven't prepared the week on this device yet.",
+  "Toca «Preparar la semana» para descargar tus clientes, tu agenda y los precios. Después podrás consultarlos aquí aunque no tengas señal.":
+    "Tap “Prepare the week” to download your customers, your agenda and the prices. After that you can look them up here even without signal.",
+  "Cuando vuelvas a tener conexión, toca «Preparar la semana» para descargar tus clientes, tu agenda y los precios.":
+    "When you're back online, tap “Prepare the week” to download your customers, your agenda and the prices.",
   Contactos: "Contacts", Clientes: "Customers", "Ver cliente": "View customer", "Sin fecha": "No date", "Mañana": "Tomorrow",
   "No tienes actividades pendientes ni reuniones en los próximos 7 días.": "You have no pending activities or meetings in the next 7 days.",
   "Buscar cliente por nombre, NIT o ciudad": "Search customers by name, tax ID or city",
@@ -1122,7 +1122,7 @@ export const UI_EN: Record<string, string> = {
   "Registros creados sin señal que no han llegado al CRM": "Records created offline that have not reached the CRM",
   // Modo sin conexión, parte C: cotizaciones
   "Tu cotización llegó al CRM con los precios que cotizaste. El precio de lista de algunos productos cambió desde tu descarga: esas líneas quedaron marcadas.": "Your quote reached the CRM with the prices you quoted. The list price of some products changed since your download: those lines were flagged.",
-  "Para cotizar sin señal primero hay que preparar el día: así quedan en este dispositivo los productos y sus precios.": "To quote without signal you first need to prepare the day: that saves the products and their prices on this device.",
+  "Para cotizar sin señal primero hay que preparar la semana: así quedan en este dispositivo los productos y sus precios.": "To quote without signal you first need to prepare the week: that saves the products and their prices on this device.",
   "Cotizar": "Quote",
   "Cotizaciones hechas sin señal": "Quotes made without signal",
   "Ver cotización": "View quote",

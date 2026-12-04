@@ -85,7 +85,7 @@ test("la barra inferior reemplaza al menú y «Más» abre los demás módulos",
 test("sin señal, tocar una sección de la barra inferior abre lo descargado", async ({ page, context }) => {
   await page.goto("/inicio");
   const tarjeta = page.getByRole("region", { name: "Consulta sin señal" });
-  await tarjeta.getByRole("button", { name: "Preparar el día" }).click();
+  await tarjeta.getByRole("button", { name: "Preparar la semana" }).click();
   await expect(tarjeta.getByText(/^Descargado hoy, /)).toBeVisible();
   // La pantalla queda guardada con sus archivos, y el service worker ya atiende esta página.
   // (el HTML de la pantalla es lo último que se guarda, después de sus archivos).

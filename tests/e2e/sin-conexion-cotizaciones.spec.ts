@@ -38,7 +38,7 @@ const bandeja = (page: Page) =>
 
 /**
  * Cambia, en lo descargado en este navegador, el precio de un producto en una lista: así el dispositivo queda
- * con un precio viejo, como cuando la lista cambia en el CRM después de «Preparar el día».
+ * con un precio viejo, como cuando la lista cambia en el CRM después de «Preparar la semana».
  */
 const precioDescargado = (page: Page, referencia: string, lista: string, precio: number) =>
   page.evaluate(([base, ref, nombre, valor]) => new Promise<number>((resolve, reject) => {
@@ -74,7 +74,7 @@ const cotizacion = (page: Page) => page.getByRole("main");
 /** Descarga el día y deja abierta la pantalla «Consulta sin señal». */
 async function prepararYAbrir(page: Page) {
   await page.goto("/sin-conexion");
-  await tarjeta(page).getByRole("button", { name: /^(Preparar el día|Actualizar)$/ }).click();
+  await tarjeta(page).getByRole("button", { name: /^(Preparar la semana|Actualizar)$/ }).click();
   await expect(tarjeta(page).getByText(/^Descargado hoy, /)).toBeVisible();
   await expect(page.getByRole("tab", { name: /Agenda/ })).toBeVisible();
 }

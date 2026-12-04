@@ -1,4 +1,4 @@
-// Lo que «Preparar el día» deja en el dispositivo para consultar sin señal. La forma es la que devuelve
+// Lo que «Preparar la semana» deja en el dispositivo para consultar sin señal. La forma es la que devuelve
 // public.offline_snapshot() (supabase/migrations/20261206000100_offline_snapshot.sql).
 
 export type OfflineAccount = {

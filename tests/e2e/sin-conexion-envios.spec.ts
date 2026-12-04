@@ -46,7 +46,7 @@ const guardar = (page: Page) => page.getByRole("button", { name: "Guardar", exac
 /** Descarga el día y deja abierta la pantalla «Consulta sin señal». */
 async function prepararYAbrir(page: Page) {
   await page.goto("/sin-conexion");
-  await tarjeta(page).getByRole("button", { name: /^(Preparar el día|Actualizar)$/ }).click();
+  await tarjeta(page).getByRole("button", { name: /^(Preparar la semana|Actualizar)$/ }).click();
   await expect(tarjeta(page).getByText(/^Descargado hoy, /)).toBeVisible();
   await expect(page.getByRole("tab", { name: /Agenda/ })).toBeVisible();
 }

@@ -33,7 +33,7 @@ const panel = (page: Page) => page.locator("#panel-sin-conexion");
 const dia = (dias = 0) => new Date(Date.now() - 5 * 3600000 + dias * 86400000).toISOString().slice(0, 10);
 
 async function descargar(page: Page) {
-  await tarjeta(page).getByRole("button", { name: /^(Preparar el día|Actualizar)$/ }).click();
+  await tarjeta(page).getByRole("button", { name: /^(Preparar la semana|Actualizar)$/ }).click();
   await expect(tarjeta(page).getByText(/^Descargado hoy, /)).toBeVisible();
 }
 

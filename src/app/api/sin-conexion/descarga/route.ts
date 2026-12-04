@@ -5,7 +5,7 @@ import { getObjectDef } from "@/lib/records/data";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * «Preparar el día»: lo que el asesor consulta sin señal (sus clientes, contactos, oportunidades abiertas y
+ * «Preparar la semana»: lo que el asesor consulta sin señal (sus clientes, contactos, oportunidades abiertas y
  * agenda, con el catálogo y los precios), tal como está en este momento. Lo guarda el dispositivo.
  */
 export async function GET() {

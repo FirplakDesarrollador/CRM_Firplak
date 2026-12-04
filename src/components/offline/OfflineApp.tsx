@@ -209,7 +209,7 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
         )}
         {signedOut ? (
           <>
-            <Alert tone="warning">{t("Tu sesión se cerró y lo descargado en este dispositivo se borró. Inicia sesión para volver a preparar el día.")}</Alert>
+            <Alert tone="warning">{t("Tu sesión se cerró y lo descargado en este dispositivo se borró. Inicia sesión para volver a preparar la semana.")}</Alert>
             <a href="/login" className="btn btn-primary self-start"><LogIn size={15} aria-hidden="true" /> {t("Iniciar sesión")}</a>
           </>
         ) : form && userId ? (
@@ -231,7 +231,7 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
               <OfflineQuoteForm key={route.edit ?? "nueva"} userId={userId} snapshot={merged} outbox={items} editing={editing} client={fromClient} />
             ) : (
               <>
-                <Alert tone="info">{t("Para cotizar sin señal primero hay que preparar el día: así quedan en este dispositivo los productos y sus precios.")}</Alert>
+                <Alert tone="info">{t("Para cotizar sin señal primero hay que preparar la semana: así quedan en este dispositivo los productos y sus precios.")}</Alert>
                 <button type="button" className="btn self-start" onClick={closeForm}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
               </>
             )
@@ -272,11 +272,11 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
             {ready && !merged && (
               <>
                 <div className="card px-5 py-10 text-center">
-                  <p className="font-semibold">{t("Aún no has preparado el día en este dispositivo.")}</p>
+                  <p className="font-semibold">{t("Aún no has preparado la semana en este dispositivo.")}</p>
                   <p className="mx-auto mt-1 max-w-md text-sm text-muted">
                     {online
-                      ? t("Toca «Preparar el día» para descargar tus clientes, tu agenda y los precios. Después podrás consultarlos aquí aunque no tengas señal.")
-                      : t("Cuando vuelvas a tener conexión, toca «Preparar el día» para descargar tus clientes, tu agenda y los precios.")}
+                      ? t("Toca «Preparar la semana» para descargar tus clientes, tu agenda y los precios. Después podrás consultarlos aquí aunque no tengas señal.")
+                      : t("Cuando vuelvas a tener conexión, toca «Preparar la semana» para descargar tus clientes, tu agenda y los precios.")}
                   </p>
                 </div>
                 {/* Sin descarga (se borró o es de antes), lo que quedó sin enviar se sigue viendo. */}
