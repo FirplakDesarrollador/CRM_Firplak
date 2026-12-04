@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -6,6 +7,8 @@ import { elapsedFraction, periodEnd, periodLabel, periodStart, type GoalPeriodTy
 import { getLocale, getT } from "@/lib/i18n/server";
 import { loadSalesSummary, type SalesMarket } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
+import { can } from "@/lib/permissions";
+import { getCurrentUser } from "@/lib/session";
 import type { Currency } from "@/lib/sap/currency";
 import { Tr } from "@/components/ui/Tr";
 import { Aro, goalTone } from "./Aro";
@@ -33,6 +36,50 @@ function reading(g: GoalRow, currency: Currency) {
   const inCop = g.currency === "USD" && currency === "COP" && g.target_cop !== null && g.target_cop !== undefined;
   return inCop ? { actual: Number(g.actual_cop ?? 0), target: Number(g.target_cop), fmt: formatCompactCurrency, usd: false }
     : { actual: g.actual, target: g.target, fmt: g.currency === "USD" ? formatCompactUsd : formatCompactCurrency, usd: g.currency === "USD" };
+}
+
+type ForecastBundle = {
+  days: { invoiced: number; orders: number; deliveries: number; opportunities: number; projected: number }[];
+  breakdown: { dimension: string; invoiced: number; backlog: number; opportunities: number; projected: number }[];
+};
+
+/**
+ * Con cuánto cierra el mes: el pronóstico de la página Pronóstico (lo facturado, más los pedidos y entregas por
+ * facturar, las oportunidades abiertas y la proyección estadística), para la misma persona y el mismo mercado.
+ * Va aparte porque su consulta es la más lenta de la tarjeta: el resto se muestra sin esperarla.
+ */
+async function CloseForecast({ monthStart, owner, market, usd, billedUsd, target }: {
+  monthStart: string; owner: string | null; market: SalesMarket;
+  /** Se lee en dólares: lo facturado va a la TRM de cada factura (`billedUsd`) y lo que falta, a la TRM de hoy. */
+  usd: boolean; billedUsd: number; target: number;
+}) {
+  const [user, supabase] = await Promise.all([getCurrentUser(), createClient()]);
+  const seesAll = Boolean(user) && (user!.access.isAdmin || can(user!.access, "opportunities", "view_all"));
+  const person = owner ?? (seesAll ? null : user?.id ?? null);
+  const [{ data }, rate] = await Promise.all([
+    supabase.rpc("forecast_real_bundle", {
+      p_period_type: "month", p_period_start: monthStart, ...(person ? { p_user: person } : {}),
+      ...(market ? { p_market: market === "international" ? "internacional" : "nacional" } : {}),
+    }),
+    usd ? supabase.rpc("exchange_rate_on", { p_currency: "USD" }).then((r) => Number(r.data ?? 0)) : Promise.resolve(0),
+  ]);
+  const bundle = data as unknown as ForecastBundle | null;
+  let value: number | null = null;
+  if (bundle) {
+    // Sin mercado, el total del periodo (el titular de Pronóstico); con mercado, su parte en la composición.
+    const parts = market
+      ? bundle.breakdown.filter((r) => r.dimension === "channel").map((r) => ({ invoiced: Number(r.invoiced), rest: Number(r.backlog) + Number(r.opportunities) + Number(r.projected) }))
+      : bundle.days.map((r) => ({ invoiced: Number(r.invoiced), rest: Number(r.orders) + Number(r.deliveries) + Number(r.opportunities) + Number(r.projected) }));
+    const invoiced = parts.reduce((n, r) => n + r.invoiced, 0), rest = parts.reduce((n, r) => n + r.rest, 0);
+    value = !usd ? invoiced + rest : rate > 0 ? billedUsd + rest / rate : null;
+  }
+  const href = `/pronostico?${new URLSearchParams({ tipo: "month", inicio: monthStart, ...(market ? { mercado: market === "international" ? "internacional" : "nacional" } : {}) })}`;
+  return (
+    <Link href={href} className="num text-lg font-medium hover:underline" data-testid="pronostico-cierre"
+      style={target > 0 && value !== null ? { color: value >= target ? "var(--olive)" : "var(--amber)" } : undefined}>
+      {value === null ? "—" : (usd ? formatCompactUsd : formatCompactCurrency)(value)}
+    </Link>
+  );
 }
 
 /** La meta que manda en la sala: la de ventas facturadas (SAP) si existe; si no, la de ventas ganadas. */
@@ -136,7 +183,6 @@ export async function Mision({ type, start, rows, userId, owner, market = null, 
   const money = paceUsd ? formatCompactUsd : formatCompactCurrency;
   const billed = Number((paceUsd ? month?.total_usd : month?.total) ?? 0);
   const done = workdays(monthStart, today), all = workdays(monthStart, monthEnd), left = all - done;
-  const projection = done > 0 ? (billed / done) * all : null;
   // La meta del mes que aplica al mercado: la del exterior es la que está en USD; fuera de él, la de pesos.
   const monthGoal = goalFor(((monthGoals ?? []) as GoalRow[]).filter((g) => g.metric === "invoiced_amount" && (userId ? g.user_id === userId : g.user_id === null)
     && (intl ? g.currency === "USD" : g.currency !== "USD")), market);
@@ -180,10 +226,10 @@ export async function Mision({ type, start, rows, userId, owner, market = null, 
             <p className="sala-mono"><Tr>Ritmo de</Tr> {monthName} · <Tr>facturación de SAP</Tr></p>
             <p className="sala-fila"><span className="text-sm text-ink-2"><Tr>Facturado en el mes</Tr></span><span className="num text-lg font-medium">{money(billed)}</span></p>
             <p className="sala-fila">
-              <span className="text-sm text-ink-2"><Tr>Proyección de cierre</Tr></span>
-              <span className="num text-lg font-medium" style={monthTarget > 0 && projection !== null ? { color: projection >= monthTarget ? "var(--olive)" : "var(--amber)" } : undefined}>
-                {projection === null ? "—" : money(projection)}
-              </span>
+              <span className="text-sm text-ink-2"><Tr>Pronóstico de cierre</Tr></span>
+              <Suspense fallback={<span className="skeleton h-6 w-20" aria-hidden />}>
+                <CloseForecast monthStart={monthStart} owner={owner} market={market} usd={paceUsd} billedUsd={billed} target={monthTarget} />
+              </Suspense>
             </p>
             {monthTarget > 0 && (
               <>
@@ -195,6 +241,7 @@ export async function Mision({ type, start, rows, userId, owner, market = null, 
               </>
             )}
             <p className="text-xs text-muted">
+              <Tr>Pronóstico de cierre: lo facturado, más pedidos y entregas por facturar, oportunidades y proyección estadística.</Tr>{" "}
               {done} <Tr>de</Tr> {all} <Tr>días hábiles del mes (lunes a viernes, sin descontar festivos).</Tr>
               {monthTarget <= 0 && <> <Tr>{intl ? "Sin meta del exterior (en USD) para este mes." : "Sin meta de ventas facturadas para este mes."}</Tr></>}
             </p>

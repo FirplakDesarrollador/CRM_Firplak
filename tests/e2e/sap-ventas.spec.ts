@@ -501,6 +501,19 @@ test.describe("ventas reales de SAP", () => {
       await page.goto("/indicadores?periodo=this_month&mercado=internacional&moneda=cop");
       await expect(mision).toContainText("$15.2 M");
       await expect(mision.getByTestId("ritmo-mes")).toContainText("$8 M");
+
+      // El cierre del mes es el pronóstico de la página Pronóstico, no una regla de tres con lo facturado: lleva a
+      // ella y, sin mercado elegido, muestra su mismo total.
+      const cierre = mision.getByTestId("pronostico-cierre");
+      await expect(cierre).toHaveText(/^\$[\d.,]+ M$/);
+      await expect(cierre).toHaveAttribute("href", /\/pronostico\?tipo=month&inicio=\d{4}-\d{2}-01&mercado=internacional$/);
+      await page.goto("/indicadores?periodo=this_month");
+      await expect(cierre).toHaveText(/^\$[\d.,]+ M$/);
+      const enIndicadores = (await cierre.innerText()).trim();
+      await cierre.click();
+      await expect(page).toHaveURL(/\/pronostico\?tipo=month/);
+      const enPronostico = (await page.getByTestId("pronostico-real").innerText()).replace(/Millones COP|Million COP/i, "").trim();
+      expect(enIndicadores).toBe("$" + enPronostico + " M");
     } finally {
       await guardarMetas("", "").catch(() => {});
       await page.context().close();
