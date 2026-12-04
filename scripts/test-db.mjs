@@ -3348,6 +3348,9 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   // Metas en USD: la del mercado internacional. Se mide con la venta al exterior en dólares; su lectura en pesos es la
   // meta por la TRM de presupuesto del año contra lo facturado en pesos.
   const anio = `${y}-01-01`;
+  // Las TRM de presupuesto de 2026 y 2027 llegan cargadas por migración; la prueba usa la suya.
+  assert.deepEqual((await q(`select year from budget_rates order by year`)).map((r) => r.year), [2026, 2027]);
+  await q(`delete from budget_rates`);
   await assert.rejects(as(rep, () => q(`insert into budget_rates (year, rate) values (${y}, 1)`)), /row-level security/);
   await as(admin, () => q(`insert into budget_rates (year, rate) values (${y}, 3800)`));
   await assert.rejects(q(`insert into sales_goals (user_id, metric, period_type, period_start, target, currency) values (null, 'won_amount', 'year', $1, 5, 'USD')`, [anio]), /sales_goals_usd_invoiced/);
