@@ -4622,6 +4622,44 @@ export type Database = {
         Relationships: [
         ]
       }
+      sap_sales_cache: {
+        Row: {
+          created_at: string
+          key: string
+          result: Json
+          version: number
+        }
+        Insert: {
+          created_at?: string
+          key: string
+          result: Json
+          version: number
+        }
+        Update: {
+          created_at?: string
+          key?: string
+          result?: Json
+          version?: number
+        }
+        Relationships: [
+        ]
+      }
+      sap_sales_cache_version: {
+        Row: {
+          id: boolean
+          version: number
+        }
+        Insert: {
+          id?: boolean
+          version?: number
+        }
+        Update: {
+          id?: boolean
+          version?: number
+        }
+        Relationships: [
+        ]
+      }
       sap_sales_months: {
         Row: {
           file_hash: string
@@ -6113,6 +6151,16 @@ export type Database = {
         }
         Returns: Json
       }
+      sap_customer_health_calc: {
+        Args: {
+          p_owner?: string
+          p_market?: string
+          p_filters?: Json
+          p_top?: number
+          p_ref?: string
+        }
+        Returns: Json
+      }
       sap_customer_root: {
         Args: {
           p_card_code: string
@@ -6174,6 +6222,14 @@ export type Database = {
           prev_usd: number
         }[]
       }
+      sap_sales_cache_put: {
+        Args: {
+          p_key: string
+          p_version: number
+          p_result: Json
+        }
+        Returns: undefined
+      }
       sap_sales_country: {
         Args: {
           p_country: string
@@ -6208,6 +6264,17 @@ export type Database = {
         }[]
       }
       sap_sales_dashboard: {
+        Args: {
+          p_from: string
+          p_to: string
+          p_top?: number
+          p_owner?: string
+          p_market?: string
+          p_filters?: Json
+        }
+        Returns: Json
+      }
+      sap_sales_dashboard_calc: {
         Args: {
           p_from: string
           p_to: string
@@ -6261,6 +6328,10 @@ export type Database = {
           d_from: number
           d_to: number
         }[]
+      }
+      sap_sales_scope_key: {
+        Args: never
+        Returns: string
       }
       sap_sales_sees_all: {
         Args: never

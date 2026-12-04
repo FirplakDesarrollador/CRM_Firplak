@@ -3373,6 +3373,82 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   await db.exec(`delete from sales_goals where metric = 'invoiced_amount'; delete from sap_sales where invoice in ('M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8'); delete from sap_sales_months where month = '${y}-01-01'; delete from sap_sellers where seller = 'VENDEDOR UNO';
                  delete from exchange_rates where source = 'Prueba';`);
 });
+
+await check('indicadores: el resultado ya calculado se guarda, se descarta cuando cambian los datos y nadie lo lee directo', async () => {
+  const y = new Date().getFullYear();
+  const linea = (factura, valor) => q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+    ('${y}-03-03', $1, 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN700-01', 'GUARDADO UNO', $2, 'BAÑO', 'Detallistas', 'N/A')`, [factura, valor]);
+  const total = async (quien) => Number((await as(quien, () => q(`select sap_sales_dashboard('${y}-03-01', '${y}-03-31') r`)))[0].r.total);
+  const guardados = () => count(`select count(*) n from sap_sales_cache`);
+  // Para ver si una respuesta salió de lo guardado, se le cambia el total a lo guardado.
+  const marcar = (valor) => q(`update sap_sales_cache set result = jsonb_set(result, '{total}', $1::jsonb)`, [String(valor)]);
+  await q(`delete from sap_sales_cache`);
+  await linea('K1', 1000);
+
+  // La primera consulta calcula y guarda; la segunda, igual, ya no calcula.
+  assert.equal(await total(admin), 1000);
+  assert.equal(await guardados(), 1);
+  await marcar(777);
+  assert.equal(await total(admin), 777);
+  // Otro periodo u otros filtros son otra consulta.
+  assert.equal(Number((await as(admin, () => q(`select sap_sales_dashboard('${y}-03-01', '${y}-03-31', 15, null, null, '{"channels":["Canal Constructores"]}') r`)))[0].r.total), 0);
+  assert.equal(await guardados(), 2);
+
+  // Quien ve otras ventas nunca recibe lo guardado para otro alcance.
+  await marcar(888);
+  assert.equal(await total(admin), 888);
+  assert.notEqual(await total(rep), 888);
+
+  // Cambian las ventas: lo guardado se descarta y se calcula de nuevo.
+  await linea('K2', 500);
+  assert.equal(await total(admin), 1500);
+  // También con una TRM nueva, un vendedor, un mes cargado o el nombre de una cuenta con código SAP o de una persona.
+  const version = async () => Number((await q(`select version from sap_sales_cache_version`))[0].version);
+  const sube = async (sql, params) => { const antes = await version(); await q(sql, params); return (await version()) > antes; };
+  assert.equal(await sube(`insert into exchange_rates (currency, rate, valid_from) values ('USD', 4100, '${y - 3}-01-01')`), true);
+  assert.equal(await sube(`delete from exchange_rates where currency = 'USD' and valid_from = '${y - 3}-01-01'`), true);
+  assert.equal(await sube(`update profiles set full_name = full_name || ' ' where id = $1`, [rep.id]), true);
+  assert.equal(await sube(`update profiles set full_name = trim(full_name) where id = $1`, [rep.id]), true);
+  // Una edición cualquiera de una cuenta no descarta nada; cambiarle el nombre, sí.
+  const [cuenta] = await q(`select id, name from accounts limit 1`);
+  assert.equal(await sube(`update accounts set phone = phone where id = $1`, [cuenta.id]), false);
+  assert.equal(await sube(`update accounts set name = name || ' x' where id = $1`, [cuenta.id]), true);
+  await q(`update accounts set name = $2 where id = $1`, [cuenta.id, cuenta.name]);
+
+  // Por si algo cambió sin que se notara, lo guardado dura una hora.
+  assert.equal(await total(admin), 1500);
+  await marcar(999);
+  assert.equal(await total(admin), 999);
+  await q(`update sap_sales_cache set created_at = now() - interval '2 hours'`);
+  assert.equal(await total(admin), 1500);
+
+  // La salud de la base de clientes se guarda igual.
+  await q(`delete from sap_sales_cache`);
+  const salud = () => as(admin, () => q(`select sap_customer_health() r`));
+  const primera = (await salud())[0].r;
+  assert.equal(await guardados(), 1);
+  assert.deepEqual((await salud())[0].r, primera);
+  assert.equal(await guardados(), 1);
+
+  // Lo guardado y el cálculo sin guardar no se alcanzan desde la app: solo por las dos funciones.
+  for (const tabla of ['sap_sales_cache', 'sap_sales_cache_version']) {
+    assert.equal(await count(`select count(*) n from ${tabla}`) > 0, true, tabla);
+    // Sin permiso sobre la tabla o, si lo hubiera, sin ninguna fila a la vista.
+    const visto = await as(admin, () => q(`select * from ${tabla}`)).catch((e) => (/permission denied/.test(e.message) ? [] : Promise.reject(e)));
+    assert.deepEqual(visto, [], tabla);
+  }
+  await assert.rejects(as(admin, () => q(`insert into sap_sales_cache (key, version, result) values ('x', 1, '{}')`)), /row-level security|permission denied/);
+  assert.equal((await as(admin, () => q(`update sap_sales_cache_version set version = version + 1 returning version`))).length, 0);
+  for (const fn of ['sap_sales_dashboard_calc(date, date, int, uuid, text, jsonb)', 'sap_customer_health_calc(uuid, text, jsonb, int, date)', 'sap_sales_scope_key()', 'sap_sales_cache_put(text, bigint, jsonb)']) {
+    assert.equal((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') p`))[0].p, false, fn);
+  }
+  for (const fn of ['sap_sales_dashboard(date, date, int, uuid, text, jsonb)', 'sap_customer_health(uuid, text, jsonb, int, date)']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${fn}', 'execute') p`))[0].p, false, fn);
+    assert.equal((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') p`))[0].p, true, fn);
+  }
+
+  await db.exec(`delete from sap_sales where invoice in ('K1', 'K2'); delete from sap_sales_cache;`);
+});
 await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y país, con el maestro de clientes de SAP', async () => {
   const [{ hoy, ini }] = await q(`select (now() at time zone 'America/Bogota')::date::text hoy,
     date_trunc('year', now() at time zone 'America/Bogota')::date::text ini`);
