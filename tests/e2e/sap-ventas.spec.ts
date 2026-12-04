@@ -368,6 +368,19 @@ test.describe("ventas reales de SAP", () => {
       await page.goto("/indicadores");
       const ventas = page.getByRole("region", { name: "Ventas reales (SAP)" });
       await expect(ventas.getByText(/7 facturas · 3 clientes/)).toBeVisible();
+      // Al pasar el cursor por la última columna su aviso queda dentro del gráfico, sin barra para desplazar. Se
+      // estrecha el gráfico, como cuando el año trae doce meses y cada columna es más angosta que su aviso.
+      const ultima = ventas.getByTestId("cifra-columna").last().locator("xpath=..");
+      await ultima.evaluate((el) => { el.parentElement!.parentElement!.style.maxWidth = "120px"; });
+      await ultima.hover();
+      await expect(ultima.getByRole("tooltip")).toBeVisible();
+      expect(await ultima.evaluate((el) => {
+        const caja = el.parentElement!.parentElement!;
+        const sobra = caja.scrollWidth - caja.clientWidth;
+        caja.style.maxWidth = "";
+        return sobra;
+      })).toBeLessThanOrEqual(0);
+      await page.mouse.move(0, 0);
       const carga = ventas.getByTestId("carga-fin-de-mes");
       await expect(carga).toContainText("25 %");
       const meses = ventas.locator("button[data-marca], button[data-parcial], button:has(> .chart-crece-y)");

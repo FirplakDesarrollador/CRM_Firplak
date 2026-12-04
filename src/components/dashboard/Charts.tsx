@@ -245,7 +245,8 @@ export function ColumnChart({ items, format, trend, barLabel, picked, onPick, pi
                   <span className={`num pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[0.62rem] font-semibold leading-none sm:text-[0.7rem] ${m === "peak" ? "text-success" : m === "valley" ? "text-danger" : "text-ink-2"}`}
                     style={{ bottom: `calc(${(d.value / max) * 100}% + 3px)` }} data-testid="cifra-columna">{barLabel(d.value)}</span>
                 )}
-                <div role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-medium text-[var(--surface)] shadow group-hover:block">
+                {/* En las columnas de los extremos el aviso se alinea al borde: centrado se salía y aparecía una barra para desplazar. */}
+                <div role="tooltip" className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-medium text-[var(--surface)] shadow group-hover:block ${i < 2 && i < items.length / 2 ? "left-0" : i >= items.length - 2 && i >= items.length / 2 ? "right-0" : "left-1/2 -translate-x-1/2"}`}>
                   {d.label}: {format(d.value)}
                 </div>
               </Col>
