@@ -13,7 +13,11 @@ import { todayISO } from "@/lib/format";
  */
 const upToToday = (to: string) => { const today = todayISO(); return to > today ? today : to; };
 
-export type SalesBranch = { card_code: string; customer_name: string | null; seller: string | null; amount: number; prev: number | null; account_id: string | null };
+export type SalesBranch = {
+  card_code: string; customer_name: string | null; seller: string | null; amount: number; prev: number | null; account_id: string | null;
+  /** Mercado internacional: lo mismo en dólares, con la TRM del día de cada factura. */
+  usd: number | null; prev_usd: number | null;
+};
 /** Lo elegido en cada tablero: los demás tableros muestran solo lo de esta selección. */
 export type SalesFilters = {
   channels: string[]; zones: string[]; sellers: string[]; families: string[]; groups: string[]; countries: string[]; customers: string[];
@@ -24,7 +28,7 @@ export type SalesFilters = {
 export type SalesMarket = "national" | "international" | null;
 export type SalesSlice = {
   key: string; amount: number; prev: number | null; customers: number;
-  /** Solo en países: el valor en dólares, con la TRM del día de cada factura. */
+  /** Lo vendido al exterior en dólares, con la TRM del día de cada factura (sin valor en lo nacional). */
   usd?: number | null; prev_usd?: number | null;
   /** Solo en asesores: el usuario del CRM relacionado con ese vendedor de SAP. */
   user?: string | null;
@@ -32,13 +36,17 @@ export type SalesSlice = {
 export type SalesCountryCustomer = { key: string; names: string[] | null; amount: number; usd: number | null; branches: number };
 export type SalesSummary = {
   total: number; total_prev: number | null; invoices: number; customers: number; loaded_at: string | null;
+  /** Mercado internacional: el total y su comparación en dólares. */
+  total_usd?: number | null; total_prev_usd?: number | null; top_total_usd?: number | null;
+  /** Ventas al exterior sin TRM de su día, en el periodo y en la comparación: con alguna, no hay lectura en dólares. */
+  usd_gaps?: { cur: number; ref: number };
   /**
    * Contra qué se compara: las mismas fechas del año anterior o, cuando el periodo es un solo mes, el promedio de
    * los meses anteriores de ese año en los mismos días del mes (`day_to` 31 = mes completo).
    */
   compare: { mode: "year" | "average"; from: string; to: string; months: number; available: boolean; day_from: number; day_to: number };
   /** `late`: lo facturado en los últimos siete días de ese mes (carga de fin de mes). */
-  by_month: { month: string; amount: number; late?: number }[];
+  by_month: { month: string; amount: number; late?: number; usd?: number | null; late_usd?: number | null }[];
   by_channel: SalesSlice[];
   by_zone: SalesSlice[];
   by_seller: SalesSlice[];
@@ -51,7 +59,7 @@ export type SalesSummary = {
   intl: { amount: number; usd: number | null; prev: number | null; prev_usd: number | null; customers: number } | null;
   /** Desde qué fecha hay TRM para pasar a dólares. */
   usd_from: string | null;
-  top: { key: string; amount: number; prev: number | null; branches: number; names: string[] | null; crm_name: string | null }[];
+  top: { key: string; amount: number; prev: number | null; branches: number; names: string[] | null; crm_name: string | null; usd?: number | null; prev_usd?: number | null }[];
   /** Venta de todos los clientes con la selección de los demás tableros: base de la participación de cada cliente. */
   top_total: number;
 };
@@ -71,7 +79,8 @@ export async function loadSalesGroup(key: string, from: string, to: string, owne
   const { data } = await supabase.rpc("sap_sales_branches", {
     p_key: key, p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined, p_market: market ?? undefined, p_filters: filters,
   });
-  return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount), prev: r.prev === null ? null : Number(r.prev) }));
+  const num = (v: number | null) => (v === null ? null : Number(v));
+  return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount), prev: num(r.prev), usd: num(r.usd), prev_usd: num(r.prev_usd) }));
 }
 
 /** Principales clientes de un país del mercado internacional en el periodo, en pesos y en dólares. */
@@ -90,9 +99,9 @@ export type HealthStatus = "active" | "risk" | "inactive" | "lost" | "occasional
  */
 export type CustomerHealth = {
   ref: string;
-  groups: { key: HealthStatus; customers: number; amount: number }[];
+  groups: { key: HealthStatus; customers: number; amount: number; usd?: number | null }[];
   /** A quién atender: en riesgo, inactivos y perdidos, por lo que pesan. `interval`: cada cuántos meses compra. */
-  list: { key: string; name: string | null; status: HealthStatus; interval: number | null; last: string | null; gap: number | null; amount: number }[];
+  list: { key: string; name: string | null; status: HealthStatus; interval: number | null; last: string | null; gap: number | null; amount: number; usd?: number | null }[];
 };
 
 /** Salud de la base de clientes con la selección de los tableros (menos la de meses: siempre mira 12 meses). */

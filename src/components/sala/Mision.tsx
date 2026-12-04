@@ -1,15 +1,39 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { formatCompactCurrency, formatPercent, todayISO } from "@/lib/format";
+import { formatCompactCurrency, formatCompactUsd, formatNumber, formatPercent, todayISO } from "@/lib/format";
 import { elapsedFraction, periodEnd, periodLabel, periodStart, type GoalPeriodType } from "@/lib/goals/periods";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { loadSalesSummary, type SalesMarket } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
+import type { Currency } from "@/lib/sap/currency";
 import { Tr } from "@/components/ui/Tr";
 import { Aro, goalTone } from "./Aro";
 
-export type GoalRow = { goal_id: string; user_id: string | null; user_name: string; metric: string; target: number; actual: number };
+export type GoalRow = {
+  goal_id: string; user_id: string | null; user_name: string; metric: string; target: number; actual: number;
+  /**
+   * Una meta en USD es la del mercado internacional: `target` y `actual` van en dólares. Su lectura en pesos es
+   * `target_cop` (la meta por la TRM de presupuesto del año, `budget_rate`) contra `actual_cop` (lo facturado en pesos).
+   */
+  currency?: "COP" | "USD"; target_cop?: number | null; actual_cop?: number | null; budget_rate?: number | null;
+};
+
+/**
+ * La meta de una persona (o de la compañía) que aplica al mercado elegido: en el internacional, la que está en USD;
+ * en los demás, la que está en pesos. Si solo tiene una, esa.
+ */
+export function goalFor<T extends GoalRow>(rows: T[], market: SalesMarket): T | undefined {
+  const usd = rows.find((r) => r.currency === "USD"), cop = rows.find((r) => r.currency !== "USD");
+  return market === "international" ? usd ?? cop : cop ?? usd;
+}
+
+/** Cómo se lee una meta: en su moneda o, si es en USD y se eligieron pesos, a la TRM de presupuesto. */
+function reading(g: GoalRow, currency: Currency) {
+  const inCop = g.currency === "USD" && currency === "COP" && g.target_cop !== null && g.target_cop !== undefined;
+  return inCop ? { actual: Number(g.actual_cop ?? 0), target: Number(g.target_cop), fmt: formatCompactCurrency, usd: false }
+    : { actual: g.actual, target: g.target, fmt: g.currency === "USD" ? formatCompactUsd : formatCompactCurrency, usd: g.currency === "USD" };
+}
 
 /** La meta que manda en la sala: la de ventas facturadas (SAP) si existe; si no, la de ventas ganadas. */
 export function pickGoalMetric(rows: GoalRow[]) {
@@ -63,8 +87,10 @@ function Medidor({ pct, elapsed, tone, label }: { pct: number; elapsed: number; 
  * en SAP: cuánto va, en cuánto cerraría a este paso y cuánto falta vender por día hábil para llegar a la meta del mes.
  * Con «Todo el equipo» suma el cumplimiento de cada asesor. Sin meta ni ventas de SAP no se muestra.
  */
-export async function Mision({ type, start, rows, userId, owner, market = null }: {
+export async function Mision({ type, start, rows, userId, owner, market = null, currency = "COP" }: {
   type: GoalPeriodType | null; start: string; rows: GoalRow[]; userId?: string; owner: string | null; market?: SalesMarket;
+  /** Moneda elegida para el mercado internacional. */
+  currency?: Currency;
 }) {
   const today = todayISO();
   const monthStart = periodStart("month", today);
@@ -77,22 +103,45 @@ export async function Mision({ type, start, rows, userId, owner, market = null }
   ]);
   const metric = pickGoalMetric(rows);
   const ofMetric = rows.filter((r) => r.metric === metric);
-  const mine = userId ? ofMetric.find((r) => r.user_id === userId) : undefined;
-  const main = type ? mine ?? ofMetric.find((r) => r.user_id === null) : undefined;
+  const intl = market === "international";
+  // La meta que aplica al mercado: en el internacional, la que está en USD. La de la compañía fuera del
+  // internacional es siempre la de pesos (la de USD es solo del exterior).
+  const mine = userId ? goalFor(ofMetric.filter((r) => r.user_id === userId), market) : undefined;
+  const company = goalFor(ofMetric.filter((r) => r.user_id === null && (intl || r.currency !== "USD")), market);
+  const main = type ? mine ?? company : undefined;
   const hasSap = Boolean(month?.loaded_at);
   if (!main && !hasSap) return null;
 
   const elapsed = type ? elapsedFraction(type, start) : 0;
-  const pct = main && main.target > 0 ? main.actual / main.target : 0;
+  const read = main ? reading(main, currency) : null;
+  const pct = read && read.target > 0 ? read.actual / read.target : 0;
   const tone = goalTone(pct, elapsed);
-  const users = type && !userId ? ofMetric.filter((r) => r.user_id && r.target > 0).sort((a, b) => b.actual / b.target - a.actual / a.target) : [];
+  // Cada asesor, con la meta que aplica al mercado y siempre en la moneda de su meta: al del exterior se le mide en
+  // dólares aunque arriba se lean pesos, para que la tasa de cambio no le cumpla ni le incumpla la meta.
+  const users = type && !userId
+    ? [...new Set(ofMetric.filter((r) => r.user_id).map((r) => r.user_id!))]
+        .map((id) => goalFor(ofMetric.filter((r) => r.user_id === id), market)!)
+        .filter((r) => r.target > 0 && (!intl || r.currency === "USD" || !ofMetric.some((x) => x.currency === "USD")))
+        .sort((a, b) => b.actual / b.target - a.actual / a.target)
+    : [];
+  // Meta en USD: sus dos lecturas y la TRM promedio a la que se ha facturado, frente a la de presupuesto.
+  const usdGoal = main?.currency === "USD" ? main : null;
+  const pctUsd = usdGoal && usdGoal.target > 0 ? usdGoal.actual / usdGoal.target : null;
+  const pctCop = usdGoal && usdGoal.target_cop ? Number(usdGoal.actual_cop ?? 0) / usdGoal.target_cop : null;
+  const avgRate = usdGoal && usdGoal.actual > 0 ? Number(usdGoal.actual_cop ?? 0) / usdGoal.actual : null;
 
   // Ritmo del mes en curso, con la facturación de SAP.
-  const billed = Number(month?.total ?? 0);
+  // En el mercado internacional va en la moneda elegida (en dólares, si hay TRM para el mes).
+  const paceUsd = intl && currency === "USD" && Number(month?.usd_gaps?.cur ?? 1) === 0;
+  const money = paceUsd ? formatCompactUsd : formatCompactCurrency;
+  const billed = Number((paceUsd ? month?.total_usd : month?.total) ?? 0);
   const done = workdays(monthStart, today), all = workdays(monthStart, monthEnd), left = all - done;
   const projection = done > 0 ? (billed / done) * all : null;
-  const monthGoal = ((monthGoals ?? []) as GoalRow[]).find((g) => g.metric === "invoiced_amount" && (userId ? g.user_id === userId : g.user_id === null));
-  const monthTarget = monthGoal ? Number(monthGoal.target) : 0;
+  // La meta del mes que aplica al mercado: la del exterior es la que está en USD; fuera de él, la de pesos.
+  const monthGoal = goalFor(((monthGoals ?? []) as GoalRow[]).filter((g) => g.metric === "invoiced_amount" && (userId ? g.user_id === userId : g.user_id === null)
+    && (intl ? g.currency === "USD" : g.currency !== "USD")), market);
+  // En la moneda en que se lee el ritmo: una meta en USD leída en pesos va a la TRM de presupuesto.
+  const monthTarget = !monthGoal ? 0 : monthGoal.currency === "USD" && !paceUsd ? Number(monthGoal.target_cop ?? 0) : Number(monthGoal.target);
   const gap = monthTarget - billed;
   const monthName = periodLabel("month", monthStart, locale).split(" ")[0];
   const status = !main ? null : pct >= 1 ? "Meta cumplida" : elapsed >= 1 ? "Meta no cumplida" : elapsed <= 0 ? "Aún no inicia" : pct >= elapsed - 0.0001 ? "A buen ritmo" : "Por debajo del ritmo esperado";
@@ -101,7 +150,7 @@ export async function Mision({ type, start, rows, userId, owner, market = null }
     <section className="glass p-5" aria-label={t("Meta de ventas")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="eyebrow">
-          <Tr>{mine ? "Mi meta de ventas" : "Meta de ventas de la compañía"}</Tr>
+          <Tr>{mine ? "Mi meta de ventas" : usdGoal ? "Meta del mercado internacional" : "Meta de ventas de la compañía"}</Tr>
           {main && type && <> · <span>{periodLabel(type, start, locale)}</span></>}
         </p>
         <Link href={type ? `/metas?tipo=${type}&inicio=${start}` : "/metas"} className="btn btn-sm btn-ghost"><Tr>Ver metas</Tr> <ArrowRight size={14} /></Link>
@@ -111,35 +160,43 @@ export async function Mision({ type, start, rows, userId, owner, market = null }
           <div className="text-center">
             <Medidor pct={pct} elapsed={elapsed} tone={tone} label={t("Cumplimiento")} />
             <p className="-mt-3 text-sm text-ink-2">
-              <span className="num font-medium text-ink">{formatCompactCurrency(main.actual)}</span> <Tr>de</Tr> <span className="num">{formatCompactCurrency(main.target)}</span>
+              <span className="num font-medium text-ink">{read!.fmt(read!.actual)}</span> <Tr>de</Tr> <span className="num">{read!.fmt(read!.target)}</span>
             </p>
             <p className="mt-1 text-xs font-medium" style={{ color: tone }}>
               <Tr>{status!}</Tr> · <Tr>{metric === "invoiced_amount" ? "Ventas facturadas (SAP)" : "Ventas ganadas"}</Tr>
             </p>
+            {usdGoal && (pctUsd !== null && pctCop !== null ? (
+              <p className="mt-2 text-xs text-muted" data-testid="meta-usd-cop">
+                <Tr>Cumplimiento</Tr> <b className="num font-medium text-ink">{formatPercent(pctUsd * 100)}</b> <Tr>en USD y</Tr> <b className="num font-medium text-ink">{formatPercent(pctCop * 100)}</b> <Tr>en COP</Tr>
+                {avgRate !== null && <> · <Tr>TRM promedio facturada</Tr> <span className="num">{formatNumber(Math.round(avgRate))}</span> <Tr>frente a</Tr> <span className="num">{formatNumber(Number(usdGoal.budget_rate))}</span> <Tr>de presupuesto</Tr></>}
+              </p>
+            ) : (
+              <p className="mt-2 text-xs text-muted" data-testid="meta-usd-cop"><Tr>Falta la TRM de presupuesto de este año para leer esta meta en pesos; se define en Metas.</Tr></p>
+            ))}
           </div>
         )}
         {hasSap && (
           <div className="min-w-0 space-y-2.5" data-testid="ritmo-mes">
             <p className="sala-mono"><Tr>Ritmo de</Tr> {monthName} · <Tr>facturación de SAP</Tr></p>
-            <p className="sala-fila"><span className="text-sm text-ink-2"><Tr>Facturado en el mes</Tr></span><span className="num text-lg font-medium">{formatCompactCurrency(billed)}</span></p>
+            <p className="sala-fila"><span className="text-sm text-ink-2"><Tr>Facturado en el mes</Tr></span><span className="num text-lg font-medium">{money(billed)}</span></p>
             <p className="sala-fila">
               <span className="text-sm text-ink-2"><Tr>Proyección de cierre</Tr></span>
               <span className="num text-lg font-medium" style={monthTarget > 0 && projection !== null ? { color: projection >= monthTarget ? "var(--olive)" : "var(--amber)" } : undefined}>
-                {projection === null ? "—" : formatCompactCurrency(projection)}
+                {projection === null ? "—" : money(projection)}
               </span>
             </p>
             {monthTarget > 0 && (
               <>
-                <p className="sala-fila"><span className="text-sm text-ink-2"><Tr>Meta del mes</Tr></span><span className="num text-lg font-medium">{formatCompactCurrency(monthTarget)}</span></p>
+                <p className="sala-fila"><span className="text-sm text-ink-2"><Tr>Meta del mes</Tr></span><span className="num text-lg font-medium">{money(monthTarget)}</span></p>
                 <p className="sala-fila">
                   <span className="text-sm text-ink-2"><Tr>{gap > 0 ? "Necesario por día hábil" : "Meta del mes superada por"}</Tr></span>
-                  <span className="num text-lg font-medium">{gap <= 0 ? formatCompactCurrency(-gap) : left > 0 ? formatCompactCurrency(gap / left) : "—"}</span>
+                  <span className="num text-lg font-medium">{gap <= 0 ? money(-gap) : left > 0 ? money(gap / left) : "—"}</span>
                 </p>
               </>
             )}
             <p className="text-xs text-muted">
               {done} <Tr>de</Tr> {all} <Tr>días hábiles del mes (lunes a viernes, sin descontar festivos).</Tr>
-              {monthTarget <= 0 && <> <Tr>Sin meta de ventas facturadas para este mes.</Tr></>}
+              {monthTarget <= 0 && <> <Tr>{intl ? "Sin meta del exterior (en USD) para este mes." : "Sin meta de ventas facturadas para este mes."}</Tr></>}
             </p>
           </div>
         )}
@@ -153,7 +210,7 @@ export async function Mision({ type, start, rows, userId, owner, market = null }
                 <Aro pct={p} tone={goalTone(p, elapsed)} label={`${u.user_name}: ${formatPercent(p * 100)}`} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{u.user_name}</span>
-                  <span className="num block text-xs text-muted">{formatCompactCurrency(u.actual)} <Tr>de</Tr> {formatCompactCurrency(u.target)}</span>
+                  <span className="num block text-xs text-muted">{(u.currency === "USD" ? formatCompactUsd : formatCompactCurrency)(u.actual)} <Tr>de</Tr> {(u.currency === "USD" ? formatCompactUsd : formatCompactCurrency)(u.target)}</span>
                 </span>
               </li>
             );

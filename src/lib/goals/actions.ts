@@ -3,25 +3,28 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { parseAmount, type FormState } from "@/lib/records/form";
-import { GOAL_METRICS, type GoalPeriodType } from "./periods";
+import { GOAL_COLUMNS, type GoalPeriodType } from "./periods";
 
-/** Guarda la grilla de metas: `g:<userId|company>:<metric>`; vacío elimina la meta. */
+/**
+ * Guarda la grilla de metas: `g:<userId|company>:<metric>:<moneda>`; vacío elimina la meta. Con ella va la TRM de
+ * presupuesto del año (`budget_rate`), que solo llega en el formulario de quien define las metas de la compañía.
+ */
 export async function saveGoals(periodType: GoalPeriodType, start: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const supabase = await createClient();
   const { data: existing } = await supabase
-    .from("sales_goals").select("id, user_id, metric").eq("period_type", periodType).eq("period_start", start);
-  const find = (userId: string | null, metric: string) =>
-    (existing ?? []).find((g) => g.user_id === userId && g.metric === metric);
+    .from("sales_goals").select("id, user_id, metric, currency").eq("period_type", periodType).eq("period_start", start);
+  const find = (userId: string | null, metric: string, currency: string) =>
+    (existing ?? []).find((g) => g.user_id === userId && g.metric === metric && g.currency === currency);
 
   let saved = 0;
   const errors: string[] = [];
   for (const [key, raw] of fd.entries()) {
     if (!key.startsWith("g:")) continue;
-    const [, who, metric] = key.split(":");
-    if (!GOAL_METRICS.some((m) => m.key === metric)) continue;
+    const [, who, metric, currency = "COP"] = key.split(":");
+    if (!GOAL_COLUMNS.some((m) => m.key === metric && m.currency === currency)) continue;
     const userId = who === "company" ? null : who;
     const value = String(raw).trim();
-    const current = find(userId, metric);
+    const current = find(userId, metric, currency);
     if (!value) {
       if (current) await supabase.from("sales_goals").delete().eq("id", current.id);
       continue;
@@ -30,9 +33,22 @@ export async function saveGoals(periodType: GoalPeriodType, start: string, _prev
     if (target === null || target < 0) { errors.push(`Valor no válido: ${value}`); continue; }
     const { error } = current
       ? await supabase.from("sales_goals").update({ target }).eq("id", current.id)
-      : await supabase.from("sales_goals").insert({ user_id: userId, metric, period_type: periodType, period_start: start, target });
+      : await supabase.from("sales_goals").insert({ user_id: userId, metric, period_type: periodType, period_start: start, target, currency });
     if (error) errors.push(error.message.includes("row-level security") ? "Sin permiso para alguna de las metas" : error.message);
     else saved += 1;
+  }
+  // TRM de presupuesto del año del periodo: con ella se pasa a pesos la meta del exterior. Vacía, se quita.
+  if (fd.has("budget_rate")) {
+    const year = Number(start.slice(0, 4));
+    const raw = String(fd.get("budget_rate") ?? "").trim();
+    const rate = raw ? parseAmount(raw) : null;
+    if (raw && (rate === null || rate <= 0)) errors.push(`TRM de presupuesto no válida: ${raw}`);
+    else {
+      const { error } = rate === null
+        ? await supabase.from("budget_rates").delete().eq("year", year)
+        : await supabase.from("budget_rates").upsert({ year, rate }, { onConflict: "year" });
+      if (error) errors.push(error.message.includes("row-level security") ? "Sin permiso para definir la TRM de presupuesto" : error.message);
+    }
   }
   revalidatePath("/", "layout");
   if (errors.length) return { message: [...new Set(errors)].join(" · ") };

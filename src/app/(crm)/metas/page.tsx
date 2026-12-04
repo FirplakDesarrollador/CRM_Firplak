@@ -10,8 +10,8 @@ import { Tr } from "@/components/ui/Tr";
 import { createClient } from "@/lib/supabase/server";
 import { getUsers } from "@/lib/records/data";
 import { canSystem } from "@/lib/permissions";
-import { formatCompactCurrency, formatNumber, formatPercent, todayISO } from "@/lib/format";
-import { GOAL_METRICS, elapsedFraction, periodLabel, periodStart, shiftPeriod, type GoalMetric, type GoalPeriodType } from "@/lib/goals/periods";
+import { formatCompactCurrency, formatCompactUsd, formatNumber, formatPercent, todayISO } from "@/lib/format";
+import { GOAL_COLUMNS, elapsedFraction, periodLabel, periodStart, shiftPeriod, type GoalCurrency, type GoalMetric, type GoalPeriodType } from "@/lib/goals/periods";
 import { saveGoals } from "@/lib/goals/actions";
 import { getLocale } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/session";
@@ -19,7 +19,12 @@ import { AmountInput } from "@/components/ui/AmountInput";
 
 export const metadata: Metadata = { title: "Metas" };
 
-type Progress = { goal_id: string; user_id: string | null; user_name: string; metric: GoalMetric; target: number; actual: number };
+type Progress = {
+  goal_id: string; user_id: string | null; user_name: string; metric: GoalMetric; target: number; actual: number;
+  /** En USD: la meta del mercado internacional, con su lectura en pesos a la TRM de presupuesto del año. */
+  currency: GoalCurrency; target_cop: number | null; actual_cop: number | null; budget_rate: number | null;
+};
+const col = (metric: string, currency: string) => `${metric}:${currency}`;
 
 export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
   const [user, sp, users, locale] = await Promise.all([requireUser(), searchParams, getUsers(), getLocale()]);
@@ -29,13 +34,19 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
   const elapsed = elapsedFraction(type, start);
 
   const supabase = await createClient();
-  const { data } = await supabase.rpc("goal_progress", { p_period_type: type, p_period_start: start });
-  const progress = ((data ?? []) as Progress[]).map((p) => ({ ...p, target: Number(p.target), actual: Number(p.actual) }));
+  const year = Number(start.slice(0, 4));
+  const [{ data }, { data: budget }] = await Promise.all([
+    supabase.rpc("goal_progress", { p_period_type: type, p_period_start: start }),
+    supabase.from("budget_rates").select("rate").eq("year", year).maybeSingle(),
+  ]);
+  const num = (v: number | null) => (v === null || v === undefined ? null : Number(v));
+  const progress = ((data ?? []) as Progress[]).map((p) => ({ ...p, target: Number(p.target), actual: Number(p.actual), target_cop: num(p.target_cop), actual_cop: num(p.actual_cop), budget_rate: num(p.budget_rate) }));
+  const budgetRate = budget ? Number(budget.rate) : null;
   const company = progress.filter((p) => p.user_id === null);
-  const byUser = new Map<string, { name: string; goals: Map<GoalMetric, Progress> }>();
+  const byUser = new Map<string, { name: string; goals: Map<string, Progress> }>();
   for (const p of progress.filter((x) => x.user_id)) {
     const entry = byUser.get(p.user_id!) ?? { name: p.user_name, goals: new Map() };
-    entry.goals.set(p.metric, p);
+    entry.goals.set(col(p.metric, p.currency), p);
     byUser.set(p.user_id!, entry);
   }
 
@@ -50,10 +61,11 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
   const canEdit = canCompany || manageable.length > 0;
   const defineHref = `/metas?tipo=${type}&inicio=${start}&definir=1#definir-metas`;
 
-  const fmt = (metric: GoalMetric, v: number) => (GOAL_METRICS.find((m) => m.key === metric)?.money ? formatCompactCurrency(v) : formatNumber(v));
+  const fmt = (metric: GoalMetric, v: number, currency: GoalCurrency = "COP") =>
+    (currency === "USD" ? formatCompactUsd(v) : GOAL_COLUMNS.find((m) => m.key === metric)?.money ? formatCompactCurrency(v) : formatNumber(v));
   const qs = (patch: Record<string, string>) => `/metas?${new URLSearchParams({ tipo: type, inicio: start, ...patch })}`;
-  const targetOf = (userId: string | null, metric: GoalMetric) =>
-    progress.find((p) => p.user_id === userId && p.metric === metric)?.target;
+  const targetOf = (userId: string | null, metric: GoalMetric, currency: GoalCurrency) =>
+    progress.find((p) => p.user_id === userId && p.metric === metric && p.currency === currency)?.target;
 
   return (
     <div className="space-y-4">
@@ -93,17 +105,27 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
           const gap = g.target - g.actual;
           return (
             <section key={g.goal_id} className="glass space-y-3 p-5">
-              <p className="eyebrow"><Tr>{GOAL_METRICS.find((m) => m.key === g.metric)!.label}</Tr> · <Tr>Compañía</Tr></p>
+              <p className="eyebrow"><Tr>{GOAL_COLUMNS.find((m) => m.key === g.metric && m.currency === g.currency)!.label}</Tr> · <Tr>Compañía</Tr>{g.currency === "USD" && " · USD"}</p>
               <p className="kpi-value">
                 {g.target ? formatPercent((g.actual / g.target) * 100) : "—"}
                 <span className="kpi-unit"><Tr>cumplimiento</Tr></span>
               </p>
               <GoalMeter actual={g.actual} target={g.target} elapsed={elapsed} />
               <p className="text-xs text-muted">
-                <span className="num">{fmt(g.metric, g.actual)}</span> <Tr>de</Tr> <span className="num">{fmt(g.metric, g.target)}</span>
-                {" · "}{gap > 0 ? <><Tr>Faltan</Tr> <span className="num">{fmt(g.metric, gap)}</span></>
-                  : gap < 0 ? <><Tr>Superada por</Tr> <span className="num">{fmt(g.metric, -gap)}</span></> : <Tr>Cumplida</Tr>}
+                <span className="num">{fmt(g.metric, g.actual, g.currency)}</span> <Tr>de</Tr> <span className="num">{fmt(g.metric, g.target, g.currency)}</span>
+                {" · "}{gap > 0 ? <><Tr>Faltan</Tr> <span className="num">{fmt(g.metric, gap, g.currency)}</span></>
+                  : gap < 0 ? <><Tr>Superada por</Tr> <span className="num">{fmt(g.metric, -gap, g.currency)}</span></> : <Tr>Cumplida</Tr>}
               </p>
+              {/* La meta del exterior se fija en dólares; para la compañía se lee también en pesos, a la TRM de presupuesto. */}
+              {g.currency === "USD" && (g.target_cop ? (
+                <p className="border-t border-line pt-3 text-xs text-muted" data-testid="meta-en-pesos">
+                  <Tr>En pesos</Tr>: <span className="num font-medium text-ink">{formatPercent((Number(g.actual_cop ?? 0) / g.target_cop) * 100)}</span> · <span className="num">{formatCompactCurrency(g.actual_cop)}</span> <Tr>de</Tr> <span className="num">{formatCompactCurrency(g.target_cop)}</span>
+                  {" · "}<Tr>TRM de presupuesto</Tr> <span className="num">{formatNumber(Number(g.budget_rate))}</span>
+                  {g.actual > 0 && <>{" · "}<Tr>TRM promedio facturada</Tr> <span className="num">{formatNumber(Math.round(Number(g.actual_cop ?? 0) / g.actual))}</span></>}
+                </p>
+              ) : (
+                <p className="border-t border-line pt-3 text-xs text-muted" data-testid="meta-en-pesos"><Tr>Sin TRM de presupuesto para este año: defínela abajo para leer esta meta en pesos.</Tr></p>
+              ))}
             </section>
           );
         })}
@@ -122,20 +144,20 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
               <thead>
                 <tr>
                   <th><Tr>Asesor</Tr></th>
-                  {GOAL_METRICS.map((m) => <th key={m.key} className="min-w-44"><Tr>{m.label}</Tr></th>)}
+                  {GOAL_COLUMNS.map((m) => <th key={col(m.key, m.currency)} className="min-w-44"><Tr>{m.label}</Tr>{m.currency === "USD" && " · USD"}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {[...byUser.entries()].map(([id, u]) => (
                   <tr key={id}>
                     <td className="font-medium">{u.name}</td>
-                    {GOAL_METRICS.map((m) => {
-                      const g = u.goals.get(m.key);
-                      if (!g) return <td key={m.key} className="text-muted">—</td>;
+                    {GOAL_COLUMNS.map((m) => {
+                      const g = u.goals.get(col(m.key, m.currency));
+                      if (!g) return <td key={col(m.key, m.currency)} className="text-muted">—</td>;
                       return (
-                        <td key={m.key}>
+                        <td key={col(m.key, m.currency)}>
                           <div className="mb-1 flex justify-between gap-2 text-xs">
-                            <span><span className="num">{fmt(m.key, g.actual)}</span> <Tr>de</Tr> <span className="num">{fmt(m.key, g.target)}</span></span>
+                            <span><span className="num">{fmt(m.key, g.actual, m.currency)}</span> <Tr>de</Tr> <span className="num">{fmt(m.key, g.target, m.currency)}</span></span>
                             <span className="num font-medium">{g.target ? formatPercent((g.actual / g.target) * 100) : "—"}</span>
                           </div>
                           <GoalMeter actual={g.actual} target={g.target} elapsed={elapsed} compact />
@@ -157,17 +179,17 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
             <div className="overflow-x-auto">
               <table className="table">
                 <thead>
-                  <tr><th><Tr>Asesor</Tr></th>{GOAL_METRICS.map((m) => <th key={m.key}><Tr>{m.label}</Tr>{m.money ? " (COP)" : ""}</th>)}</tr>
+                  <tr><th><Tr>Asesor</Tr></th>{GOAL_COLUMNS.map((m) => <th key={col(m.key, m.currency)}><Tr>{m.label}</Tr>{m.money ? ` (${m.currency})` : ""}</th>)}</tr>
                 </thead>
                 <tbody>
                   {[...(canCompany ? [{ id: "company", full_name: "Compañía (total)" }] : []), ...manageable].map((u) => (
                     <tr key={u.id}>
                       <td className="font-medium">{u.id === "company" ? <Tr>Compañía (total)</Tr> : u.full_name}</td>
-                      {GOAL_METRICS.map((m) => (
-                        <td key={m.key}>
-                          <AmountInput name={`g:${u.id}:${m.key}`} className="input num h-8 min-w-28 text-right"
-                            aria-label={`${u.full_name} · ${m.label}`} decimals={m.money ? 2 : 0}
-                            defaultValue={targetOf(u.id === "company" ? null : u.id, m.key) ?? null} />
+                      {GOAL_COLUMNS.map((m) => (
+                        <td key={col(m.key, m.currency)}>
+                          <AmountInput name={`g:${u.id}:${m.key}:${m.currency}`} className="input num h-8 min-w-28 text-right"
+                            aria-label={`${u.full_name} · ${m.label}${m.money ? ` (${m.currency})` : ""}`} decimals={m.money ? 2 : 0}
+                            defaultValue={targetOf(u.id === "company" ? null : u.id, m.key, m.currency) ?? null} />
                         </td>
                       ))}
                     </tr>
@@ -175,7 +197,14 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-muted"><Tr>Deja un campo vacío para quitar esa meta. Los gerentes definen las metas de su equipo; nadie define la propia.</Tr></p>
+            {canCompany && (
+              <label className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span className="font-medium"><Tr>TRM de presupuesto</Tr> {year}</span>
+                <AmountInput name="budget_rate" className="input num h-8 w-32 text-right" aria-label={`TRM de presupuesto ${year}`} decimals={2} defaultValue={budgetRate} />
+                <span className="text-xs text-muted"><Tr>Pesos por dólar con los que financiera pasó a pesos el presupuesto del exterior de ese año. Con ella se lee en pesos la meta en USD.</Tr></span>
+              </label>
+            )}
+            <p className="text-xs text-muted"><Tr>Deja un campo vacío para quitar esa meta. Los gerentes definen las metas de su equipo; nadie define la propia.</Tr> <Tr>La meta en USD es la del mercado internacional: se mide con la venta al exterior en dólares, a la TRM del día de cada factura.</Tr></p>
             <div className="flex justify-end"><SubmitButton pendingText="Guardando…"><Tr>Guardar metas</Tr></SubmitButton></div>
           </ActionForm>
         </details>

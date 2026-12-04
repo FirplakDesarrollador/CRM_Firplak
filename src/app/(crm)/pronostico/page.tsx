@@ -56,7 +56,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   const seesAll = user.access.isAdmin || can(user.access, "opportunities", "view_all");
   const [{ data, error }, { data: companyGoal }, { data: trendData }, users] = await Promise.all([
     supabase.rpc("forecast_summary", { p_period_type: type, p_period_start: start }),
-    supabase.from("sales_goals").select("target").is("user_id", null).eq("metric", "won_amount").eq("period_type", type).eq("period_start", start).maybeSingle(),
+    supabase.from("sales_goals").select("target").is("user_id", null).eq("metric", "won_amount").eq("currency", "COP").eq("period_type", type).eq("period_start", start).maybeSingle(),
     supabase.rpc("forecast_trend", { p_period_type: type, p_period_start: start }),
     getUsers(),
   ]);
@@ -470,7 +470,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
     (seesAll
       ? supabase.from("sales_goals").select("target").is("user_id", null)
       : supabase.from("sales_goals").select("target").eq("user_id", user.id))
-      .eq("metric", "invoiced_amount").eq("period_type", type).eq("period_start", start).maybeSingle(),
+      .eq("metric", "invoiced_amount").eq("currency", "COP").eq("period_type", type).eq("period_start", start).maybeSingle(),
     // Pedidos y entregas vencidos hace más de 30 días: no suman al pronóstico, se listan para revisarlos en SAP.
     supabase.rpc("forecast_stale_backlog", seesAll ? {} : { p_user: user.id }),
     // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.

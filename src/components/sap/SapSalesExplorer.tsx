@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { AlVer } from "@/components/dashboard/AlVer";
@@ -8,7 +8,8 @@ import { ColumnChart } from "@/components/dashboard/Charts";
 import { Tr } from "@/components/ui/Tr";
 import { Fmt } from "@/components/ui/Fmt";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatCompactCurrency, formatCurrency, formatDate, formatMillions, formatMonth, formatNumber, todayISO } from "@/lib/format";
+import { formatDate, formatMonth, formatNumber, todayISO } from "@/lib/format";
+import { MoneyProvider, moneyOf, useCurrency, useMoney, type Currency } from "@/lib/sap/currency";
 import { loadCustomerHealth, loadSalesSummary, type CustomerHealth as Health, type SalesFilters, type SalesMarket, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
 import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
@@ -26,6 +27,7 @@ const RING_COLORS = ["#9fd2f2", "#b9cc6c", "#f2b866", "#6f9fc2", "#d8cda9"];
  */
 function ChannelRings({ items, picked, onToggle }: { items: SalesSlice[]; picked: string[]; onToggle: (key: string) => void }) {
   const t = useT();
+  const money = useMoney();
   const rings = items.filter((i) => Number(i.amount) > 0).slice(0, RING_COLORS.length);
   const total = items.reduce((n, i) => n + Math.max(0, Number(i.amount)), 0);
   if (!rings.length || !(total > 0)) return null;
@@ -39,7 +41,7 @@ function ChannelRings({ items, picked, onToggle }: { items: SalesSlice[]; picked
           <g key={r.key} transform="rotate(-90 100 100)" opacity={dim ? 0.3 : 1}>
             <circle className="pista" cx="100" cy="100" r={radius} strokeWidth="9" />
             <circle className="anillo" cx="100" cy="100" r={radius} strokeWidth="9" stroke={RING_COLORS[i]} strokeDasharray={`${(part * length).toFixed(1)} ${length.toFixed(1)}`}
-              onClick={() => onToggle(r.key)}><title>{`${r.key}: ${formatCurrency(Number(r.amount))}`}</title></circle>
+              onClick={() => onToggle(r.key)}><title>{`${r.key}: ${money.full(Number(r.amount))}`}</title></circle>
           </g>
         );
       })}
@@ -96,6 +98,7 @@ function PickBars({ title, items, picked, onToggle, color, dots, tone }: {
   title: string; items: SalesSlice[]; picked: string[]; onToggle: (key: string) => void; color: string; dots?: string[]; tone?: string;
 }) {
   const t = useT();
+  const money = useMoney();
   const max = Math.max(1, ...items.map((i) => Number(i.amount)));
   if (!items.length) return <p className="py-6 text-center text-sm text-muted"><Tr>Sin datos en el periodo.</Tr></p>;
   return (
@@ -106,7 +109,7 @@ function PickBars({ title, items, picked, onToggle, color, dots, tone }: {
         const dim = picked.length > 0 && !on;
         return (
           <li key={item.key}>
-            <button type="button" aria-pressed={on} onClick={() => onToggle(item.key)} title={`${formatCurrency(Number(item.amount))} · ${t(on ? "Toca para quitar el filtro" : "Toca para filtrar")}`}
+            <button type="button" aria-pressed={on} onClick={() => onToggle(item.key)} title={`${money.full(Number(item.amount))} · ${t(on ? "Toca para quitar el filtro" : "Toca para filtrar")}`}
               className={`grid w-full grid-cols-[minmax(6rem,11rem)_1fr] items-center gap-3 rounded-lg px-1.5 py-1 text-left transition-opacity hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)] ${on ? "bg-[color-mix(in_srgb,var(--brand)_10%,transparent)]" : ""} ${dim ? "opacity-45" : ""}`}>
               <span className={`flex min-w-0 items-center gap-2 text-sm ${on ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>
                 {dots && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: dots[i] ?? "var(--pista)" }} aria-hidden />}
@@ -115,7 +118,7 @@ function PickBars({ title, items, picked, onToggle, color, dots, tone }: {
               <span className="flex items-center gap-2">
                 <span className="chart-crece-x h-[18px] rounded-r-[4px] transition-[width] duration-500 ease-out motion-reduce:transition-none"
                   style={{ width: `${Math.max(Number(item.amount) > 0 ? 1.5 : 0, (Math.max(0, Number(item.amount)) / max) * 82)}%`, background: color, "--i": i } as React.CSSProperties} data-tono={tone} />
-                <span className="num whitespace-nowrap text-xs font-semibold text-ink">{formatCompactCurrency(Number(item.amount))}</span>
+                <span className="num whitespace-nowrap text-xs font-semibold text-ink">{money.compact(Number(item.amount))}</span>
               </span>
             </button>
           </li>
@@ -125,19 +128,53 @@ function PickBars({ title, items, picked, onToggle, color, dots, tone }: {
   );
 }
 
+/** Crecimiento en porcentaje, o nada si no hay base para comparar. */
+const growthOf = (now: number, prev: number | null) => (prev !== null && prev > 0 ? ((now - prev) / prev) * 100 : null);
+const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v) >= 10 ? Math.round(Math.abs(v)) : Math.abs(v).toFixed(1).replace(".", ",")}`;
+
+/**
+ * El mismo resumen leído en dólares: cada cifra pasa a su valor en dólares (la TRM del día de cada factura) y los
+ * tableros se ordenan por él. Sin TRM en el periodo de comparación no hay crecimiento en dólares.
+ */
+function inUsd(d: SalesSummary, prevOk: boolean): SalesSummary {
+  const prev = (v: number | null | undefined) => (prevOk && v !== null && v !== undefined ? Number(v) : null);
+  const slices = (items: SalesSlice[]) => items.map((i) => ({ ...i, amount: Number(i.usd ?? 0), prev: prev(i.prev_usd) })).sort((a, b) => b.amount - a.amount);
+  return {
+    ...d, total: Number(d.total_usd ?? 0), total_prev: prev(d.total_prev_usd), top_total: Number(d.top_total_usd ?? 0),
+    by_month: d.by_month.map((m) => ({ ...m, amount: Number(m.usd ?? 0), late: Number(m.late_usd ?? 0) })),
+    by_channel: slices(d.by_channel), by_zone: slices(d.by_zone), by_seller: slices(d.by_seller ?? []),
+    by_family: slices(d.by_family ?? []), by_group: slices(d.by_group ?? []),
+    top: d.top.map((g) => ({ ...g, amount: Number(g.usd ?? 0), prev: prev(g.prev_usd) })).sort((a, b) => b.amount - a.amount),
+  };
+}
+
 /**
  * Ventas reales de SAP con tableros que se filtran entre sí: al tocar un canal, una zona, un cliente, una familia, un
  * subgrupo o segmento, un asesor o un país, todos los demás muestran solo lo de esa selección. Se pueden sumar varias.
  */
-export function SapSalesExplorer({ initial, initialHealth = null, from, to, owner, market = null, canLinkSellers = false, sellerGoals }: {
+export function SapSalesExplorer({ initial, initialHealth = null, from, to, owner, market = null, currency = "COP", canLinkSellers = false, sellerGoals }: {
   initial: SalesSummary; initialHealth?: Health | null; from: string; to: string; owner: string | null; market?: SalesMarket; canLinkSellers?: boolean;
+  /** Moneda elegida para el mercado internacional (USD o COP). En los demás mercados todo va en pesos. */
+  currency?: Currency;
   /** Cumplimiento de la meta del periodo por usuario del CRM (nombre → avance y ritmo esperado), para el aro de cada asesor. */
   sellerGoals?: { elapsed: number; byUser: Record<string, number> };
 }) {
   const t = useT();
   const locale = useLocale();
-  const [data, setData] = useState(initial);
-  const [health, setHealth] = useState(initialHealth);
+  const [raw, setData] = useState(initial);
+  const [rawHealth, setHealth] = useState(initialHealth);
+  // Mercado internacional: las cifras se leen en dólares o en pesos. En dólares hace falta la TRM del día de cada factura.
+  const intl = market === "international";
+  const picked = useCurrency(currency);
+  const usdOk = intl && Number(raw.usd_gaps?.cur ?? 1) === 0;
+  const usd = intl && picked === "USD" && usdOk;
+  const usdPrev = usd && Number(raw.usd_gaps?.ref ?? 1) === 0;
+  const money = useMemo(() => moneyOf(usd, usdPrev), [usd, usdPrev]);
+  const data = useMemo(() => (usd ? inUsd(raw, usdPrev) : raw), [raw, usd, usdPrev]);
+  const health = useMemo(() => (usd && rawHealth ? {
+    ...rawHealth, groups: rawHealth.groups.map((g) => ({ ...g, amount: Number(g.usd ?? 0) })),
+    list: rawHealth.list.map((c) => ({ ...c, amount: Number(c.usd ?? 0) })).sort((a, b) => b.amount - a.amount),
+  } : rawHealth), [rawHealth, usd]);
   const [filters, setFilters] = useState<SalesFilters>(NO_FILTERS);
   // Nombre con el que se muestra cada cliente elegido (su clave es el código raíz de SAP).
   const [customerNames, setCustomerNames] = useState<Record<string, string>>({});
@@ -234,10 +271,13 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
       ? wholeMonth ? `${t("Frente al promedio mensual de")} ${months} ${t("de")} ${c.from.slice(0, 4)}`
         : `${t("Frente al promedio de los días")} ${c.day_from} ${t("a")} ${Math.min(c.day_to, 31)} ${t("de")} ${months} ${t("de")} ${c.from.slice(0, 4)}`
       : `${t("Frente al mismo periodo del año anterior")} (${formatDate(c.from, locale)} – ${formatDate(c.to, locale)})`;
-  const groups: SalesGroup[] = data.top.map((g) => ({
+  const asGroups = (top: SalesSummary["top"]): SalesGroup[] => top.map((g) => ({
     key: g.key, amount: Number(g.amount), prev: g.prev === null ? null : Number(g.prev), branches: g.branches,
     name: g.crm_name ?? (groupName(g.names ?? []) || g.key),
   }));
+  const groups = asGroups(data.top);
+  // Con el mercado internacional en pesos por elección, el mapa también va en pesos.
+  const copOnly = intl && picked === "COP";
   const toggleCustomer = (key: string) => {
     const name = groups.find((g) => g.key === key)?.name;
     if (name) setCustomerNames((prev) => ({ ...prev, [key]: name }));
@@ -247,19 +287,23 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   const active = DIMENSIONS.flatMap((dimension) => filters[dimension].map((key) => ({
     dimension, key, label: dimension === "customers" ? customerNames[key] ?? key : dimension === "groups" ? groupLabel(key) : dimension === "months" ? formatMonth(key, locale) : key,
   })));
-  const total = formatMillions(Number(data.total));
+  const total = money.big(Number(data.total));
   // Las listas con filas abiertas se vuelven a montar con cada selección: lo abierto era de la selección anterior.
   const topKey = JSON.stringify(filters);
   // El mes en curso todavía no está completo: no entra en el cálculo de la tendencia.
   const partialLast = data.by_month.at(-1)?.month === todayISO().slice(0, 7);
-  // La cifra de cada barra va en millones con separador de miles: «5,242» son 5.242 millones de pesos.
-  const barLabel = (v: number) => formatNumber(Math.round(v / 1e6));
+  // La cifra de cada barra va en millones con separador de miles: «5,242» son 5.242 millones de pesos. En dólares, en miles.
+  const barLabel = (v: number) => formatNumber(Math.round(v / (usd ? 1e3 : 1e6)));
   const unlinked = (data.by_seller ?? []).filter((s) => !s.user && s.key !== "Sin vendedor");
   // Telemetría de la selección: la venta, su crecimiento, los clientes y la factura promedio.
   const totalNow = Number(data.total), totalPrev = data.total_prev === null ? null : Number(data.total_prev);
-  const growth = totalPrev !== null && totalPrev > 0 ? ((totalNow - totalPrev) / totalPrev) * 100 : null;
+  const growth = growthOf(totalNow, totalPrev);
+  // Efecto cambiario: el mismo crecimiento medido en dólares y en pesos; la diferencia es la tasa de cambio.
+  const prevUsdOk = usdOk && Number(raw.usd_gaps?.ref ?? 1) === 0;
+  const growthUsd = prevUsdOk && raw.total_prev_usd !== null && raw.total_prev_usd !== undefined ? growthOf(Number(raw.total_usd ?? 0), Number(raw.total_prev_usd)) : null;
+  const growthCop = intl ? growthOf(Number(raw.total), raw.total_prev === null ? null : Number(raw.total_prev)) : null;
   const series = data.by_month.map((m) => Math.max(0, Number(m.amount)));
-  const millions = (v: number) => formatMillions(v).value;
+  const millions = (v: number) => money.big(v).value;
   // Carga de fin de mes: qué parte de la venta de cada mes cerrado se facturó en sus últimos siete días.
   const closed = data.by_month.filter((m, i) => !(partialLast && i === data.by_month.length - 1) && Number(m.amount) > 0 && m.late !== undefined);
   const lateShare = (m: { amount: number; late?: number }) => Math.max(0, Math.min(1, Number(m.late ?? 0) / Number(m.amount)));
@@ -271,11 +315,20 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   const concentration = base > 0 && groups.length > 5 ? Math.round((top5 / base) * 100) : null;
 
   return (
+    <MoneyProvider value={money}>
     <section className="space-y-4" aria-label={t("Ventas reales (SAP)")} aria-busy={loading} ref={root} onPointerDownCapture={holdPlace} onKeyDownCapture={holdPlace}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-medium"><Tr>Ventas reales (SAP)</Tr></h2>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           <span><Tr>Facturación neta: facturas menos notas crédito, sin IVA.</Tr></span>
+          {/* Mercado internacional: en qué moneda están las cifras, para que una captura no se lea en la moneda equivocada. */}
+          {intl && (
+            <span className="sala-pill" data-testid="moneda-cifras">
+              {usd ? <><Tr>Cifras en</Tr> <b>USD</b> · <Tr>TRM del día de cada factura</Tr></>
+                : picked === "USD" && raw.usd_from ? <><Tr>Cifras en</Tr> <b>COP</b> · {t("solo hay TRM para pasar a dólares desde")} {formatDate(raw.usd_from, locale)}</>
+                  : <><Tr>Cifras en</Tr> <b>COP</b></>}
+            </span>
+          )}
           <span className="sala-pill"><span className="sala-vivo" aria-hidden /><Tr>Actualizado</Tr> <b><Fmt datetime={data.loaded_at} /></b></span>
         </p>
       </div>
@@ -297,7 +350,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
           <Ficha label={t("Ventas facturadas")} series={series} sub={<>{formatNumber(data.invoices)} {t(data.invoices === 1 ? "factura" : "facturas")}</>}>
             <Cuenta value={totalNow} format={millions} /><small>{t(total.unit)}</small>
           </Ficha>
-          <Ficha label={t("Crecimiento")} sub={totalPrev !== null && totalPrev > 0 ? <>{t("Antes")}: {formatCompactCurrency(totalPrev)}</> : t("Sin base para comparar")}
+          <Ficha label={t("Crecimiento")} sub={totalPrev !== null && totalPrev > 0 ? <>{t("Antes")}: {money.compact(totalPrev)}</> : t("Sin base para comparar")}
             series={series} tone={growth !== null && growth < 0 ? "var(--danger)" : "var(--olive)"}>
             {growth === null ? "—" : <span style={{ color: growth < 0 ? "var(--danger)" : "var(--olive)" }}>
               <Cuenta value={growth} format={(v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v) >= 10 ? Math.round(Math.abs(v)) : Math.abs(v).toFixed(1).replace(".", ",")} %`} />
@@ -307,9 +360,17 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
             <Cuenta value={Number(data.customers)} format={(v) => formatNumber(Math.round(v))} />
           </Ficha>
           <Ficha label={t("Factura promedio")} sub={<>{t("Venta neta entre el número de facturas")}</>}>
-            {data.invoices > 0 ? <Cuenta value={totalNow / data.invoices} format={(v) => formatCompactCurrency(v)} /> : "—"}
+            {data.invoices > 0 ? <Cuenta value={totalNow / data.invoices} format={(v) => money.compact(v)} /> : "—"}
           </Ficha>
         </div>
+        {intl && growthUsd !== null && growthCop !== null ? (
+          <p className="text-sm text-ink-2" data-testid="efecto-cambiario">
+            <Tr>Crecimiento en USD</Tr>: <b className="num font-medium text-ink">{signed(growthUsd)} %</b> · <Tr>en COP</Tr>: <b className="num font-medium text-ink">{signed(growthCop)} %</b>.{" "}
+            <span className="text-muted"><Tr>La diferencia</Tr> ({signed(growthCop - growthUsd)} {t(Math.abs(growthCop - growthUsd) === 1 ? "punto" : "puntos")}) <Tr>es tasa de cambio: cada factura entra en pesos a la TRM de su día.</Tr></span>
+          </p>
+        ) : usd && !usdPrev && raw.compare.available ? (
+          <p className="text-sm text-muted" data-testid="efecto-cambiario"><Tr>Sin TRM en el periodo de comparación: el crecimiento en dólares no se puede calcular.</Tr></p>
+        ) : null}
         {/* Las listas largas no estiran su tarjeta: tienen alto fijo y su propia barra a la derecha. Las dos tarjetas de una fila miden lo mismo. */}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <section className="glass" data-tablero>
@@ -321,11 +382,11 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
               </p>
             </div>
             <div className="p-4">
-              <ColumnChart format={formatCompactCurrency} barLabel={barLabel} trend={{ label: t("Media móvil de 3 meses"), average: t("Promedio del periodo"), skipLast: partialLast }}
+              <ColumnChart format={money.compact} barLabel={barLabel} trend={{ label: t("Media móvil de 3 meses"), average: t("Promedio del periodo"), skipLast: partialLast }}
                 {...(data.by_month.length > 1 || filters.months.length ? { picked: filters.months, onPick: (k: string) => toggle("months", k), pickHint: t("Toca para filtrar") } : {})}
                 items={data.by_month.map((m) => ({ key: m.month, label: formatMonth(m.month, locale), value: Math.max(0, Number(m.amount)) }))} />
               <p className="mt-2 text-xs text-muted" data-testid="leyenda-ventas-mes">
-                <Tr>Cifra de cada barra en millones de pesos.</Tr>
+                <Tr>{usd ? "Cifra de cada barra en miles de dólares." : "Cifra de cada barra en millones de pesos."}</Tr>
                 {data.by_month.length - (partialLast ? 1 : 0) >= 3 && (
                   <> <span className="chart-tendencia-muestra" aria-hidden /> <Tr>Media móvil de 3 meses</Tr> · <span className="chart-promedio-muestra" aria-hidden /> <Tr>Promedio del periodo</Tr>
                     {data.by_month.length - (partialLast ? 1 : 0) >= 4 && <> · <Tr>En verde los picos y en rojo los valles: meses a más de una desviación estándar del promedio</Tr></>}
@@ -408,7 +469,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
                 {closed.map((m) => {
                   const share = lateShare(m), heavy = share >= 0.4;
                   return (
-                    <li key={m.month} className="flex flex-col items-center gap-1" title={`${formatMonth(m.month, locale)}: ${Math.round(share * 100)} % · ${formatCurrency(Number(m.late ?? 0))}`}>
+                    <li key={m.month} className="flex flex-col items-center gap-1" title={`${formatMonth(m.month, locale)}: ${Math.round(share * 100)} % · ${money.full(Number(m.late ?? 0))}`}>
                       <span className="grid h-8 w-8 place-items-center" aria-hidden>
                         <span className="block rounded-full transition-all duration-700" style={{ width: `${Math.round(6 + share * 26)}px`, height: `${Math.round(6 + share * 26)}px`, background: heavy ? "var(--amber)" : "var(--ice)", boxShadow: `0 0 10px ${heavy ? "rgba(242,184,102,.5)" : "rgba(159,210,242,.4)"}` }} />
                       </span>
@@ -427,12 +488,14 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
       </div>
       {/* El mapa va al final: es la vista del mercado internacional, con su propio total. Es un panel oscuro por sí
           solo, sin tarjeta detrás, y no se atenúa mientras cargan los datos: avisa con una línea de luz arriba. */}
-      {((data.by_country ?? []).length > 0 || mapHome || data.by_zone.some((z) => z.key.trim().toUpperCase() !== "EXTERIOR")) && (
+      {((raw.by_country ?? []).length > 0 || mapHome || raw.by_zone.some((z) => z.key.trim().toUpperCase() !== "EXTERIOR")) && (
         <section data-tablero ref={globeCard} aria-label={t("Ventas facturadas por país")}>
-          <SalesMap items={data.by_country ?? []} zones={data.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={groups} intl={data.intl} grandTotal={Number(data.total)} usdFrom={data.usd_from} basis={basis} loading={loading}
+          {/* El mapa hace sus propias cuentas en dólares: recibe el resumen en pesos y, si se eligió COP, sin los dólares. */}
+          <SalesMap items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={usd ? asGroups(raw.top) : groups} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} usdFrom={copOnly ? null : raw.usd_from} basis={basis} loading={loading}
             from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
         </section>
       )}
     </section>
+    </MoneyProvider>
   );
 }

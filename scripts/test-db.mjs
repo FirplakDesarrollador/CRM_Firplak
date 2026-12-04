@@ -3284,6 +3284,10 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
     ]);
     // Respeta el mercado y la selección de los tableros.
     assert.deepEqual(grupos(await salud({}, 'international')), { inactive: [1, 900] });
+    // En dólares solo con el mercado internacional: lo que pesa cada cliente, a la TRM del día de cada factura (4.000).
+    const saludExt = await salud({}, 'international');
+    assert.deepEqual([Number(saludExt.groups[0].usd), Number(saludExt.list[0].usd)], [0.225, 0.225]);
+    assert.equal(todo.groups.find((g) => g.key === 'inactive').usd, null);
     assert.deepEqual(grupos(await salud({ customers: ['CN910', 'CN940'] })), { active: [1, 1200], lost: [1, 1000] });
     assert.deepEqual(grupos(await salud({ countries: ['Panamá'] })), { inactive: [1, 900] });
     // Un asesor sin vendedor relacionado no ve clientes; nadie sin sesión llama la función.
@@ -3306,7 +3310,64 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
     assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
   }
   await assert.rejects(as(rep, () => q(`select backfill_exchange_rates('2025-01-01')`)), /No autorizado/);
-  await db.exec(`delete from sap_sales where invoice in ('M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'); delete from sap_sellers where seller = 'VENDEDOR UNO';
+
+  // Mercado internacional en dólares: todos los tableros traen su valor en USD, cada factura a la TRM de su día.
+  // Hasta el 7 de febrero la TRM es 4.000 y desde el 8, 5.000: Panamá 5.000/4.000, Estados Unidos 3.000/5.000 y Ecuador 500/5.000.
+  await q(`insert into exchange_rates (currency, valid_from, rate, source) values ('USD', '${y}-02-08', 5000, 'Prueba')`);
+  const ext = await tablero({}, 'international');
+  const usd = (v) => Math.round(Number(v) * 1e6) / 1e6;
+  assert.deepEqual([Number(ext.total), usd(ext.total_usd), usd(ext.top_total_usd)], [8500, 1.95, 1.95]);
+  assert.deepEqual(ext.usd_gaps, { cur: 0, ref: 0 });
+  assert.deepEqual(ext.by_month.map((m) => [m.month, Number(m.amount), usd(m.usd), usd(m.late_usd)]), [[`${y}-02`, 8500, 1.95, 0]]);
+  assert.deepEqual(ext.by_seller.map((v) => [v.key, Number(v.amount), usd(v.usd)]), [['VENDEDOR DOS', 8000, 1.85], ['VENDEDOR UNO', 500, 0.1]]);
+  assert.deepEqual(ext.by_country.map((v) => [v.key, usd(v.usd)]), [['Panamá', 1.25], ['Estados Unidos', 0.6], ['Ecuador', 0.1]]);
+  assert.deepEqual(ext.top.map((v) => [v.key, usd(v.usd)]), [['CE900', 1.25], ['CE901', 0.6], ['CE902', 0.1]]);
+  // Cada tablero suma lo mismo que el total en dólares; lo que ya existía (en pesos) no cambia.
+  for (const tab of ['by_channel', 'by_zone', 'by_family', 'by_group', 'by_seller', 'by_country']) {
+    assert.equal(usd(ext[tab].reduce((n, r) => n + Number(r.usd), 0)), 1.95, tab);
+    assert.equal(ext[tab].reduce((n, r) => n + Number(r.amount), 0), 8500, tab);
+  }
+  // Sin el mercado internacional, lo nacional no tiene valor en dólares.
+  assert.equal((await tablero({}, 'national')).total_usd, null);
+  // Con crecimiento: frente al promedio de enero (2.000 pesos a 4.000 = 0,5 dólares).
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+    ('${y}-01-15', 'M8', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-01', 'ISTMO UNO', 2000, 'COCINAS', 'Mayorista Exterior', null)`);
+  await q(`insert into sap_sales_months (month, file_hash, row_count) values ('${y}-01-01', 'p', 1) on conflict (month) do update set row_count = 1`);
+  const conBase = await tablero({}, 'international');
+  assert.deepEqual([Number(conBase.total_prev), usd(conBase.total_prev_usd), usd(conBase.top[0].prev_usd), usd(conBase.by_seller[0].prev_usd)], [2000, 0.5, 0.5, 0.5]);
+  // Una venta al exterior anterior a la primera TRM no se puede pasar a dólares: el tablero lo avisa en `usd_gaps`.
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+    ('${y - 1}-12-20', 'M9', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-01', 'ISTMO UNO', 700, 'COCINAS', 'Mayorista Exterior', null)`);
+  await q(`delete from exchange_rates where currency = 'USD' and valid_from < '${y}-01-01'`);
+  const sinTrm = (await as(admin, () => q(`select sap_sales_dashboard('${y - 1}-12-01', '${y - 1}-12-31', 15, null, 'international') r`)))[0].r;
+  assert.deepEqual([Number(sinTrm.total), sinTrm.total_usd, sinTrm.usd_gaps.cur], [700, null, 1]);
+  await q(`delete from sap_sales where invoice = 'M9'`);
+  const sucUsd = await as(admin, () => q(`select card_code, amount::float a, usd::float u, prev_usd::float p from sap_sales_branches('CE900', '${y}-02-01', '${y}-02-28', null, 'international')`));
+  assert.deepEqual(sucUsd.map((b) => [b.card_code, b.a, b.u, b.p]), [['CE900-01', 4000, 1, 0.5], ['CE900-02', 1000, 0.25, 0]]);
+
+  // Metas en USD: la del mercado internacional. Se mide con la venta al exterior en dólares; su lectura en pesos es la
+  // meta por la TRM de presupuesto del año contra lo facturado en pesos.
+  const anio = `${y}-01-01`;
+  await assert.rejects(as(rep, () => q(`insert into budget_rates (year, rate) values (${y}, 1)`)), /row-level security/);
+  await as(admin, () => q(`insert into budget_rates (year, rate) values (${y}, 3800)`));
+  await assert.rejects(q(`insert into sales_goals (user_id, metric, period_type, period_start, target, currency) values (null, 'won_amount', 'year', $1, 5, 'USD')`, [anio]), /sales_goals_usd_invoiced/);
+  await q(`insert into sales_goals (user_id, metric, period_type, period_start, target, currency) values
+    (null, 'invoiced_amount', 'year', $1, 20000, 'COP'), (null, 'invoiced_amount', 'year', $1, 4, 'USD'), ($2, 'invoiced_amount', 'year', $1, 1, 'USD')`, [anio, admin.id]);
+  const metas = await as(admin, () => q(`select user_id, currency, target::float t, actual::float a, target_cop::float tc, actual_cop::float ac, budget_rate::float br
+    from goal_progress('year', $1) where metric = 'invoiced_amount' order by user_id nulls first, currency`, [anio]));
+  // Compañía en pesos: toda la venta (10.000 de febrero y 2.000 de enero). Compañía en USD: 1,95 + 0,5 dólares de 4;
+  // en pesos, 10.500 facturados contra 4 × 3.800. El asesor (VENDEDOR UNO): solo su venta al exterior.
+  assert.deepEqual(metas.map((m) => [m.user_id, m.currency, m.t, usd(m.a), m.tc, m.ac, m.br]), [
+    [null, 'COP', 20000, 12000, 20000, 12000, null],
+    [null, 'USD', 4, 2.45, 15200, 10500, 3800],
+    [admin.id, 'USD', 1, 0.1, 3800, 500, 3800],
+  ]);
+  // Sin TRM de presupuesto no hay lectura en pesos de la meta.
+  await q(`delete from budget_rates`);
+  assert.equal((await as(admin, () => q(`select target_cop from goal_progress('year', $1) where currency = 'USD' and user_id is null`, [anio])))[0].target_cop, null);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.goal_progress(text, date)', 'execute') p`))[0].p, false);
+
+  await db.exec(`delete from sales_goals where metric = 'invoiced_amount'; delete from sap_sales where invoice in ('M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8'); delete from sap_sales_months where month = '${y}-01-01'; delete from sap_sellers where seller = 'VENDEDOR UNO';
                  delete from exchange_rates where source = 'Prueba';`);
 });
 await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y país, con el maestro de clientes de SAP', async () => {

@@ -807,6 +807,35 @@ export type Database = {
           },
         ]
       }
+      budget_rates: {
+        Row: {
+          rate: number
+          updated_at: string
+          updated_by: string | null
+          year: number
+        }
+        Insert: {
+          rate: number
+          updated_at?: string
+          updated_by?: string | null
+          year: number
+        }
+        Update: {
+          rate?: number
+          updated_at?: string
+          updated_by?: string | null
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "budget_rates_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_members: {
         Row: {
           campaign_id: string
@@ -4254,6 +4283,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          currency: string
           id: string
           metric: string
           period_start: string
@@ -4265,6 +4295,7 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by?: string | null
+          currency?: string
           id?: string
           metric: string
           period_start: string
@@ -4276,6 +4307,7 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
+          currency?: string
           id?: string
           metric?: string
           period_start?: string
@@ -5517,6 +5549,10 @@ export type Database = {
           target: number
           actual: number
           period_end: string
+          currency: string
+          target_cop: number
+          actual_cop: number
+          budget_rate: number
         }[]
       }
       has_perm: {
@@ -6134,6 +6170,8 @@ export type Database = {
           amount: number
           prev: number
           account_id: string
+          usd: number
+          prev_usd: number
         }[]
       }
       sap_sales_country: {

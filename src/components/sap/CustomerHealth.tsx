@@ -2,7 +2,8 @@
 
 import { Tr } from "@/components/ui/Tr";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatCompactCurrency, formatMonth, formatNumber } from "@/lib/format";
+import { formatMonth, formatNumber } from "@/lib/format";
+import { useMoney } from "@/lib/sap/currency";
 import type { CustomerHealth as Health, HealthStatus } from "@/lib/sap/sales";
 
 /** Los cuatro estados de un cliente con ritmo de compra, del mejor al peor. El color nunca va solo: lleva su nombre. */
@@ -21,6 +22,8 @@ const ONE: Record<string, string> = { risk: "En riesgo", inactive: "Inactivo", l
 export function CustomerHealth({ health }: { health: Health }) {
   const t = useT();
   const locale = useLocale();
+  const money = useMoney();
+  const formatCompactCurrency = money.compact;
   const of = (key: HealthStatus) => health.groups.find((g) => g.key === key);
   const count = (key: HealthStatus) => Number(of(key)?.customers ?? 0);
   const amount = (key: HealthStatus) => Math.max(0, Number(of(key)?.amount ?? 0));

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { IBM_Plex_Mono } from "next/font/google";
 import { BarList, Funnel, KpiCell, KpiGroup, KpiTile, MonthlyColumns } from "@/components/dashboard/Charts";
 import { StageBadge } from "@/components/records/FieldValue";
@@ -14,7 +15,7 @@ import { PERIODS, resolvePeriod } from "@/lib/periods";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n/server";
 import { DashboardFilters } from "./DashboardFilters";
-import { Mision, pickGoalMetric, type GoalRow } from "@/components/sala/Mision";
+import { Mision, goalFor, pickGoalMetric, type GoalRow } from "@/components/sala/Mision";
 import { SalaEfectos } from "@/components/sala/SalaEfectos";
 import { elapsedFraction } from "@/lib/goals/periods";
 import { SapSalesSection } from "@/components/sap/SapSales";
@@ -52,6 +53,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
   // Mercado de las ventas reales de SAP: nacional, internacional o todos.
   const marketParam = one(sp.mercado);
   const market = marketParam === "nacional" ? "national" : marketParam === "internacional" ? "international" : null;
+  // Moneda de las cifras del mercado internacional: la de la dirección; si no viene, la última elegida; si no, dólares.
+  const currencyParam = one(sp.moneda).toUpperCase() || (await cookies()).get("crm_moneda")?.value || "USD";
+  const currency = market === "international" && currencyParam !== "COP" ? "USD" : "COP";
 
   const users = await getUsers();
 
@@ -76,11 +80,15 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
     supabase.rpc("crm_funnels", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
     goalType ? supabase.rpc("goal_progress", { p_period_type: goalType, p_period_start: from }) : Promise.resolve({ data: [] }),
   ]);
-  const goals = ((goalsRaw ?? []) as GoalRow[]).map((g) => ({ ...g, target: Number(g.target), actual: Number(g.actual) }));
+  const num = (v: number | null | undefined) => (v === null || v === undefined ? null : Number(v));
+  const goals = ((goalsRaw ?? []) as GoalRow[]).map((g) => ({ ...g, target: Number(g.target), actual: Number(g.actual), target_cop: num(g.target_cop), actual_cop: num(g.actual_cop), budget_rate: num(g.budget_rate) }));
   const goalMetric = pickGoalMetric(goals);
   const sellerGoals = goalType ? {
     elapsed: elapsedFraction(goalType, from),
-    byUser: Object.fromEntries(goals.filter((g) => g.user_id && g.metric === goalMetric && g.target > 0).map((g) => [g.user_name, g.actual / g.target])),
+    // El aro de cada asesor va en la moneda de su meta: el del exterior se evalúa en dólares, sin el efecto de la tasa.
+    byUser: Object.fromEntries([...new Set(goals.filter((g) => g.user_id && g.metric === goalMetric).map((g) => g.user_id!))]
+      .map((id) => goalFor(goals.filter((g) => g.user_id === id && g.metric === goalMetric), market))
+      .filter((g) => g && g.target > 0).map((g) => [g!.user_name, g!.actual / g!.target])),
   } : undefined;
   // Los pipelines de un canal siempre; uno sin canal solo si tiene oportunidades.
   const funnels = ((funnelsRaw ?? []) as unknown as PipelineFunnel[])
@@ -107,7 +115,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
             <h1 className="text-xl font-medium">{t("Indicadores")} · {t(PERIODS[period])} · <Fmt date={from} /> – <Fmt date={to} /></h1>
           </div>
         </div>
-        <DashboardFilters period={period} from={from} to={to} owner={owner ?? "all"} market={market ? marketParam! : "all"}
+        <DashboardFilters period={period} from={from} to={to} owner={owner ?? "all"} market={market ? marketParam! : "all"} currency={currency}
           users={users.filter((u) => u.is_active).map((u) => ({ id: u.id, name: u.full_name }))} canPickOwner={canPickOwner} />
       </div>
 
@@ -116,7 +124,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
       {/* Arriba, la misión (meta y ritmo del mes) junto a las cuatro cifras del CRM. Sin meta ni ventas de SAP, las cifras ocupan todo el ancho. */}
       <div className="grid gap-4 xl:has-[>section]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Suspense fallback={null}>
-          <Mision type={goalType} start={from} rows={goals} userId={owner ?? undefined} owner={owner} market={market} />
+          <Mision type={goalType} start={from} rows={goals} userId={owner ?? undefined} owner={owner} market={market} currency={currency} />
         </Suspense>
         <div className="grid grid-cols-2 content-start gap-3 xl:grid-cols-4 xl:[section+&]:grid-cols-2">
           <KpiTile label="Ventas ganadas" {...formatMillions(n("won_amount"))} sub={`${n("won_count")} ${t(plural(n("won_count"), "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />
@@ -134,7 +142,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
       {/* Es la consulta más pesada de la página (cerca de 1 s con el año completo): el resto se muestra sin esperarla. */}
       <Suspense key={`${from}/${to}/${owner ?? ""}`}
         fallback={<div className="skeleton h-80 w-full" aria-busy="true" aria-label={t("Cargando ventas de SAP")} />}>
-        <SapSalesSection from={from} to={to} owner={owner} market={market} canLinkSellers={canSystem(user.access, "customize")} sellerGoals={sellerGoals} />
+        <SapSalesSection from={from} to={to} owner={owner} market={market} currency={currency} canLinkSellers={canSystem(user.access, "customize")} sellerGoals={sellerGoals} />
       </Suspense>
 
       <p className="sala-mono pt-2"><Tr>Gestión comercial · CRM</Tr></p>

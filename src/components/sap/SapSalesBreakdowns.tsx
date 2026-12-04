@@ -3,7 +3,7 @@
 import { AlVer } from "@/components/dashboard/AlVer";
 import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
-import { formatCompactCurrency, formatCurrency } from "@/lib/format";
+import { useMoney } from "@/lib/sap/currency";
 import type { SalesSlice } from "@/lib/sap/sales";
 import { Growth } from "./SapSalesTop";
 import { Aro, goalTone } from "@/components/sala/Aro";
@@ -27,6 +27,7 @@ function SliceRows({ title, items, color, basis, picked, onToggle, columns = fal
   mark?: (item: SalesSlice) => React.ReactNode; tone?: string;
 }) {
   const t = useT();
+  const money = useMoney();
   // Sobre la venta neta del corte: una fila en negativo (notas crédito) resta, como en el total de ventas.
   const total = items.reduce((n, i) => n + Number(i.amount), 0);
   const max = Math.max(1, ...items.map((i) => Number(i.amount)));
@@ -40,7 +41,7 @@ function SliceRows({ title, items, color, basis, picked, onToggle, columns = fal
         return (
           <li key={item.key} className="break-inside-avoid">
             <button type="button" aria-pressed={on} onClick={() => onToggle(item.key)}
-              title={`${formatCurrency(amount)} · ${t(on ? "Toca para quitar el filtro" : "Toca para filtrar")}`}
+              title={`${money.full(amount)} · ${t(on ? "Toca para quitar el filtro" : "Toca para filtrar")}`}
               className={`grid w-full ${mark ? "grid-cols-[2.1rem_minmax(0,1fr)_auto_3rem_4rem]" : "grid-cols-[1.25rem_minmax(0,1fr)_auto_3rem_4rem]"} items-center gap-2 rounded-lg px-1 py-1 text-left transition-opacity hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)] ${on ? "bg-[color-mix(in_srgb,var(--brand)_10%,transparent)]" : ""} ${dim ? "opacity-45" : ""}`}>
               {mark?.(item) ?? <span className="num text-xs text-muted">{i + 1}</span>}
               <span className="min-w-0">
@@ -54,7 +55,7 @@ function SliceRows({ title, items, color, basis, picked, onToggle, columns = fal
                     style={{ width: `${Math.max(amount > 0 ? 1.5 : 0, (Math.max(0, amount) / max) * 100)}%`, background: color, "--i": i } as React.CSSProperties} />
                 </span>
               </span>
-              <span className="num whitespace-nowrap text-sm font-semibold" data-valor>{formatCompactCurrency(amount)}</span>
+              <span className="num whitespace-nowrap text-sm font-semibold" data-valor>{money.compact(amount)}</span>
               <span className="num whitespace-nowrap text-right text-xs font-medium text-ink-2">{share(amount, total)}</span>
               <span className="text-right"><Growth amount={amount} prev={item.prev === null ? null : Number(item.prev)} basis={basis} /></span>
             </button>

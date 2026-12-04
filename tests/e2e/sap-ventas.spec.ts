@@ -430,4 +430,81 @@ test.describe("ventas reales de SAP", () => {
       correr();
     }
   });
+
+  // Mercado internacional: las cifras se leen en dólares (TRM del día de cada factura) o en pesos, y la meta del
+  // exterior se fija en USD y se lee también en pesos a la TRM de presupuesto.
+  test("en el mercado internacional las cifras cambian entre USD y COP, y la meta en USD se lee también en pesos", async ({ browser }) => {
+    const cfg = JSON.parse(readFileSync("test-results/agente-sap-demo.json", "utf8"));
+    const correr = () => execFileSync(process.execPath, ["agente-sap/agente.mjs", "ventas"], {
+      encoding: "utf8",
+      env: { ...process.env, AGENTE_SAP_CONFIG: "test-results/agente-sap-demo.json", AGENTE_SAP_PASSWORD: cfg.demoSapPassword, AGENTE_CRM_PASSWORD: cfg.demoCrmPassword },
+    });
+    // La venta al exterior del mes queda con fecha de hoy, que tiene TRM en la demo (4.000): 8 millones son 2.000 dólares.
+    const dia = `${mes}-${String(hoy.getDate()).padStart(2, "0")}`;
+    const filas = CSV.split("\n");
+    writeFileSync(`${cfg.ventasCsvDir}/Ventas SAP ${mes}.csv`, `﻿${[...filas.slice(0, 5), filas[5].replace(`${mes}-01`, dia).replace("4000000", "8000000")].join("\n")}\n`);
+    correr();
+    const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
+    const meta = (campo: string) => page.getByLabel(campo, { exact: true });
+    const guardarMetas = async (usd: string, trm: string) => {
+      await page.goto("/metas?definir=1");
+      await meta("Compañía (total) · Ventas facturadas al exterior (SAP) (USD)").fill(usd);
+      await meta(`TRM de presupuesto ${hoy.getFullYear()}`).fill(trm);
+      await page.getByRole("button", { name: "Guardar metas" }).click();
+      await expect(page.getByText(/meta\(s\) guardada\(s\)/).first()).toBeVisible();
+    };
+    try {
+      await page.goto(`/indicadores?periodo=custom&desde=${dia}&hasta=${dia}&mercado=internacional`);
+      const ventas = page.getByRole("region", { name: "Ventas reales (SAP)" });
+      const selector = page.getByTestId("selector-moneda");
+      // Por defecto, en dólares: todos los tableros y el mapa dicen lo mismo.
+      await expect(selector.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
+      await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en USD");
+      await expect(ventas.getByTestId("telemetria")).toContainText("Miles USD");
+      await expect(cliente(ventas, /ISTMO/)).toContainText("US$2 mil");
+      await expect(ventas.getByRole("list", { name: "Ventas facturadas por canal" })).toContainText("US$2 mil");
+      await expect(ventas.getByTestId("mapa-total")).toHaveText("US$2 mil");
+      await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText("miles de dólares");
+      // En pesos: cambian las cifras de todos los tableros, sin perder lo que se estaba viendo.
+      await selector.getByRole("button", { name: "COP" }).click();
+      await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en COP");
+      await expect(cliente(ventas, /ISTMO/)).toContainText("$8 M");
+      await expect(ventas.getByTestId("mapa-total")).toHaveText("$8 M");
+      await expect(ventas.getByTestId("telemetria")).toContainText("Millones COP");
+      await expect(page).toHaveURL(/moneda=cop/);
+      // La elección se recuerda: sin la moneda en la dirección, vuelve a abrir en pesos.
+      await page.goto(`/indicadores?periodo=custom&desde=${dia}&hasta=${dia}&mercado=internacional`);
+      await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en COP");
+      await selector.getByRole("button", { name: "USD" }).click();
+      await expect(cliente(ventas, /ISTMO/)).toContainText("US$2 mil");
+      // En los demás mercados no hay selector: todo va en pesos.
+      await page.goto(`/indicadores?periodo=custom&desde=${dia}&hasta=${dia}`);
+      await expect(selector).toHaveCount(0);
+      await expect(cliente(ventas, /ISTMO/)).toContainText("$8 M");
+
+      // Meta del exterior del mes: 4.000 dólares, con TRM de presupuesto de 3.800 (15,2 millones de pesos).
+      await guardarMetas("4,000", "3,800");
+      const tarjeta = page.locator("section", { hasText: "Ventas facturadas al exterior (SAP)" }).filter({ hasText: "cumplimiento" });
+      await expect(tarjeta).toContainText("US$2 mil");
+      await expect(tarjeta).toContainText("US$4 mil");
+      const enPesos = tarjeta.getByTestId("meta-en-pesos");
+      await expect(enPesos).toContainText("$8 M");
+      await expect(enPesos).toContainText("$15.2 M");
+      await expect(enPesos).toContainText("3,800");
+      await expect(enPesos).toContainText("4,000");
+      // En Indicadores, la misión del mercado internacional es esa meta: en dólares o, con COP, a la TRM de presupuesto.
+      await page.goto("/indicadores?periodo=this_month&mercado=internacional&moneda=usd");
+      const mision = page.getByRole("region", { name: "Meta de ventas" });
+      await expect(mision).toContainText("Meta del mercado internacional");
+      await expect(mision).toContainText("US$4 mil");
+      await expect(mision.getByTestId("meta-usd-cop")).toContainText("3,800");
+      await page.goto("/indicadores?periodo=this_month&mercado=internacional&moneda=cop");
+      await expect(mision).toContainText("$15.2 M");
+      await expect(mision.getByTestId("ritmo-mes")).toContainText("$8 M");
+    } finally {
+      await guardarMetas("", "").catch(() => {});
+      await page.context().close();
+      subirVentas();
+    }
+  });
 });

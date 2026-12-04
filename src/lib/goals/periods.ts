@@ -13,6 +13,16 @@ export const GOAL_METRICS: { key: GoalMetric; label: string; money?: boolean }[]
   { key: "activities_completed", label: "Actividades completadas" },
 ];
 
+export type GoalCurrency = "COP" | "USD";
+/**
+ * Columnas de la pantalla de metas: cada métrica y, junto a la de ventas facturadas, la del mercado internacional,
+ * que se fija en dólares (se mide con la venta al exterior a la TRM del día de cada factura).
+ */
+export const GOAL_COLUMNS: { key: GoalMetric; currency: GoalCurrency; label: string; money?: boolean }[] = GOAL_METRICS.flatMap((m) => [
+  { ...m, currency: "COP" as const },
+  ...(m.key === "invoiced_amount" ? [{ key: m.key, currency: "USD" as const, label: "Ventas facturadas al exterior (SAP)", money: true }] : []),
+]);
+
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 

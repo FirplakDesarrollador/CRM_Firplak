@@ -5,18 +5,19 @@ import { formatCompactCurrency, formatCurrency, formatMonth } from "@/lib/format
 import { getLocale, getT } from "@/lib/i18n/server";
 import { loadCustomerHealth, loadSalesSummary, type SalesMarket } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
+import type { Currency } from "@/lib/sap/currency";
 import { SapSalesExplorer } from "./SapSalesExplorer";
 
 /** Ventas reales de SAP (facturación neta) del periodo; los gráficos se filtran entre sí (ver SapSalesExplorer). */
-export async function SapSalesSection({ from, to, owner, market = null, canLinkSellers = false, sellerGoals }: {
-  from: string; to: string; owner: string | null; market?: SalesMarket; canLinkSellers?: boolean;
+export async function SapSalesSection({ from, to, owner, market = null, currency = "COP", canLinkSellers = false, sellerGoals }: {
+  from: string; to: string; owner: string | null; market?: SalesMarket; currency?: Currency; canLinkSellers?: boolean;
   sellerGoals?: { elapsed: number; byUser: Record<string, number> };
 }) {
   const [summary, health] = await Promise.all([loadSalesSummary(from, to, owner, NO_FILTERS, market), loadCustomerHealth(owner, NO_FILTERS, market).catch(() => null)]);
   // Sin ninguna carga del agente no hay nada que mostrar.
   if (!summary?.loaded_at) return null;
   // La clave reinicia la selección cuando cambia el periodo o el asesor.
-  return <SapSalesExplorer key={`${from}/${to}/${owner ?? ""}/${market ?? ""}`} initial={summary} initialHealth={health} from={from} to={to} owner={owner} market={market} canLinkSellers={canLinkSellers} sellerGoals={sellerGoals} />;
+  return <SapSalesExplorer key={`${from}/${to}/${owner ?? ""}/${market ?? ""}`} initial={summary} initialHealth={health} from={from} to={to} owner={owner} market={market} currency={currency} canLinkSellers={canLinkSellers} sellerGoals={sellerGoals} />;
 }
 
 /** Ventas de una cuenta en los últimos doce meses; una cuenta principal suma las de sus sucursales. */
