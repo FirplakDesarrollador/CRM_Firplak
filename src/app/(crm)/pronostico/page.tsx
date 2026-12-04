@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { IBM_Plex_Mono } from "next/font/google";
 import { Camera, ChevronLeft, ChevronRight } from "lucide-react";
-import { ObjectIcon } from "@/components/ui/icons";
+import { Medidor } from "@/components/sala/Mision";
+import { SalaEfectos } from "@/components/sala/SalaEfectos";
 import { KpiTile } from "@/components/dashboard/Charts";
 import { RealForecastChart } from "@/components/forecast/RealForecastChart";
 import { RealBreakdown } from "@/components/forecast/RealBreakdown";
@@ -27,6 +29,9 @@ import { INDUSTRIES } from "@/lib/objects/picklists";
 
 import { Val } from "@/components/ui/Val";
 export const metadata: Metadata = { title: "Pronóstico" };
+
+// Misma sala de mando que Indicadores: letra de máquina para los rótulos de instrumento.
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-sala-mono", display: "swap" });
 
 type Row = {
   user_id: string; user_name: string; closed: number; commit_amount: number; best_case: number; pipeline: number;
@@ -155,11 +160,14 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className={`sala space-y-4 ${mono.variable}`}>
+      <SalaEfectos />
+      {/* Título y periodo en una sola barra, que en PC se queda a la vista al recorrer los tableros. */}
+      <div className="sala-filtros flex flex-wrap items-center justify-between gap-3" data-solo-pc>
         <div className="flex items-center gap-3">
-          <ObjectIcon object="forecast" />
+          <span className="sala-marca" aria-hidden />
           <div>
+            <p className="sala-mono"><Tr>Sala de mando comercial</Tr></p>
             <h1 className="text-xl font-medium"><Tr>Pronóstico</Tr> · {periodLabel(type, start, locale)}</h1>
           </div>
         </div>
@@ -172,9 +180,11 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
               </Link>
             ))}
           </div>
-          <Link href={qs({ inicio: shiftPeriod(type, start, -1) })} className="btn btn-icon" aria-label="Anterior"><ChevronLeft size={16} /></Link>
-          <Link href={qs({ inicio: periodStart(type, todayISO()) })} className="btn"><Tr>Actual</Tr></Link>
-          <Link href={qs({ inicio: shiftPeriod(type, start, 1) })} className="btn btn-icon" aria-label="Siguiente"><ChevronRight size={16} /></Link>
+          <div className="flex items-center gap-2">
+            <Link href={qs({ inicio: shiftPeriod(type, start, -1) })} className="btn btn-icon" aria-label="Anterior"><ChevronLeft size={16} /></Link>
+            <Link href={qs({ inicio: periodStart(type, todayISO()) })} className="btn"><Tr>Actual</Tr></Link>
+            <Link href={qs({ inicio: shiftPeriod(type, start, 1) })} className="btn btn-icon" aria-label="Siguiente"><ChevronRight size={16} /></Link>
+          </div>
         </div>
       </div>
       {error && <p className="error-text">{error.message}</p>}
@@ -185,7 +195,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
           corte={typeof sp.corte === "string" ? sp.corte : null} market={market} channel={channel} />
       </Suspense>
 
-      <h2 className="pt-2 text-sm font-medium text-muted"><Tr>Oportunidades del CRM por categoría y asesor</Tr></h2>
+      <h2 className="sala-mono pt-2"><Tr>Oportunidades del CRM por categoría y asesor</Tr></h2>
 
       <div className="grid gap-3 sm:grid-cols-2 sm:max-xl:[&>*:last-child]:col-span-2 xl:grid-cols-5">
         <KpiTile label="Cerrado" {...formatMillions(totals.closed)} sub={delta(totals.closed, before?.closed)} />
@@ -516,42 +526,53 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
 
   return (
     <>
-      <section className="glass p-5" aria-label={t("Pronóstico con lo real de SAP")}>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="card-title"><Tr>Pronóstico con lo real de SAP</Tr>{!seesAll && <span className="badge ml-2"><Tr>Lo tuyo</Tr></span>}</h2>
-            <p className="max-w-[70ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
-          </div>
-          <div className="text-right">
-            <p className="eyebrow"><Tr>Pronóstico del periodo</Tr></p>
-            <p className="kpi-value" data-testid="pronostico-real">{formatMillions(real.total).value}<span className="kpi-unit"><Tr>Millones COP</Tr></span></p>
-            <p className={`text-xs font-medium ${realQuota ? (real.total >= realQuota ? "text-success" : "text-warning") : "text-muted"}`}>
-              {realQuota ? <>{formatPercent((real.total / realQuota) * 100)} {t("de la meta de")} {formatCompactCurrency(realQuota)}</> : t("Sin meta definida")}
+      <section className="space-y-4" aria-label={t("Pronóstico con lo real de SAP")}>
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          {/* El protagonista: con cuánto cierra el periodo frente a su meta, en el mismo medidor de Indicadores. */}
+          <div className="glass flex flex-col p-5 text-center">
+            <p className="eyebrow text-left"><Tr>Pronóstico con lo real de SAP</Tr>{!seesAll && <span className="badge ml-2 normal-case tracking-normal"><Tr>Lo tuyo</Tr></span>}</p>
+            <div className="my-auto py-2">
+            {realQuota
+              ? <div className="mt-2"><Medidor pct={real.total / realQuota} elapsed={0} tone={real.total >= realQuota ? "var(--olive)" : "var(--amber)"} label={t("Pronóstico frente a la meta")} /></div>
+              : <p className="sala-mono"><Tr>Pronóstico del periodo</Tr></p>}
+            <p className={`kpi-value ${realQuota ? "-mt-2" : "mt-2"}`} data-testid="pronostico-real">{formatMillions(real.total).value}<span className="kpi-unit"><Tr>Millones COP</Tr></span></p>
+            <p className="mt-1 text-xs font-medium" style={realQuota ? { color: real.total >= realQuota ? "var(--olive)" : "var(--amber)" } : undefined}>
+              {realQuota
+                ? <>{formatPercent((real.total / realQuota) * 100)} {t("de la meta de")} {formatCompactCurrency(realQuota)}{real.total < realQuota && <> · {t("faltan")} {formatCompactCurrency(realQuota - real.total)}</>}</>
+                : <span className="text-muted">{t("Sin meta definida")}</span>}
             </p>
-          </div>
-        </div>
-        {/* De qué está hecho hoy: una sola barra, de lo más seguro a lo menos, con la meta como marca. */}
-        <div className="relative mt-4 flex h-5 gap-[2px]" role="img"
-          aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(real[l.key])}`).join(", ")}>
-          {REAL_LAYERS.map((l) => (real[l.key] > 0
-            ? <span key={l.key} className="h-full first:rounded-l-[5px] last:rounded-r-[5px]" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
-            : null))}
-          {realQuota ? <span className="absolute -top-1 h-7 w-0.5 rounded bg-ink" style={{ left: `${Math.min(100, (realQuota / realScale) * 100)}%` }} title={t("Meta")} /> : null}
-        </div>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {REAL_LAYERS.map((l) => (
-            <div key={l.key} className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
-              <dd className="num text-lg font-medium" data-testid={`real-${l.key}`}>{formatCompactCurrency(real[l.key])}</dd>
-              <dd className="text-xs text-muted">
-                {l.key === "invoiced" ? <Tr>Ventas netas de SAP, en su fecha de factura.</Tr>
-                  : l.key === "backlog" ? <>{t("Pedidos")} {formatCompactCurrency(real.orders)} · {t("Entregas sin facturar")} {formatCompactCurrency(real.deliveries)}. <Tr>Fecha de despacho o de entrega más 4 días; en Exterior y en pedidos «Sin POD», la misma fecha.</Tr></>
-                    : l.key === "opportunities" ? <Tr>Abiertas en el CRM, en su mes de entrega y facturación.</Tr>
-                      : <Tr>Canal Distribución y B2C: lo que cada cliente viene comprando, menos lo que ya tiene puesto en el mes.</Tr>}
-              </dd>
+            <p className="mx-auto mt-3 max-w-[52ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
             </div>
-          ))}
-        </dl>
+          </div>
+
+          <div className="glass min-w-0 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="card-title"><Tr>De qué está hecho el pronóstico</Tr></h2>
+              <p className="text-xs text-muted"><Tr>De lo más seguro a lo menos</Tr></p>
+            </div>
+            {/* Una sola barra, de lo más seguro a lo menos, con la meta como marca. */}
+            <div className="relative mt-4 flex h-5 gap-[2px]" role="img"
+              aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(real[l.key])}`).join(", ")}>
+              {REAL_LAYERS.map((l) => (real[l.key] > 0
+                ? <span key={l.key} className="h-full first:rounded-l-[5px] last:rounded-r-[5px]" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
+                : null))}
+              <span className="h-full min-w-0 flex-1 rounded-r-[5px]" style={{ background: "var(--pista)" }} />
+              {realQuota ? <span className="absolute -top-1 h-7 w-0.5 rounded" style={{ left: `${Math.min(100, (realQuota / realScale) * 100)}%`, background: "var(--olive)", boxShadow: "0 0 6px var(--olive)" }} title={t("Meta")} /> : null}
+            </div>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              {REAL_LAYERS.map((l) => (
+                <div key={l.key} className="sala-ficha">
+                  <dt className="sala-mono flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
+                  <dd className="cifra num" data-testid={`real-${l.key}`}>{formatCompactCurrency(real[l.key])}</dd>
+                  <dd className="text-xs text-muted">
+                    {l.key === "invoiced" ? <Tr>Ventas netas de SAP, en su fecha de factura.</Tr>
+                      : l.key === "backlog" ? <>{t("Pedidos")} {formatCompactCurrency(real.orders)} · {t("Entregas sin facturar")} {formatCompactCurrency(real.deliveries)}. <Tr>Fecha de despacho o de entrega más 4 días; en Exterior y en pedidos «Sin POD», la misma fecha.</Tr></>
+                        : l.key === "opportunities" ? <Tr>Abiertas en el CRM, en su mes de entrega y facturación.</Tr>
+                          : <Tr>Canal Distribución y B2C: lo que cada cliente viene comprando, menos lo que ya tiene puesto en el mes.</Tr>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
         {/* Ajustes de fecha: cuánto de este periodo es decisión comercial, y la entrada para revisarlos. */}
         <p className="mt-4 flex flex-wrap items-baseline gap-x-2 border-t border-line pt-3 text-sm" data-testid="real-ajustes">
           <span className="font-medium"><Tr>Ajustes de fecha</Tr></span>
@@ -631,12 +652,18 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
             </div>
           </details>
         )}
-        <div className="mt-4">
-          <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
+          </div>
         </div>
+
+        <div className="glass p-5">
+          <h2 className="card-title"><Tr>Cómo se llega al cierre</Tr></h2>
+          <div className="mt-3">
+            <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
+          </div>
         <p className="mt-2 text-xs text-muted">
           <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va en naranja y se reparte en los días hábiles que le quedan a cada mes.</Tr>
-        </p>
+          </p>
+        </div>
       </section>
 
       <RealBreakdown key={`${market}/${channel}`} periodType={type} periodStart={start} userId={seesAll ? null : user.id}

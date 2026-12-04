@@ -13,6 +13,10 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   const seccion = page.getByRole("region", { name: "Pronóstico con lo real de SAP" });
   await expect(seccion).toBeVisible();
   await expect(seccion.getByText("Lo tuyo")).toHaveCount(0);
+  // Misma sala de mando que Indicadores: el pronóstico arriba, sus capas al lado y la gráfica en su propio panel.
+  await expect(page.locator(".sala")).toContainText("Sala de mando comercial");
+  await expect(seccion.getByRole("heading", { name: "De qué está hecho el pronóstico" })).toBeVisible();
+  await expect(seccion.getByRole("heading", { name: "Cómo se llega al cierre" })).toBeVisible();
   // Pedidos y entregas abiertos: al menos la entrega sin facturar de la demostración.
   const abiertos = millones(await seccion.getByTestId("real-backlog").innerText());
   expect(abiertos).toBeGreaterThanOrEqual(20);

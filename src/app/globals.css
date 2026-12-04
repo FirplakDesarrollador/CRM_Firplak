@@ -1956,6 +1956,8 @@ tr[data-peek] > td { background: var(--brand-soft); }
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
+/* En el celular la barra no se pega: ocuparía media pantalla. */
+@media (max-width: 767px) { .sala-filtros[data-solo-pc] { position: static; } }
 .sala .badge-info { background: rgba(159, 210, 242, 0.16); border: 1px solid var(--border-strong); color: var(--ice-hi); }
 .sala-nuevo {
   font-family: var(--mono);

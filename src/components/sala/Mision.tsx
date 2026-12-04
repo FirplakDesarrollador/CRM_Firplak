@@ -105,7 +105,7 @@ function punto(f: number, r = R) {
 }
 
 /** Medidor de la meta: arco con marcas que se encienden hasta el avance y una marca oliva en el ritmo esperado. */
-function Medidor({ pct, elapsed, tone, label }: { pct: number; elapsed: number; tone: string; label: string }) {
+export function Medidor({ pct, elapsed, tone, label }: { pct: number; elapsed: number; tone: string; label: string }) {
   const largo = (2 * Math.PI * R * BARRIDO) / 360;
   const lleno = Math.max(0, Math.min(1, pct));
   const [x0, y0] = punto(0), [x1, y1] = punto(1);
