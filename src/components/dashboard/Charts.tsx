@@ -202,9 +202,11 @@ function smoothPath(pts: [number, number][]) {
  * las columnas a más de una desviación estándar del promedio. `trend.skipLast` deja fuera del cálculo la última
  * columna (un mes en curso, todavía incompleto).
  */
-export function ColumnChart({ items, format, trend, barLabel }: {
+export function ColumnChart({ items, format, trend, barLabel, picked, onPick, pickHint }: {
   items: { key: string; label: string; value: number }[]; format: (v: number) => string;
   trend?: { label: string; average: string; skipLast?: boolean }; barLabel?: (v: number) => string;
+  /** Con `onPick`, cada columna es un botón que elige su clave (para filtrar otros tableros); lo no elegido se atenúa. */
+  picked?: string[]; onPick?: (key: string) => void; pickHint?: string;
 }) {
   const top = Math.max(0, ...items.map((i) => i.value));
   // Con cifra encima de cada columna se deja aire arriba para la de la más alta.
@@ -231,9 +233,12 @@ export function ColumnChart({ items, format, trend, barLabel }: {
         <div className="absolute inset-x-0 top-0 bottom-10 flex items-end justify-around gap-[2px]">
           {items.map((d, i) => {
             const m = mark(d.value, i);
+            const on = picked?.includes(d.key) ?? false;
+            const Col = onPick ? "button" : "div";
             return (
-              <div key={d.key} className="group relative flex h-full flex-1 items-end justify-center" data-marca={m ?? undefined}
-                data-parcial={trend?.skipLast && i === items.length - 1 ? "" : undefined}>
+              <Col key={d.key} className={`group relative flex h-full flex-1 items-end justify-center transition-opacity ${onPick ? "cursor-pointer rounded-xl" : ""} ${picked?.length && !on ? "opacity-40" : ""}`} data-marca={m ?? undefined}
+                data-parcial={trend?.skipLast && i === items.length - 1 ? "" : undefined}
+                {...(onPick ? { type: "button" as const, "aria-pressed": on, "aria-label": `${d.label}: ${format(d.value)}`, title: pickHint, onClick: () => onPick(d.key) } : {})}>
                 <div className="chart-carril" aria-hidden />
                 <div className="chart-crece-y relative w-full max-w-6 rounded-t-[4px] bg-brand transition-opacity group-hover:opacity-80" style={{ height: `${(d.value / max) * 100}%`, "--i": i } as React.CSSProperties} />
                 {barLabel && d.value > 0 && (
@@ -243,7 +248,7 @@ export function ColumnChart({ items, format, trend, barLabel }: {
                 <div role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-medium text-[var(--surface)] shadow group-hover:block">
                   {d.label}: {format(d.value)}
                 </div>
-              </div>
+              </Col>
             );
           })}
         </div>

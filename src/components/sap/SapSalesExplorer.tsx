@@ -235,9 +235,9 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
     if (name) setCustomerNames((prev) => ({ ...prev, [key]: name }));
     toggle("customers", key);
   };
-  const DIMENSIONS: (keyof SalesFilters)[] = ["channels", "zones", "customers", "families", "groups", "sellers", "countries"];
+  const DIMENSIONS: (keyof SalesFilters)[] = ["months", "channels", "zones", "customers", "families", "groups", "sellers", "countries"];
   const active = DIMENSIONS.flatMap((dimension) => filters[dimension].map((key) => ({
-    dimension, key, label: dimension === "customers" ? customerNames[key] ?? key : dimension === "groups" ? groupLabel(key) : key,
+    dimension, key, label: dimension === "customers" ? customerNames[key] ?? key : dimension === "groups" ? groupLabel(key) : dimension === "months" ? formatMonth(key, locale) : key,
   })));
   const total = formatMillions(Number(data.total));
   // Las listas con filas abiertas se vuelven a montar con cada selección: lo abierto era de la selección anterior.
@@ -252,6 +252,11 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   const growth = totalPrev !== null && totalPrev > 0 ? ((totalNow - totalPrev) / totalPrev) * 100 : null;
   const series = data.by_month.map((m) => Math.max(0, Number(m.amount)));
   const millions = (v: number) => formatMillions(v).value;
+  // Carga de fin de mes: qué parte de la venta de cada mes cerrado se facturó en sus últimos siete días.
+  const closed = data.by_month.filter((m, i) => !(partialLast && i === data.by_month.length - 1) && Number(m.amount) > 0 && m.late !== undefined);
+  const lateShare = (m: { amount: number; late?: number }) => Math.max(0, Math.min(1, Number(m.late ?? 0) / Number(m.amount)));
+  const lateTotal = closed.reduce((n, m) => n + Number(m.amount), 0);
+  const lateAll = lateTotal > 0 ? closed.reduce((n, m) => n + Number(m.late ?? 0), 0) / lateTotal : null;
   // Concentración: qué parte de la venta hacen los cinco clientes que más compraron.
   const base = Number(data.top_total ?? data.total);
   const top5 = [...groups].sort((a, b) => b.amount - a.amount).slice(0, 5).reduce((n, g) => n + Math.max(0, g.amount), 0);
@@ -268,7 +273,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
       </div>
       {/* Con filtros puestos, la barra se queda a la vista mientras se recorren los tableros. */}
       <div className={`flex min-h-8 flex-wrap items-center gap-2 text-sm ${active.length ? "sala-filtros" : ""}`} aria-live="polite" data-tablero>
-        {active.length === 0 ? <span className="text-muted"><Tr>Toca cualquier barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.</Tr></span> : (
+        {active.length === 0 ? <span className="text-muted"><Tr>Toca cualquier mes, barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.</Tr></span> : (
           <>
             <span className="text-muted"><Tr>Viendo solo</Tr>:</span>
             {active.map((f) => (
@@ -309,6 +314,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
             </div>
             <div className="p-4">
               <ColumnChart format={formatCompactCurrency} barLabel={barLabel} trend={{ label: t("Media móvil de 3 meses"), average: t("Promedio del periodo"), skipLast: partialLast }}
+                {...(data.by_month.length > 1 || filters.months.length ? { picked: filters.months, onPick: (k: string) => toggle("months", k), pickHint: t("Toca para filtrar") } : {})}
                 items={data.by_month.map((m) => ({ key: m.month, label: formatMonth(m.month, locale), value: Math.max(0, Number(m.amount)) }))} />
               <p className="mt-2 text-xs text-muted" data-testid="leyenda-ventas-mes">
                 <Tr>Cifra de cada barra en millones de pesos.</Tr>
@@ -364,6 +370,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
             <div className="p-4"><div className="scroll-lista max-h-[22rem]" data-testid="lista-con-barra"><SalesByGroup items={data.by_group ?? []} basis={basis} picked={filters.groups} onToggle={(k) => toggle("groups", k)} /></div></div>
           </section>
         </div>
+        <div className={`grid gap-4 ${lateAll !== null ? "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}`}>
         <section className="card" data-tablero>
           <div className="card-header flex-wrap gap-2">
             <h3 className="card-title"><Tr>Ventas facturadas por asesor</Tr></h3>
@@ -381,6 +388,33 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
             )}
           </div>
         </section>
+        {lateAll !== null && (
+          <section className="card" data-tablero data-testid="carga-fin-de-mes">
+            <div className="card-header flex-wrap gap-2">
+              <h3 className="card-title"><Tr>Carga de fin de mes</Tr></h3>
+              <span className="text-xs text-muted"><Tr>Últimos 7 días de cada mes</Tr></span>
+            </div>
+            <div className="p-4">
+              <p className="kpi-value"><span className="num">{Math.round(lateAll * 100)} %</span><span className="kpi-unit"><Tr>de la venta se factura en la última semana del mes</Tr></span></p>
+              <ul className="mt-4 grid grid-cols-6 gap-x-1 gap-y-3" aria-label={t("Carga de fin de mes")}>
+                {closed.map((m) => {
+                  const share = lateShare(m), heavy = share >= 0.4;
+                  return (
+                    <li key={m.month} className="flex flex-col items-center gap-1" title={`${formatMonth(m.month, locale)}: ${Math.round(share * 100)} % · ${formatCurrency(Number(m.late ?? 0))}`}>
+                      <span className="grid h-8 w-8 place-items-center" aria-hidden>
+                        <span className="block rounded-full transition-all duration-700" style={{ width: `${Math.round(6 + share * 26)}px`, height: `${Math.round(6 + share * 26)}px`, background: heavy ? "var(--amber)" : "var(--ice)", boxShadow: `0 0 10px ${heavy ? "rgba(242,184,102,.5)" : "rgba(159,210,242,.4)"}` }} />
+                      </span>
+                      <span className="num text-xs font-medium">{Math.round(share * 100)} %</span>
+                      <span className="sala-mono !text-[0.62rem]">{formatMonth(m.month, locale).split(" ")[0]}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-4 text-xs text-muted"><Tr>Una semana pareja sería cerca del 23 %. En ámbar, los meses con 40 % o más: mucha venta al cierre presiona despachos y cartera.</Tr> <Tr>Sin el mes en curso.</Tr></p>
+            </div>
+          </section>
+        )}
+        </div>
       </div>
       {/* El mapa va al final: es la vista del mercado internacional, con su propio total. Es un panel oscuro por sí
           solo, sin tarjeta detrás, y no se atenúa mientras cargan los datos: avisa con una línea de luz arriba. */}

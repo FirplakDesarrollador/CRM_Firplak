@@ -1682,4 +1682,10 @@ export const UI_EN: Record<string, string> = {
   "Venta neta entre el número de facturas": "Net sales divided by the number of invoices",
   "Sin base para comparar": "Nothing to compare against",
   "factura": "invoice",
+  "Toca cualquier mes, barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.": "Tap any month, bar, customer or country to see only its sales across all boards; you can pick several.",
+  "Carga de fin de mes": "Month-end load",
+  "Últimos 7 días de cada mes": "Last 7 days of each month",
+  "de la venta se factura en la última semana del mes": "of sales are invoiced in the last week of the month",
+  "Una semana pareja sería cerca del 23 %. En ámbar, los meses con 40 % o más: mucha venta al cierre presiona despachos y cartera.": "An even week would be about 23%. In amber, months at 40% or more: heavy closing sales strain shipping and receivables.",
+  "Sin el mes en curso.": "Excludes the current month.",
 };

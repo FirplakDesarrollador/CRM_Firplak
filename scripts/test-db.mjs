@@ -3222,6 +3222,35 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   assert.equal(Number((await tablero({ families: ['BAÑO'], sellers: ['VENDEDOR UNO'] })).total), 1500);
   assert.equal(Number((await tablero({ families: ['BAÑO'] }, 'national')).total), 1200);
   assert.equal(Number((await tablero({ groups: ['Constructores · Obras Vis/Vip'] })).total), 300);
+  // Los meses también filtran: con marzo elegido, los demás tableros son de marzo y el de meses sigue completo.
+  // Cada mes trae lo facturado en sus últimos siete días, y el crecimiento compara marzo con marzo del año anterior.
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+    ('${y}-03-10', 'M8', 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN500-01', 'NACIONAL UNO', 600, 'BAÑO', 'Detallistas', 'N/A'),
+    ('${y}-03-28', 'M9', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-01', 'ISTMO UNO', 400, 'COCINAS', 'Mayorista Exterior', null),
+    ('${y - 1}-03-15', 'M10', 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN500-01', 'NACIONAL UNO', 500, 'BAÑO', 'Detallistas', 'N/A'),
+    ('${y - 1}-02-15', 'M11', 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN500-01', 'NACIONAL UNO', 250, 'BAÑO', 'Detallistas', 'N/A')`);
+  // La comparación con el año anterior solo existe si esos meses se cargaron.
+  await q(`insert into sap_sales_months (month, file_hash, row_count) values ('${y - 1}-02-01', 'p', 1), ('${y - 1}-03-01', 'p', 1) on conflict (month) do nothing`);
+  const dosMeses = async (filtros) => (await as(admin, () => q(`select sap_sales_dashboard('${y}-02-01', '${y}-03-31', 15, null, null, $1::jsonb) r`, [JSON.stringify(filtros)])))[0].r;
+  const ambos = await dosMeses({}), marzo = await dosMeses({ months: [`${y}-03`] });
+  assert.equal(Number(ambos.total), 11000);
+  assert.equal(Number(ambos.total_prev), 750);
+  assert.deepEqual(ambos.by_month.map((m) => [m.month, Number(m.amount), Number(m.late)]), [[`${y}-02`, 10000, 0], [`${y}-03`, 1000, 400]]);
+  assert.equal(Number(marzo.total), 1000);
+  assert.equal(marzo.customers, 2);
+  assert.equal(Number(marzo.total_prev), 500);
+  assert.deepEqual(marzo.by_month.map((m) => [m.month, Number(m.amount)]), [[`${y}-02`, 10000], [`${y}-03`, 1000]]);
+  assert.deepEqual(marzo.by_seller.map((v) => [v.key, Number(v.amount), Number(v.prev)]), [['VENDEDOR UNO', 600, 500], ['VENDEDOR DOS', 400, 0]]);
+  assert.deepEqual(marzo.top.map((c) => [c.key, Number(c.amount)]), [['CN500', 600], ['CE900', 400]]);
+  assert.equal(Number(marzo.intl.amount), 400);
+  // Con otro tablero elegido, el de meses muestra lo de esa selección en todos los meses.
+  assert.deepEqual((await dosMeses({ months: [`${y}-03`], families: ['BAÑO'] })).by_month.map((m) => [m.month, Number(m.amount)]), [[`${y}-02`, 1700], [`${y}-03`, 600]]);
+  assert.equal(Number((await dosMeses({ months: [`${y}-02`, `${y}-03`] })).total), 11000);
+  const sucMarzo = await as(admin, () => q(`select card_code, amount::float a from sap_sales_branches('CE900', '${y}-02-01', '${y}-03-31', null, null, $1::jsonb)`, [JSON.stringify({ months: [`${y}-03`] })]));
+  assert.deepEqual(sucMarzo.map((b) => [b.card_code, b.a]), [['CE900-01', 400]]);
+  const paisMarzo = await as(admin, () => q(`select key, amount::float a from sap_sales_country_detail('Panamá', '${y}-02-01', '${y}-03-31', null, $1::jsonb)`, [JSON.stringify({ months: [`${y}-03`] })]));
+  assert.deepEqual(paisMarzo.map((c) => [c.key, c.a]), [['CE900', 400]]);
+  await db.exec(`delete from sap_sales where invoice in ('M8', 'M9', 'M10', 'M11'); delete from sap_sales_months where file_hash = 'p'`);
   // El vendedor relacionado con un usuario del CRM sale con su nombre.
   await q(`insert into sap_sellers (seller, user_id) values ('VENDEDOR UNO', $1) on conflict (seller) do update set user_id = excluded.user_id`, [admin.id]);
   assert.ok((await tablero({})).by_seller.find((v) => v.key === 'VENDEDOR UNO').user);

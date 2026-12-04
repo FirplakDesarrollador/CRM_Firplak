@@ -348,4 +348,43 @@ test.describe("ventas reales de SAP", () => {
     await encuadrado();
     await page.context().close();
   });
+  // Sala de mando: los meses también filtran y cada mes cerrado dice cuánto se facturó en su última semana.
+  test("al tocar un mes los demás tableros muestran solo ese mes, y «Carga de fin de mes» mide la última semana", async ({ browser }) => {
+    test.skip(hoy.getMonth() === 0, "En enero el mes anterior queda fuera de «Este año».");
+    subirVentas();
+    const cfg = JSON.parse(readFileSync("test-results/agente-sap-demo.json", "utf8"));
+    const previo = `${hoy.getFullYear()}-${String(hoy.getMonth()).padStart(2, "0")}`;
+    const ruta = `${cfg.ventasCsvDir}/Ventas SAP ${previo}.csv`;
+    const correr = () => execFileSync(process.execPath, ["agente-sap/agente.mjs", "ventas"], {
+      encoding: "utf8",
+      env: { ...process.env, AGENTE_SAP_CONFIG: "test-results/agente-sap-demo.json", AGENTE_SAP_PASSWORD: cfg.demoSapPassword, AGENTE_CRM_PASSWORD: cfg.demoCrmPassword },
+    });
+    // El mes anterior: 6 millones el día 5 y 2 millones el día 27 (última semana): 25 % al cierre.
+    const fila = (dia: string, factura: number, valor: number) => `${previo}-${dia},x,${hoy.getFullYear()},${factura},Nacional,CENTRO DEL PAIS,Meta,Canal Distribución,LUIS DEMO,CN900100200-67,MAXI S A S ACACIAS,${valor},Detallistas Regional,N/A,BAÑO,PT,`;
+    writeFileSync(ruta, `\uFEFF${CSV.split("\n")[0]}\n${fila("05", 9101, 6000000)}\n${fila("27", 9102, 2000000)}\n`);
+    correr();
+    try {
+      const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
+      await page.goto("/indicadores");
+      const ventas = page.getByRole("region", { name: "Ventas reales (SAP)" });
+      await expect(ventas.getByText(/7 facturas · 3 clientes/)).toBeVisible();
+      const carga = ventas.getByTestId("carga-fin-de-mes");
+      await expect(carga).toContainText("25 %");
+      const meses = ventas.locator("button[data-marca], button[data-parcial], button:has(> .chart-crece-y)");
+      await expect(meses).toHaveCount(2);
+      await meses.first().click();
+      await expect(ventas.getByText(/2 facturas · 1 clientes/)).toBeVisible();
+      await expect(meses.first()).toHaveAttribute("aria-pressed", "true");
+      // El tablero de meses sigue completo y los demás son del mes elegido.
+      await expect(meses).toHaveCount(2);
+      await expect(ventas.getByRole("list", { name: "Ventas facturadas por canal" }).getByRole("button")).toHaveCount(1);
+      await ventas.getByRole("button", { name: /^Quitar filtro / }).first().click();
+      await expect(ventas.getByText(/7 facturas · 3 clientes/)).toBeVisible();
+      await page.context().close();
+    } finally {
+      // El mes queda vacío, para no tocar las demás pruebas.
+      writeFileSync(ruta, `\uFEFF${CSV.split("\n")[0]}\n`);
+      correr();
+    }
+  });
 });

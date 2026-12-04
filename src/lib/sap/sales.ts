@@ -17,6 +17,8 @@ export type SalesBranch = { card_code: string; customer_name: string | null; sel
 /** Lo elegido en cada tablero: los demás tableros muestran solo lo de esta selección. */
 export type SalesFilters = {
   channels: string[]; zones: string[]; sellers: string[]; families: string[]; groups: string[]; countries: string[]; customers: string[];
+  /** Meses elegidos en «Ventas facturadas por mes», como `YYYY-MM`. */
+  months: string[];
 };
 /** Mercado: nacional, internacional (zona Exterior o cliente del exterior) o todo. */
 export type SalesMarket = "national" | "international" | null;
@@ -35,7 +37,8 @@ export type SalesSummary = {
    * los meses anteriores de ese año en los mismos días del mes (`day_to` 31 = mes completo).
    */
   compare: { mode: "year" | "average"; from: string; to: string; months: number; available: boolean; day_from: number; day_to: number };
-  by_month: { month: string; amount: number }[];
+  /** `late`: lo facturado en los últimos siete días de ese mes (carga de fin de mes). */
+  by_month: { month: string; amount: number; late?: number }[];
   by_channel: SalesSlice[];
   by_zone: SalesSlice[];
   by_seller: SalesSlice[];
