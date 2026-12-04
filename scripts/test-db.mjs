@@ -3251,6 +3251,46 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   const paisMarzo = await as(admin, () => q(`select key, amount::float a from sap_sales_country_detail('Panamá', '${y}-02-01', '${y}-03-31', null, $1::jsonb)`, [JSON.stringify({ months: [`${y}-03`] })]));
   assert.deepEqual(paisMarzo.map((c) => [c.key, c.a]), [['CE900', 400]]);
   await db.exec(`delete from sap_sales where invoice in ('M8', 'M9', 'M10', 'M11'); delete from sap_sales_months where file_hash = 'p'`);
+  // Salud de la base de clientes, por la frecuencia de compra de cada uno (mes de referencia: enero de 2031).
+  {
+    const fila = (fecha, n, code, nombre, valor, ext) => `('${fecha}', 'H${n}', '${ext ? 'Exterior' : 'Nacional'}', '${ext ? 'EXTERIOR' : 'ANTIOQUIA'}', '${ext ? 'Panamá' : 'Antioquia'}', 'Canal Distribución', 'VENDEDOR UNO', '${code}', '${nombre}', ${valor}, 'BAÑO', 'Detallistas', 'N/A')`;
+    const mes = (a, m) => `${a}-${String(m).padStart(2, '0')}-10`;
+    const filas = [];
+    let n = 0;
+    // Compra todos los meses, hasta diciembre: al día. Una factura pequeña (menos del 30 %) no cuenta como compra.
+    for (let m = 1; m <= 12; m++) filas.push(fila(mes(2030, m), ++n, 'CN910-01', 'SALUD AL DIA', 100));
+    // Compraba todos los meses y no compró en diciembre: en riesgo (se le pasó una compra).
+    for (let m = 1; m <= 11; m++) filas.push(fila(mes(2030, m), ++n, 'CN920-01', 'SALUD EN RIESGO', 100));
+    // Tres compras a comienzos de año (cada 4 meses) y nada desde marzo: inactivo. Es del exterior.
+    for (let m = 1; m <= 3; m++) filas.push(fila(mes(2030, m), ++n, 'CE930-01', 'SALUD INACTIVO', 300, true));
+    // Compraba el año anterior y lleva 12 meses sin comprar: perdido.
+    for (const m of [3, 6]) filas.push(fila(mes(2029, m), ++n, 'CN940-01', 'SALUD PERDIDO', 500));
+    // Una sola compra: ocasional, sin ritmo que medir. Y uno que solo compró una vez el año anterior no cuenta.
+    filas.push(fila(mes(2030, 6), ++n, 'CN950-01', 'SALUD OCASIONAL', 100), fila(mes(2029, 6), ++n, 'CN970-01', 'SALUD VIEJO', 100));
+    // Cada 3 meses, la última en agosto (iría en riesgo), pero ya compró en el mes en curso: al día.
+    for (const m of [2, 4, 6, 8]) filas.push(fila(mes(2030, m), ++n, 'CN960-01', 'SALUD VOLVIO', 200));
+    filas.push(fila(mes(2031, 1), ++n, 'CN960-01', 'SALUD VOLVIO', 200), fila(mes(2031, 1), ++n, 'CN920-01', 'SALUD EN RIESGO', 5));
+    await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values ${filas.join(', ')}`);
+    const salud = async (filtros = {}, mercado = null) => (await as(admin, () => q(`select sap_customer_health(null, $2, $1::jsonb, 12, '2031-01-15') r`, [JSON.stringify(filtros), mercado])))[0].r;
+    const todo = await salud();
+    assert.equal(todo.ref, '2031-01');
+    const grupos = (r) => Object.fromEntries(r.groups.map((g) => [g.key, [g.customers, Number(g.amount)]]));
+    assert.deepEqual(grupos(todo), { active: [2, 2000], risk: [1, 1100], inactive: [1, 900], lost: [1, 1000], occasional: [1, 100] });
+    // La lista trae a quienes hay que atender, por lo que pesan: frecuencia, último mes de compra y meses sin comprar.
+    assert.deepEqual(todo.list.map((c) => [c.key, c.name, c.status, c.interval, c.last, c.gap, Number(c.amount)]), [
+      ['CN920', 'SALUD EN RIESGO', 'risk', 1, '2030-11', 2, 1100],
+      ['CN940', 'SALUD PERDIDO', 'lost', null, '2029-06', 19, 1000],
+      ['CE930', 'SALUD INACTIVO', 'inactive', 4, '2030-03', 10, 900],
+    ]);
+    // Respeta el mercado y la selección de los tableros.
+    assert.deepEqual(grupos(await salud({}, 'international')), { inactive: [1, 900] });
+    assert.deepEqual(grupos(await salud({ customers: ['CN910', 'CN940'] })), { active: [1, 1200], lost: [1, 1000] });
+    assert.deepEqual(grupos(await salud({ countries: ['Panamá'] })), { inactive: [1, 900] });
+    // Un asesor sin vendedor relacionado no ve clientes; nadie sin sesión llama la función.
+    assert.deepEqual((await as(rep, () => q(`select sap_customer_health(null, null, '{}'::jsonb, 12, '2031-01-15') r`)))[0].r.groups, []);
+    assert.equal((await q(`select has_function_privilege('anon', 'public.sap_customer_health(uuid, text, jsonb, int, date)', 'execute') p`))[0].p, false);
+    await db.exec(`delete from sap_sales where invoice like 'H%'`);
+  }
   // El vendedor relacionado con un usuario del CRM sale con su nombre.
   await q(`insert into sap_sellers (seller, user_id) values ('VENDEDOR UNO', $1) on conflict (seller) do update set user_id = excluded.user_id`, [admin.id]);
   assert.ok((await tablero({})).by_seller.find((v) => v.key === 'VENDEDOR UNO').user);

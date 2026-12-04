@@ -6067,6 +6067,16 @@ export type Database = {
           adjusted: boolean
         }[]
       }
+      sap_customer_health: {
+        Args: {
+          p_owner?: string
+          p_market?: string
+          p_filters?: Json
+          p_top?: number
+          p_ref?: string
+        }
+        Returns: Json
+      }
       sap_customer_root: {
         Args: {
           p_card_code: string

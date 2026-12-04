@@ -387,4 +387,47 @@ test.describe("ventas reales de SAP", () => {
       correr();
     }
   });
+  // Sala de mando: la salud de la base mide a cada cliente contra su propia frecuencia de compra.
+  test("«Salud de la base de clientes» separa al que va al día del que ya dejó pasar una compra", async ({ browser }) => {
+    subirVentas();
+    const cfg = JSON.parse(readFileSync("test-results/agente-sap-demo.json", "utf8"));
+    const correr = () => execFileSync(process.execPath, ["agente-sap/agente.mjs", "ventas"], {
+      encoding: "utf8",
+      env: { ...process.env, AGENTE_SAP_CONFIG: "test-results/agente-sap-demo.json", AGENTE_SAP_PASSWORD: cfg.demoSapPassword, AGENTE_CRM_PASSWORD: cfg.demoCrmPassword },
+    });
+    const hace = (n: number) => { const d = new Date(hoy.getFullYear(), hoy.getMonth() - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+    const fila = (m: string, factura: number, codigo: string, nombre: string) => `${m}-10,x,${m.slice(0, 4)},${factura},Nacional,CENTRO DEL PAIS,Meta,Canal Distribución,LUIS DEMO,${codigo},${nombre},4000000,Detallistas Regional,N/A,BAÑO,PT,`;
+    // Los dos compraban cada mes durante seis meses (cada 2 meses, por la regla): «RITMO UNO» hasta hace 2 meses
+    // (al día) y «RITMO DOS» hasta hace 4 (se le pasó una compra: en riesgo).
+    const rutas: string[] = [];
+    for (let n = 2; n <= 9; n++) {
+      const m = hace(n), filas: string[] = [];
+      if (n <= 7) filas.push(fila(m, 9200 + n, "CN900300400-01", "RITMO UNO S A S"));
+      if (n >= 4) filas.push(fila(m, 9300 + n, "CN900500600-01", "RITMO DOS S A S"));
+      rutas.push(`${cfg.ventasCsvDir}/Ventas SAP ${m}.csv`);
+      writeFileSync(rutas.at(-1)!, `﻿${CSV.split("\n")[0]}\n${filas.join("\n")}\n`);
+    }
+    correr();
+    try {
+      const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
+      await page.goto("/indicadores");
+      const salud = page.getByRole("region", { name: "Ventas reales (SAP)" }).getByTestId("salud-clientes");
+      await expect(salud).toContainText("50 %");
+      await expect(salud.locator("[data-estado=active]")).toContainText("1");
+      await expect(salud.locator("[data-estado=risk]")).toContainText("1");
+      const lista = salud.getByRole("list", { name: "A quién atender primero" });
+      await expect(lista.getByRole("listitem")).toHaveCount(1);
+      await expect(lista).toContainText("RITMO DOS S A S");
+      await expect(lista).toContainText("En riesgo");
+      await expect(lista).toContainText("Compra cada 2 meses");
+      await expect(lista).toContainText("4 meses sin comprar");
+      // Respeta la selección de los demás tableros: con otro canal elegido no queda ningún cliente con ritmo.
+      await page.getByRole("region", { name: "Ventas reales (SAP)" }).getByRole("list", { name: "Ventas facturadas por canal" }).getByRole("button", { name: /Constructores/ }).click();
+      await expect(salud).toHaveCount(0);
+      await page.context().close();
+    } finally {
+      for (const ruta of rutas) writeFileSync(ruta, `﻿${CSV.split("\n")[0]}\n`);
+      correr();
+    }
+  });
 });

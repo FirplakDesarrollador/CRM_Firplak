@@ -9,10 +9,11 @@ import { Tr } from "@/components/ui/Tr";
 import { Fmt } from "@/components/ui/Fmt";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency, formatDate, formatMillions, formatMonth, formatNumber, todayISO } from "@/lib/format";
-import { loadSalesSummary, type SalesFilters, type SalesMarket, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
+import { loadCustomerHealth, loadSalesSummary, type CustomerHealth as Health, type SalesFilters, type SalesMarket, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
 import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
 import { SalesMap } from "./SalesMap";
+import { CustomerHealth } from "./CustomerHealth";
 import { Growth, SapSalesTop, type SalesGroup } from "./SapSalesTop";
 import { Cuenta, Ficha } from "@/components/sala/Telemetria";
 
@@ -128,14 +129,15 @@ function PickBars({ title, items, picked, onToggle, color, dots, tone }: {
  * Ventas reales de SAP con tableros que se filtran entre sí: al tocar un canal, una zona, un cliente, una familia, un
  * subgrupo o segmento, un asesor o un país, todos los demás muestran solo lo de esa selección. Se pueden sumar varias.
  */
-export function SapSalesExplorer({ initial, from, to, owner, market = null, canLinkSellers = false, sellerGoals }: {
-  initial: SalesSummary; from: string; to: string; owner: string | null; market?: SalesMarket; canLinkSellers?: boolean;
+export function SapSalesExplorer({ initial, initialHealth = null, from, to, owner, market = null, canLinkSellers = false, sellerGoals }: {
+  initial: SalesSummary; initialHealth?: Health | null; from: string; to: string; owner: string | null; market?: SalesMarket; canLinkSellers?: boolean;
   /** Cumplimiento de la meta del periodo por usuario del CRM (nombre → avance y ritmo esperado), para el aro de cada asesor. */
   sellerGoals?: { elapsed: number; byUser: Record<string, number> };
 }) {
   const t = useT();
   const locale = useLocale();
   const [data, setData] = useState(initial);
+  const [health, setHealth] = useState(initialHealth);
   const [filters, setFilters] = useState<SalesFilters>(NO_FILTERS);
   // Nombre con el que se muestra cada cliente elegido (su clave es el código raíz de SAP).
   const [customerNames, setCustomerNames] = useState<Record<string, string>>({});
@@ -185,8 +187,14 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
   const apply = (next: SalesFilters) => {
     setFilters(next);
     start(async () => {
-      const fresh = await loadSalesSummary(from, to, owner, next, market).catch(() => null);
+      // La salud de la base no depende de los meses elegidos: solo se vuelve a pedir si cambió otra selección.
+      const sameBase = JSON.stringify({ ...next, months: [] }) === JSON.stringify({ ...filters, months: [] });
+      const [fresh, freshHealth] = await Promise.all([
+        loadSalesSummary(from, to, owner, next, market).catch(() => null),
+        sameBase ? undefined : loadCustomerHealth(owner, next, market).catch(() => null),
+      ]);
       if (fresh) setData(fresh);
+      if (freshHealth) setHealth(freshHealth);
     });
   };
   const toggle = (dimension: keyof SalesFilters, key: string) => {
@@ -415,6 +423,7 @@ export function SapSalesExplorer({ initial, from, to, owner, market = null, canL
           </section>
         )}
         </div>
+        {health && <CustomerHealth health={health} />}
       </div>
       {/* El mapa va al final: es la vista del mercado internacional, con su propio total. Es un panel oscuro por sí
           solo, sin tarjeta detrás, y no se atenúa mientras cargan los datos: avisa con una línea de luz arriba. */}

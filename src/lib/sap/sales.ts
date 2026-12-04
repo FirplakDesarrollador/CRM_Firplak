@@ -83,6 +83,25 @@ export async function loadSalesCountry(country: string, from: string, to: string
   return (data ?? []).map((r) => ({ key: r.key, names: r.names, amount: Number(r.amount), usd: r.usd === null ? null : Number(r.usd), branches: Number(r.branches) }));
 }
 
+export type HealthStatus = "active" | "risk" | "inactive" | "lost" | "occasional";
+/**
+ * Salud de la base de clientes por la frecuencia de compra de cada uno, en los 12 meses completos antes de `ref`
+ * (`YYYY-MM`, el mes en curso). `amount`: venta de esos 12 meses; en un perdido, la de los 12 meses anteriores.
+ */
+export type CustomerHealth = {
+  ref: string;
+  groups: { key: HealthStatus; customers: number; amount: number }[];
+  /** A quién atender: en riesgo, inactivos y perdidos, por lo que pesan. `interval`: cada cuántos meses compra. */
+  list: { key: string; name: string | null; status: HealthStatus; interval: number | null; last: string | null; gap: number | null; amount: number }[];
+};
+
+/** Salud de la base de clientes con la selección de los tableros (menos la de meses: siempre mira 12 meses). */
+export async function loadCustomerHealth(owner: string | null, filters: SalesFilters, market: SalesMarket = null): Promise<CustomerHealth | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("sap_customer_health", { p_owner: owner ?? undefined, p_market: market ?? undefined, p_filters: filters });
+  return (data as unknown as CustomerHealth | null) ?? null;
+}
+
 /** Qué departamentos forman cada zona comercial (Configuración → Territorios), para pintar Colombia por zonas. */
 export async function loadZoneDepartments(): Promise<{ zone: string; department: string }[]> {
   const supabase = await createClient();
