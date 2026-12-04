@@ -81,15 +81,15 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   await expect(composicion.getByTestId("cliente-del-corte").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toBeVisible();
   await composicion.getByRole("button", { name: "VENDEDOR DEMO" }).click();
   await expect(composicion.getByTestId("cliente-del-corte")).toHaveCount(0);
-  await composicion.getByLabel("Canal", { exact: true }).selectOption("Canal Constructores");
+  await page.getByTestId("filtros-pronostico").getByLabel("Canal", { exact: true }).selectOption("Canal Constructores");
   await expect(page).toHaveURL(/canal=Canal/);
   await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toBeVisible();
-  await composicion.getByLabel("Mercado", { exact: true }).selectOption("internacional");
+  await page.getByTestId("filtros-pronostico").getByLabel("Mercado", { exact: true }).selectOption("internacional");
   await expect(page).toHaveURL(/mercado=internacional/);
   await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toHaveCount(0);
-  await composicion.getByLabel("Mercado", { exact: true }).selectOption("");
+  await page.getByTestId("filtros-pronostico").getByLabel("Mercado", { exact: true }).selectOption("");
   await expect(page).not.toHaveURL(/mercado=/);
-  await composicion.getByLabel("Canal", { exact: true }).selectOption("");
+  await page.getByTestId("filtros-pronostico").getByLabel("Canal", { exact: true }).selectOption("");
   await expect(page).not.toHaveURL(/canal=|mercado=/);
   await composicion.getByRole("link", { name: "País", exact: true }).click();
   await expect(composicion).toContainText("Solo el mercado internacional");
@@ -116,4 +116,33 @@ test("una asesora ve solo lo suyo", async ({ browser }) => {
   await expect(seccion).toBeVisible();
   await expect(seccion.getByText("Lo tuyo")).toBeVisible();
   await page.context().close();
+});
+
+test("al tocar una fila de un tablero toda la página queda filtrada, y otro toque quita el filtro", async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+  await page.goto("/pronostico?tipo=year");
+  const seccion = page.getByRole("region", { name: "Pronóstico con lo real de SAP" });
+  const titular = async () => millones(await seccion.getByTestId("pronostico-real").innerText());
+  await expect(seccion.getByTestId("pronostico-real")).toBeVisible();
+  const total = await titular();
+  const zonas = page.getByTestId("tableros-pronostico").getByRole("region", { name: "Pronóstico por zona" });
+  const filas = await zonas.getByRole("button").count();
+  expect(filas).toBeGreaterThan(1);
+  const antioquia = zonas.getByRole("button", { name: /ANTIOQUIA/ });
+  await antioquia.click();
+  await expect(page).toHaveURL(/zona=ANTIOQUIA/);
+  await expect(antioquia).toHaveAttribute("aria-pressed", "true");
+  // El titular, las capas y la gráfica pasan a ser solo los de esa zona; el tablero tocado conserva sus filas.
+  await expect.poll(titular).toBeLessThan(total);
+  await expect(zonas.getByRole("button")).toHaveCount(filas);
+  await expect(page.getByTestId("filtros-pronostico")).toContainText("ANTIOQUIA");
+  // La tabla de composición muestra solo la zona elegida, y los demás tableros solo lo de esa zona.
+  const composicion = page.getByRole("region", { name: "Composición del pronóstico" });
+  await expect(composicion.getByRole("cell", { name: "ANTIOQUIA", exact: true })).toBeVisible();
+  await expect(composicion.getByRole("cell", { name: "Sin zona", exact: true })).toHaveCount(0);
+  // Con filtros no se compara contra la meta, que es del total.
+  await expect(seccion.getByRole("meter")).toHaveCount(0);
+  await antioquia.click();
+  await expect(page).not.toHaveURL(/zona=/);
+  await expect.poll(titular).toBe(total);
 });

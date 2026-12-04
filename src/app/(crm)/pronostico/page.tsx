@@ -9,6 +9,8 @@ import { SalaEfectos } from "@/components/sala/SalaEfectos";
 import { KpiTile } from "@/components/dashboard/Charts";
 import { RealForecastChart } from "@/components/forecast/RealForecastChart";
 import { RealBreakdown } from "@/components/forecast/RealBreakdown";
+import { ForecastBoards, ForecastFilters } from "@/components/forecast/ForecastBoards";
+import { activeFilters, filterQuery, readFilters, type ScreenFilters } from "@/components/forecast/screen-filters";
 import { REAL_LAYERS, layerBackground, type RealDay } from "@/components/forecast/real-layers";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -53,9 +55,8 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
   const start = periodStart(type, typeof sp.inicio === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.inicio) ? sp.inicio : todayISO());
   const end = periodEnd(type, start);
 
-  // Filtros de la composición: mercado y canal.
-  const market = sp.mercado === "nacional" || sp.mercado === "internacional" ? sp.mercado : null;
-  const channel = typeof sp.canal === "string" && INDUSTRIES.includes(sp.canal) ? sp.canal : null;
+  // Filtros de pantalla: mercado y canal (barra de arriba) y lo tocado en los tableros. Aplican a todo el pronóstico real.
+  const filters = readFilters(sp);
   const supabase = await createClient();
   // Pronóstico con lo real de SAP: la compañía para quien ve todas las ventas; si no, lo propio.
   const seesAll = user.access.isAdmin || can(user.access, "opportunities", "view_all");
@@ -115,7 +116,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
 
   const scaleMax = Math.max(1, ...rows.map((r) => Math.max(r.closed + r.commit_amount + r.best_case, r.quota ?? 0, r.adjustment ?? 0)));
 
-  const qs = (patch: Record<string, string>) => `/pronostico?${new URLSearchParams({ tipo: type, inicio: start, ...patch })}`;
+  const qs = (patch: Record<string, string>) => `/pronostico?${new URLSearchParams({ tipo: type, inicio: start, ...filterQuery(filters), ...patch })}`;
   // Cada cifra abre su detalle aquí mismo: los negocios que la forman, con la parte que cae en el periodo. (Una lista
   // de oportunidades por fecha de cierre ya no cuadraría: el pronóstico va por mes de entrega y facturación.)
   const drill = (ownerId: string, bucket: string) => `${qs({ detalle: ownerId, cat: bucket })}#detalle`;
@@ -187,6 +188,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
             <Link href={qs({ inicio: periodStart(type, todayISO()) })} className="btn"><Tr>Actual</Tr></Link>
             <Link href={qs({ inicio: shiftPeriod(type, start, 1) })} className="btn btn-icon" aria-label="Siguiente"><ChevronRight size={16} /></Link>
           </div>
+          <ForecastFilters filters={filters} channels={INDUSTRIES} />
         </div>
       </div>
       {error && <p className="error-text">{error.message}</p>}
@@ -195,7 +197,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
       {/* Lo real de SAP y su composición son las consultas pesadas: el resto de la página se muestra sin esperarlas. */}
       <Suspense key={`${type}/${start}`} fallback={<div className="skeleton h-[34rem] w-full" aria-busy="true" aria-label={t("Cargando el pronóstico real")} />}>
         <RealPart type={type} start={start} end={end} userId={user.id} seesAll={seesAll} locale={locale}
-          corte={typeof sp.corte === "string" ? sp.corte : null} market={market} channel={channel} />
+          corte={typeof sp.corte === "string" ? sp.corte : null} filters={filters} />
       </Suspense>
 
       <h2 className="sala-mono pt-2"><Tr>Oportunidades del CRM por categoría y asesor</Tr></h2>
@@ -466,19 +468,20 @@ type Bundle = {
  * El pronóstico con lo real de SAP y su composición. Va aparte porque sus consultas son las pesadas de la página:
  * así el encabezado y las tablas del CRM se muestran de una vez y esto llega cuando está listo.
  */
-async function RealPart({ type, start, end, userId, seesAll, locale, corte, market, channel }: {
+async function RealPart({ type, start, end, userId, seesAll, locale, corte, filters }: {
   type: GoalPeriodType; start: string; end: string; userId: string; seesAll: boolean; locale: Awaited<ReturnType<typeof getLocale>>;
-  corte: string | null; market: "nacional" | "internacional" | null; channel: string | null;
+  corte: string | null; filters: ScreenFilters;
 }) {
   const t = makeT(locale);
   const user = { id: userId };
   const supabase = await createClient();
-  const qs = (patch: Record<string, string>) => `/pronostico?${new URLSearchParams({ tipo: type, inicio: start, ...patch })}`;
+  const qs = (patch: Record<string, string>) => `/pronostico?${new URLSearchParams({ tipo: type, inicio: start, ...filterQuery(filters), ...patch })}`;
+  const filtered = activeFilters(filters);
   const [{ data: bundleRaw }, { data: realGoal }, { data: staleRows }, { data: shiftRows }] = await Promise.all([
     // La serie por día, la composición por corte y el detalle de la proyección, en una sola consulta: la proyección
-    // se calcula una vez.
+    // se calcula una vez. Los filtros de pantalla aplican a las tres.
     supabase.rpc("forecast_real_bundle", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }),
-      ...(market ? { p_market: market } : {}), ...(channel ? { p_channel: channel } : {}) }),
+      ...(filtered ? { p_filters: filtered } : {}) }),
     // La meta de facturación del periodo (de la compañía o de la persona), si está definida.
     (seesAll
       ? supabase.from("sales_goals").select("target").is("user_id", null)
@@ -524,7 +527,8 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
     orders: (realRows ?? []).reduce((n, r) => n + Number(r.orders), 0), deliveries: (realRows ?? []).reduce((n, r) => n + Number(r.deliveries), 0),
     total: acc.invoiced + acc.backlog + acc.opportunities + acc.projected,
   };
-  const realQuota = realGoal ? Number(realGoal.target) : null;
+  // La meta es de todo el periodo: con filtros no hay contra qué comparar la parte que se ve.
+  const realQuota = realGoal && !filtered ? Number(realGoal.target) : null;
   const realScale = Math.max(1, real.total, realQuota ?? 0);
 
   return (
@@ -542,7 +546,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
             <p className="mt-1 text-xs font-medium" style={realQuota ? { color: real.total >= realQuota ? "var(--olive)" : "var(--amber)" } : undefined}>
               {realQuota
                 ? <>{formatPercent((real.total / realQuota) * 100)} {t("de la meta de")} {formatCompactCurrency(realQuota)}{real.total < realQuota && <> · {t("faltan")} {formatCompactCurrency(realQuota - real.total)}</>}</>
-                : <span className="text-muted">{t("Sin meta definida")}</span>}
+                : <span className="text-muted">{t(filtered ? "Con filtros: la meta es del total y no se compara" : "Sin meta definida")}</span>}
             </p>
             <p className="mx-auto mt-3 max-w-[52ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
             </div>
@@ -670,9 +674,11 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, mark
         </div>
       </section>
 
-      <RealBreakdown key={`${market}/${channel}`} periodType={type} periodStart={start} userId={seesAll ? null : user.id}
+      <ForecastBoards data={breakdownRows.map((r) => ({ dimension: r.dimension, key: r.key, ...layers(r) }))} filters={filters} />
+
+      <RealBreakdown key={JSON.stringify(filtered)} periodType={type} periodStart={start} userId={seesAll ? null : user.id}
         data={breakdownRows.map((r) => ({ dimension: r.dimension, key: r.key, ...layers(r) }))} initialCut={cut.id} baseHref={qs({})}
-        filters={{ market, channel, channels: INDUSTRIES }}
+        filters={filters}
         cuts={CUTS.map((c) => ({
           id: c.id, dimension: c.dimension, label: t(c.label),
           expand: c.id === "zona" ? "none" : c.id === "canal" ? "markets" : "customers",

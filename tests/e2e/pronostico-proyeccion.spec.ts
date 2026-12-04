@@ -84,7 +84,7 @@ test.describe("proyección estadística del pronóstico", () => {
     await expect(composicion.getByRole("columnheader", { name: "Proyección estadística" })).toBeVisible();
     await composicion.getByRole("button", { name: "Canal Distribución" }).click();
     await expect(composicion.getByTestId("mercado-del-corte").filter({ hasText: /^Nacional/ })).toBeVisible();
-    await composicion.getByLabel("Canal", { exact: true }).selectOption("Canal Distribución");
+    await page.getByTestId("filtros-pronostico").getByLabel("Canal", { exact: true }).selectOption("Canal Distribución");
     await expect(page).toHaveURL(/canal=Canal/);
     await composicion.getByRole("link", { name: "Vendedor", exact: true }).click();
     await composicion.getByRole("button", { name: "LUIS DEMO" }).click();

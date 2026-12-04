@@ -5343,6 +5343,7 @@ export type Database = {
           p_top?: number
           p_market?: string
           p_channel?: string
+          p_filters?: Json
         }
         Returns: {
           key: string
@@ -5360,6 +5361,7 @@ export type Database = {
           p_user?: string
           p_market?: string
           p_channel?: string
+          p_filters?: Json
         }
         Returns: Json
       }
@@ -5399,6 +5401,21 @@ export type Database = {
           day: string
           kind: string
         }[]
+      }
+      forecast_row_matches: {
+        Args: {
+          p_filters: Json
+          p_skip: string
+          p_layer: string
+          p_zone: string
+          p_channel: string
+          p_seller: string
+          p_territory: string
+          p_intl: boolean
+          p_subgroup: string
+          p_segment: string
+        }
+        Returns: boolean
       }
       forecast_shift_candidates: {
         Args: {

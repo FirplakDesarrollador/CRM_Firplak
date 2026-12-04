@@ -3515,7 +3515,7 @@ await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y p
   assert.deepEqual((await clientesDe('group', 'Constructores · Vivienda VIS')).map((c) => [c.key, c.b]), [['CN701', 700]]);
   assert.deepEqual((await clientesDe('zone', 'COSTA ATLÁNTICA')).map((c) => [c.key, c.b]), [['CN750', 250]]);
   assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_real_breakdown_customers('year', $1::date, 'zone', 'ANTIOQUIA')`, [ini])))[0].n, 0);
-  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_breakdown_customers(text, date, text, text, uuid, int, text, text)', 'execute') ok`))[0].ok, false);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_breakdown_customers(text, date, text, text, uuid, int, text, text, jsonb)', 'execute') ok`))[0].ok, false);
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_real_rows(text, date, uuid)', 'execute') ok`))[0].ok, false);
   // Por persona: lo de su vendedor de SAP, sin lo del otro.
   const mio = await corte(admin.id);
@@ -3751,8 +3751,31 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
     assert.deepEqual(b.units.map((u) => u.key).sort(), uni.map((u) => u.key).sort());
     for (const u of uni) { const v = b.units.find((z) => z.key === u.key); assert.deepEqual([v.name, v.pooled, v.months], [u.name, u.pooled, u.months]); for (const k of ['base', 'placed', 'projected']) cerca(Number(v[k]), u[k]); }
   }
+  // Filtros de pantalla: al elegir un mercado o un país, la serie por día, la composición y la proyección se filtran;
+  // el corte elegido sigue mostrando todas sus filas. Sin filtros da lo mismo de siempre (lo comprobado arriba).
+  const paq = async (f) => (await as(admin, () => q(`select forecast_real_bundle('month', $1::date, null, null, null, $2::jsonb) b`, [m3, f ? JSON.stringify(f) : null])))[0].b;
+  const capas = (r) => Number(r.invoiced) + Number(r.backlog ?? (Number(r.orders) + Number(r.deliveries))) + Number(r.opportunities) + Number(r.projected);
+  const dias = (bb) => bb.days.reduce((n, d) => n + capas(d), 0);
+  const corte = (bb, dim, cual = () => true) => bb.breakdown.filter((r) => r.dimension === dim && cual(r.key)).reduce((n, r) => n + capas(r), 0);
+  const llaves = (bb, dim) => bb.breakdown.filter((r) => r.dimension === dim).map((r) => r.key).sort();
+  const sinFiltro = await paq(null), soloExt = await paq({ market: 'internacional' }), jamaica = await paq({ country: 'Jamaica' });
+  cerca(dias(sinFiltro), corte(sinFiltro, 'channel'));
+  assert.ok(dias(soloExt) > 0 && dias(soloExt) <= dias(sinFiltro) + 1);
+  cerca(dias(soloExt), corte(sinFiltro, 'channel_market', (k) => k.endsWith('|Internacional')));
+  cerca(dias(soloExt), corte(soloExt, 'channel'));
+  cerca(dias(jamaica), corte(sinFiltro, 'country', (k) => k === 'Jamaica'));
+  assert.deepEqual(llaves(jamaica, 'country'), llaves(sinFiltro, 'country'));
+  cerca(corte(jamaica, 'zone'), dias(jamaica));
+  cerca(corte(jamaica, 'seller'), dias(jamaica));
+  assert.ok(jamaica.units.length > 0 && jamaica.units.length < sinFiltro.units.length);
+  cerca(jamaica.units.reduce((n, u) => n + Number(u.projected), 0), corte(jamaica, 'zone') - jamaica.breakdown.filter((r) => r.dimension === 'zone').reduce((n, r) => n + Number(r.invoiced) + Number(r.backlog) + Number(r.opportunities), 0));
+  // Los clientes de una fila respetan los demás filtros: un canal abierto con el país elegido trae solo los de ese país.
+  const cliCanal = (f) => as(admin, () => q(`select key from forecast_real_breakdown_customers('month', $1::date, 'channel', 'Canal Distribución', null, 200, null, null, $2::jsonb)`, [m3, f ? JSON.stringify(f) : null]));
+  const conPais = (await cliCanal({ country: 'Jamaica' })).map((r) => r.key), todos = (await cliCanal(null)).map((r) => r.key);
+  assert.ok(conPais.includes('CEQ200') && conPais.length < todos.length);
   assert.equal((await as(rep, () => q(`select forecast_real_bundle('month', $1::date) b`, [mes])))[0].b, null);
-  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_bundle(text, date, uuid, text, text)', 'execute') ok`))[0].ok, false);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_bundle(text, date, uuid, text, text, jsonb)', 'execute') ok`))[0].ok, false);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_row_matches(jsonb, text, text, text, text, text, text, boolean, text, text)', 'execute') ok`))[0].ok, false);
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_real_rows(text, date, uuid)', 'execute') ok`))[0].ok, false);
   // Las dos funciones de apoyo quedaron sin configuración propia: así Postgres las incrusta en la consulta.
   assert.deepEqual((await q(`select proname, proconfig from pg_proc where proname in ('sap_is_international', 'sap_customer_root', 'sap_sales_group_label') order by 1`)).map((r) => r.proconfig), [null, null, null]);
