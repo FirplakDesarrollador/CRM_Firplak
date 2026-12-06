@@ -47,52 +47,43 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   await seccion.getByText("Ver datos en tabla").click();
   await expect(seccion.getByRole("columnheader", { name: "Pedidos y entregas abiertos" })).toBeVisible();
   await expect(seccion.getByRole("columnheader", { name: "Mes", exact: true })).toBeVisible();
-  // Composición del pronóstico por corte: el cliente de SAP de la demostración es un constructor de Antioquia, y sus
-  // pedidos traen segmento. Las pestañas cambian el corte sin salir de la página.
-  const composicion = page.getByRole("region", { name: "Composición del pronóstico" });
-  await expect(composicion.getByRole("link", { name: "Zona", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(composicion.getByRole("cell", { name: "ANTIOQUIA", exact: true })).toBeVisible();
-  await expect(composicion.getByRole("columnheader", { name: "Participación" })).toBeVisible();
-  // La flecha de una fila la abre en sus clientes, con las mismas tres capas.
-  // La hoja de zona no se abre en clientes.
-  await expect(composicion.getByRole("button", { name: "ANTIOQUIA" })).toHaveCount(0);
-  // Las hojas cambian sin volver a pedir la página: los datos de todas llegaron juntos; la dirección sí cambia.
-  let pedidas = 0;
-  const cuenta = (r: { url(): string }) => { if (r.url().includes("/pronostico")) pedidas += 1; };
-  page.on("request", cuenta);
-  await composicion.getByRole("link", { name: "Canal", exact: true }).click();
-  await expect(composicion.getByRole("link", { name: "Canal", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page).toHaveURL(/corte=canal/);
-  expect(pedidas).toBe(0);
-  page.off("request", cuenta);
-  await expect(composicion.getByRole("cell", { name: "Canal Constructores", exact: true })).toBeVisible();
-  // Cada canal se abre en mercado nacional e internacional, no en clientes.
-  await composicion.getByRole("button", { name: "Canal Constructores" }).click();
-  await expect(composicion.getByTestId("mercado-del-corte").filter({ hasText: /^Nacional/ })).toBeVisible();
-  await expect(composicion.getByTestId("cliente-del-corte")).toHaveCount(0);
-  await composicion.getByRole("link", { name: "Subgrupo o segmento" }).click();
-  await expect(composicion.getByRole("cell", { name: "Vivienda No VIS", exact: true })).toBeVisible();
-  await expect(composicion).not.toContainText("Constructores ·");
-  await expect(composicion).toContainText("Los constructores del mercado nacional van por el segmento del pedido o de la venta");
-  await composicion.getByRole("link", { name: "Vendedor", exact: true }).click();
-  await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toBeVisible();
-  // El vendedor se abre en sus clientes, y los filtros de mercado y canal aplican a la hoja y a sus clientes.
-  await composicion.getByRole("button", { name: "VENDEDOR DEMO" }).click();
-  await expect(composicion.getByTestId("cliente-del-corte").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toBeVisible();
-  await composicion.getByRole("button", { name: "VENDEDOR DEMO" }).click();
-  await expect(composicion.getByTestId("cliente-del-corte")).toHaveCount(0);
-  await page.getByTestId("filtros-pronostico").getByLabel("Canal", { exact: true }).selectOption("Canal Constructores");
+  // Los tableros reparten el pronóstico: el cliente de SAP de la demostración es un constructor de Antioquia, y sus
+  // pedidos traen segmento. Sin nada elegido no hay tabla de detalle: los tableros ya lo dicen todo.
+  const tableros = page.getByTestId("tableros-pronostico");
+  const detalle = page.getByTestId("detalle-pronostico");
+  const filtros = page.getByTestId("filtros-pronostico");
+  await expect(tableros.getByRole("region", { name: "Pronóstico por zona" }).getByRole("button", { name: /ANTIOQUIA/ })).toBeVisible();
+  await expect(tableros.getByRole("region", { name: "Pronóstico por canal" }).getByRole("button", { name: /Canal Constructores/ })).toBeVisible();
+  await expect(tableros).not.toContainText("Constructores ·");
+  await expect(detalle).toHaveCount(0);
+  // Al tocar un vendedor aparece el detalle con sus clientes y las cifras por capa; otro toque lo quita.
+  const vendedor = tableros.getByRole("region", { name: "Pronóstico por vendedor" }).getByRole("button", { name: /VENDEDOR DEMO/ });
+  await vendedor.click();
+  await expect(page).toHaveURL(/vendedor=/);
+  await expect(detalle.getByRole("heading")).toContainText("VENDEDOR DEMO");
+  await expect(detalle.getByTestId("cliente-del-detalle").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toBeVisible();
+  await expect(detalle.getByRole("columnheader", { name: "Pedidos y entregas abiertos" })).toBeVisible();
+  await expect(detalle.getByRole("columnheader", { name: "Participación" })).toBeVisible();
+  await vendedor.click();
+  await expect(page).not.toHaveURL(/vendedor=/);
+  await expect(detalle).toHaveCount(0);
+  // El canal de la barra de arriba también abre el detalle, y el mercado lo acota.
+  await filtros.getByLabel("Canal", { exact: true }).selectOption("Canal Constructores");
   await expect(page).toHaveURL(/canal=Canal/);
-  await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toBeVisible();
-  await page.getByTestId("filtros-pronostico").getByLabel("Mercado", { exact: true }).selectOption("internacional");
+  await expect(detalle.getByTestId("cliente-del-detalle").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toBeVisible();
+  await filtros.getByLabel("Mercado", { exact: true }).selectOption("internacional");
   await expect(page).toHaveURL(/mercado=internacional/);
-  await expect(composicion.getByRole("cell", { name: "VENDEDOR DEMO", exact: true })).toHaveCount(0);
-  await page.getByTestId("filtros-pronostico").getByLabel("Mercado", { exact: true }).selectOption("");
+  await expect(detalle.getByTestId("cliente-del-detalle").filter({ hasText: "CONSTRUCTORA ALTOS DEL VALLE" })).toHaveCount(0);
+  await filtros.getByLabel("Mercado", { exact: true }).selectOption("");
   await expect(page).not.toHaveURL(/mercado=/);
-  await page.getByTestId("filtros-pronostico").getByLabel("Canal", { exact: true }).selectOption("");
+  await filtros.getByLabel("Canal", { exact: true }).selectOption("");
   await expect(page).not.toHaveURL(/canal=|mercado=/);
-  await composicion.getByRole("link", { name: "País", exact: true }).click();
-  await expect(composicion).toContainText("Solo el mercado internacional");
+  // El segmento de un constructor va sin su prefijo, y el detalle explica de dónde sale.
+  await tableros.getByRole("region", { name: "Pronóstico por subgrupo o segmento" }).getByRole("button", { name: /Vivienda No VIS/ }).click();
+  await expect(page).toHaveURL(/grupo=/);
+  await expect(detalle.getByRole("heading")).toContainText("Vivienda No VIS");
+  await expect(detalle).not.toContainText("Constructores ·");
+  await expect(detalle).toContainText("Los constructores del mercado nacional van por el segmento del pedido o de la venta");
   // Mes: barras acumuladas por semana, y la última termina en el pronóstico del periodo.
   await page.goto("/pronostico?tipo=month");
   const semanas = page.getByRole("region", { name: "Pronóstico con lo real de SAP" });
@@ -136,13 +127,14 @@ test("al tocar una fila de un tablero toda la página queda filtrada, y otro toq
   await expect.poll(titular).toBeLessThan(total);
   await expect(zonas.getByRole("button")).toHaveCount(filas);
   await expect(page.getByTestId("filtros-pronostico")).toContainText("ANTIOQUIA");
-  // La tabla de composición muestra solo la zona elegida, y los demás tableros solo lo de esa zona.
-  const composicion = page.getByRole("region", { name: "Composición del pronóstico" });
-  await expect(composicion.getByRole("cell", { name: "ANTIOQUIA", exact: true })).toBeVisible();
-  await expect(composicion.getByRole("cell", { name: "Sin zona", exact: true })).toHaveCount(0);
+  // Debajo de los tableros aparece el detalle de la zona, con sus clientes.
+  const detalle = page.getByTestId("detalle-pronostico");
+  await expect(detalle.getByRole("heading")).toContainText("ANTIOQUIA");
+  await expect(detalle.getByTestId("cliente-del-detalle").first()).toBeVisible();
   // Con filtros no se compara contra la meta, que es del total.
   await expect(seccion.getByRole("meter")).toHaveCount(0);
   await antioquia.click();
   await expect(page).not.toHaveURL(/zona=/);
+  await expect(detalle).toHaveCount(0);
   await expect.poll(titular).toBe(total);
 });

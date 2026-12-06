@@ -116,11 +116,11 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
               <stop offset="0" stopColor={TOTAL} stopOpacity={0.14} />
               <stop offset="1" stopColor={TOTAL} stopOpacity={0.02} />
             </linearGradient>
-            {/* Luz de la cápsula: clara por un lado y en sombra por el otro, sobre el color de cada capa. */}
-            <linearGradient id={`${id}-luz`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#fff" stopOpacity={0.3} />
-              <stop offset="0.45" stopColor="#fff" stopOpacity={0} />
-              <stop offset="1" stopColor="#000" stopOpacity={0.22} />
+            {/* Luz de la cápsula, como en Indicadores: clara arriba y en sombra abajo, sobre el color de cada capa. */}
+            <linearGradient id={`${id}-luz`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#fff" stopOpacity={0.42} />
+              <stop offset="0.5" stopColor="#fff" stopOpacity={0} />
+              <stop offset="1" stopColor="#000" stopOpacity={0.3} />
             </linearGradient>
           </defs>
           {ticks.map((v) => (

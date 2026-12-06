@@ -64,12 +64,12 @@ export function ForecastBoards({ data, filters }: { data: Row[]; filters: Screen
                 return (
                   <li key={r.key}>
                     <button type="button" aria-pressed={on} onClick={() => set({ [b.filter]: on ? null : r.key })}
-                      title={`${cleanKey(r.key)}: ${formatCurrency(sum)}`}
+                      title={[`${cleanKey(r.key)}: ${formatCurrency(sum)}`, ...REAL_LAYERS.filter((l) => r[l.key] > 0).map((l) => `${t(l.label)}: ${formatCurrency(r[l.key])}`)].join("\n")}
                       className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-lg px-2 py-1.5 text-left transition-opacity hover:bg-[color-mix(in_srgb,var(--brand)_8%,transparent)] ${picked && !on ? "opacity-45" : ""}`}>
                       <span className="truncate text-sm">{cleanKey(r.key)}</span>
                       <span className="num whitespace-nowrap text-sm font-medium">{formatCompactCurrency(sum)}
                         <span className="ml-1.5 text-xs font-normal text-muted">{whole > 0 ? `${Math.round((sum / whole) * 100)} %` : ""}</span></span>
-                      <span className="col-span-2 flex h-2 gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista, transparent)" }} aria-hidden>
+                      <span className="sala-capas relative col-span-2 flex h-2 gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista, transparent)" }} aria-hidden>
                         {REAL_LAYERS.map((l) => (r[l.key] > 0
                           ? <span key={l.key} className="h-full" style={{ width: `${(r[l.key] / max) * 100}%`, background: layerBackground(l) }} />
                           : null))}

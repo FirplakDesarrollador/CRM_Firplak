@@ -78,17 +78,16 @@ test.describe("proyección estadística del pronóstico", () => {
     await expect(seccion.getByRole("list", { name: "Leyenda" })).toContainText("Proyección estadística");
     await seccion.getByText("Ver datos en tabla").click();
     await expect(seccion.getByRole("columnheader", { name: "Proyección estadística" })).toBeVisible();
-    // En la composición por canal, Distribución trae la proyección y se abre en sus mercados; por vendedor, en sus clientes.
-    const composicion = page.getByRole("region", { name: "Composición del pronóstico" });
-    await composicion.getByRole("link", { name: "Canal", exact: true }).click();
-    await expect(composicion.getByRole("columnheader", { name: "Proyección estadística" })).toBeVisible();
-    await composicion.getByRole("button", { name: "Canal Distribución" }).click();
-    await expect(composicion.getByTestId("mercado-del-corte").filter({ hasText: /^Nacional/ })).toBeVisible();
+    // En el tablero por canal, Distribución trae la proyección; al tocar un vendedor, el detalle lo abre en sus clientes.
+    const tableros = page.getByTestId("tableros-pronostico");
+    await expect(tableros.getByRole("region", { name: "Pronóstico por canal" }).getByRole("button", { name: /Canal Distribución/ })).toHaveAttribute("title", /Proyección estadística/);
     await page.getByTestId("filtros-pronostico").getByLabel("Canal", { exact: true }).selectOption("Canal Distribución");
     await expect(page).toHaveURL(/canal=Canal/);
-    await composicion.getByRole("link", { name: "Vendedor", exact: true }).click();
-    await composicion.getByRole("button", { name: "LUIS DEMO" }).click();
-    await expect(composicion.getByTestId("cliente-del-corte").filter({ hasText: "FERRETERIA PROYECTADA NORTE" })).toBeVisible();
+    await tableros.getByRole("region", { name: "Pronóstico por vendedor" }).getByRole("button", { name: /LUIS DEMO/ }).click();
+    await expect(page).toHaveURL(/vendedor=/);
+    const clientes = page.getByTestId("detalle-pronostico");
+    await expect(clientes.getByRole("columnheader", { name: "Proyección estadística" })).toBeVisible();
+    await expect(clientes.getByTestId("cliente-del-detalle").filter({ hasText: "FERRETERIA PROYECTADA NORTE" })).toBeVisible();
     // Un mes que ya pasó no lleva proyección.
     await page.goto(`/pronostico?tipo=month&inicio=${mesDe(-1)}-01`);
     await expect(page.getByRole("region", { name: "Pronóstico con lo real de SAP" }).getByTestId("real-proyeccion")).toHaveCount(0);
@@ -98,13 +97,13 @@ test.describe("proyección estadística del pronóstico", () => {
   test("clientes por pedir: el exterior se proyecta cuando le toca, y un administrador da de baja un mes", async ({ browser }) => {
     subir(true);
     const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
-    // En el mes en que le toca al que va al día (dentro de 3 meses) sale su compra usual, y en el corte por país.
-    await page.goto(`/pronostico?tipo=month&inicio=${mesDe(3)}-01&corte=pais`);
+    // En el mes en que le toca al que va al día (dentro de 3 meses) sale su compra usual, y en el tablero por país.
+    await page.goto(`/pronostico?tipo=month&inicio=${mesDe(3)}-01`);
     const detalle = page.getByTestId("real-proyeccion");
     await detalle.locator("summary").click();
     await expect(detalle).toContainText("Canal Distribución del exterior va por frecuencia de compra");
     await expect(detalle.getByTestId("proyeccion-cliente").filter({ hasText: "ISLA DEPOT LIMITED" })).toContainText("30,000,000");
-    await expect(page.getByRole("region", { name: "Composición del pronóstico" }).getByRole("cell", { name: "Jamaica", exact: true })).toBeVisible();
+    await expect(page.getByTestId("tableros-pronostico").getByRole("region", { name: "Pronóstico por país" }).getByRole("button", { name: /Jamaica/ })).toBeVisible();
     await detalle.getByRole("link", { name: "Ver clientes por pedir" }).click();
     await expect(page.getByRole("heading", { name: "Clientes por pedir" })).toBeVisible();
     // La lista: el que va al día compra cada 4 meses y le toca más adelante; el otro va atrasado.

@@ -1964,10 +1964,13 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .sala .chart-traza { filter: drop-shadow(0 0 5px rgba(159, 210, 242, 0.45)); }
 /* Pronóstico: capas en colores de tablero de instrumentos, vivos sobre el azul noche (pedido de Luis). */
 .sala-pronostico {
-  --chart-commit: #45b8ff;
+  --chart-invoiced: #cfe9fb; /* hielo, el de las barras de Indicadores */
+  --chart-commit: #2f8fd6;
   --chart-best: #b58cff;
   --chart-projected: #ff9a2e;
 }
+/* Barras de capas: el mismo resplandor de las barras de Indicadores; la luz va en cada capa (real-layers.ts). */
+.sala .sala-capas { box-shadow: 0 0 10px rgba(159, 210, 242, 0.28); }
 /* En el celular la barra no se pega: ocuparía media pantalla. */
 @media (max-width: 767px) { .sala-filtros[data-solo-pc] { position: static; } }
 .sala .badge-info { background: rgba(159, 210, 242, 0.16); border: 1px solid var(--border-strong); color: var(--ice-hi); }

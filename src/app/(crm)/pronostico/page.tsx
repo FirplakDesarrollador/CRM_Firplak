@@ -8,9 +8,10 @@ import { Medidor } from "@/components/sala/Mision";
 import { SalaEfectos } from "@/components/sala/SalaEfectos";
 import { KpiTile } from "@/components/dashboard/Charts";
 import { RealForecastChart } from "@/components/forecast/RealForecastChart";
-import { RealBreakdown } from "@/components/forecast/RealBreakdown";
+import { SelectionDetail } from "@/components/forecast/SelectionDetail";
+import { loadBreakdownCustomers } from "@/lib/goals/actions";
 import { ForecastBoards, ForecastFilters } from "@/components/forecast/ForecastBoards";
-import { activeFilters, filterQuery, readFilters, type ScreenFilters } from "@/components/forecast/screen-filters";
+import { FILTER_KEYS, activeFilters, cleanKey, filterQuery, readFilters, type ScreenFilters } from "@/components/forecast/screen-filters";
 import { REAL_LAYERS, layerBackground, type RealDay } from "@/components/forecast/real-layers";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -197,7 +198,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
       {/* Lo real de SAP y su composición son las consultas pesadas: el resto de la página se muestra sin esperarlas. */}
       <Suspense key={`${type}/${start}`} fallback={<div className="skeleton h-[34rem] w-full" aria-busy="true" aria-label={t("Cargando el pronóstico real")} />}>
         <RealPart type={type} start={start} end={end} userId={user.id} seesAll={seesAll} locale={locale}
-          corte={typeof sp.corte === "string" ? sp.corte : null} filters={filters} />
+          filters={filters} />
       </Suspense>
 
       <h2 className="sala-mono pt-2"><Tr>Oportunidades del CRM por categoría y asesor</Tr></h2>
@@ -468,16 +469,17 @@ type Bundle = {
  * El pronóstico con lo real de SAP y su composición. Va aparte porque sus consultas son las pesadas de la página:
  * así el encabezado y las tablas del CRM se muestran de una vez y esto llega cuando está listo.
  */
-async function RealPart({ type, start, end, userId, seesAll, locale, corte, filters }: {
+async function RealPart({ type, start, end, userId, seesAll, locale, filters }: {
   type: GoalPeriodType; start: string; end: string; userId: string; seesAll: boolean; locale: Awaited<ReturnType<typeof getLocale>>;
-  corte: string | null; filters: ScreenFilters;
+  filters: ScreenFilters;
 }) {
   const t = makeT(locale);
   const user = { id: userId };
   const supabase = await createClient();
-  const qs = (patch: Record<string, string>) => `/pronostico?${new URLSearchParams({ tipo: type, inicio: start, ...filterQuery(filters), ...patch })}`;
   const filtered = activeFilters(filters);
-  const [{ data: bundleRaw }, { data: realGoal }, { data: staleRows }, { data: shiftRows }] = await Promise.all([
+  // Lo elegido en un tablero (o el canal de la barra) se abre en sus clientes, debajo de los tableros.
+  const pickedDim = (["zone", "seller", "group", "country", "channel"] as const).find((k) => filters[k]) ?? null;
+  const [{ data: bundleRaw }, { data: realGoal }, { data: staleRows }, { data: shiftRows }, pickedCustomers] = await Promise.all([
     // La serie por día, la composición por corte y el detalle de la proyección, en una sola consulta: la proyección
     // se calcula una vez. Los filtros de pantalla aplican a las tres.
     supabase.rpc("forecast_real_bundle", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }),
@@ -491,6 +493,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, filt
     supabase.rpc("forecast_stale_backlog", seesAll ? {} : { p_user: user.id }),
     // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.
     supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
+    pickedDim ? loadBreakdownCustomers(type, start, pickedDim, filters[pickedDim]!, seesAll ? null : user.id, filtered).catch(() => []) : null,
   ]);
   const bundle = bundleRaw as unknown as Bundle | null;
   const realRows = bundle?.days ?? [], breakdownRows = bundle?.breakdown ?? [], statRows = bundle?.units ?? [];
@@ -498,12 +501,6 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, filt
   const shifted = (shiftRows ?? []).filter((r) => r.target_month && r.target_month >= start && r.target_month <= end
     && !(r.source_month >= start && r.source_month <= end));
   const shiftedTotal = shifted.reduce((n, r) => n + Number(r.amount), 0);
-  const CUTS = [
-    { id: "zona", dimension: "zone", label: "Zona" }, { id: "canal", dimension: "channel", label: "Canal" },
-    { id: "grupo", dimension: "group", label: "Subgrupo o segmento" }, { id: "vendedor", dimension: "seller", label: "Vendedor" },
-    { id: "pais", dimension: "country", label: "País" },
-  ] as const;
-  const cut = CUTS.find((c) => c.id === corte) ?? CUTS[0];
   const layers = (r: NonNullable<typeof breakdownRows>[number]) => ({ invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) });
   const stale = (staleRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) }));
   const staleTotal = stale.reduce((n, r) => n + r.amount, 0);
@@ -558,9 +555,9 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, filt
               <p className="text-xs text-muted"><Tr>De lo más seguro a lo menos</Tr></p>
             </div>
             {/* Una sola barra, de lo más seguro a lo menos, con la meta como marca. */}
-            <div className="relative mt-4 h-5" role="img"
+            <div className="relative mt-4 h-5 rounded-full" role="img"
               aria-label={REAL_LAYERS.map((l) => `${t(l.label)} ${formatCompactCurrency(real[l.key])}`).join(", ")}>
-              <span className="absolute inset-0 flex gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista)" }}>
+              <span className="sala-capas absolute inset-0 flex gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista)" }}>
                 {REAL_LAYERS.map((l) => (real[l.key] > 0
                   ? <span key={l.key} className="h-full" style={{ width: `${(real[l.key] / realScale) * 100}%`, background: layerBackground(l) }} />
                   : null))}
@@ -676,16 +673,12 @@ async function RealPart({ type, start, end, userId, seesAll, locale, corte, filt
 
       <ForecastBoards data={breakdownRows.map((r) => ({ dimension: r.dimension, key: r.key, ...layers(r) }))} filters={filters} />
 
-      <RealBreakdown key={JSON.stringify(filtered)} periodType={type} periodStart={start} userId={seesAll ? null : user.id}
-        data={breakdownRows.map((r) => ({ dimension: r.dimension, key: r.key, ...layers(r) }))} initialCut={cut.id} baseHref={qs({})}
-        filters={filters}
-        cuts={CUTS.map((c) => ({
-          id: c.id, dimension: c.dimension, label: t(c.label),
-          expand: c.id === "zona" ? "none" : c.id === "canal" ? "markets" : "customers",
-          note: c.id === "grupo" ? t("Subgrupo del cliente en SAP. Los constructores del mercado nacional van por el segmento del pedido o de la venta.")
-            : c.id === "pais" ? t("Solo el mercado internacional: el país es el territorio del cliente en SAP.")
-              : t("Los pedidos y entregas abiertos se clasifican con el maestro de clientes de SAP."),
-        }))} />
+      {pickedCustomers && (
+        <SelectionDetail customers={pickedCustomers}
+          title={FILTER_KEYS.filter((k) => k !== "market" && filters[k]).map((k) => cleanKey(filters[k]!)).join(" · ")}
+          note={[filters.group ? t("Subgrupo del cliente en SAP. Los constructores del mercado nacional van por el segmento del pedido o de la venta.") : null,
+            filters.country ? t("Solo el mercado internacional: el país es el territorio del cliente en SAP.") : null].filter(Boolean).join(" ")} />
+      )}
     </>
   );
 }

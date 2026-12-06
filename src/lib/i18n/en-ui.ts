@@ -733,6 +733,8 @@ export const UI_EN: Record<string, string> = {
   "Nuevo": "New",
   "Toca para quitar el filtro": "Tap to remove the filter",
   "Toca para filtrar": "Tap to filter",
+  "Detalle de": "Detail of",
+  "Clientes de lo elegido, de mayor a menor (hasta 25).": "Customers of the selection, largest first (up to 25).",
   "Sin datos del periodo de comparación": "No data for the comparison period",
   "Frente al promedio mensual de": "Versus the monthly average of",
   "Frente al mismo periodo del año anterior": "Versus the same period last year",
