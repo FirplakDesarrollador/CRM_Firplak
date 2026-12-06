@@ -416,7 +416,7 @@ test.describe("ventas reales de SAP", () => {
     for (let n = 2; n <= 9; n++) {
       const m = hace(n), filas: string[] = [];
       if (n <= 7) filas.push(fila(m, 9200 + n, "CN900300400-01", "RITMO UNO S A S"));
-      if (n >= 4) filas.push(fila(m, 9300 + n, "CN900500600-01", "RITMO DOS S A S"));
+      if (n >= 4) filas.push(fila(m, 9300 + n, "CN900500600-01", "RITMO DOS S A S INGENIEROS ARQUITECTOS Y CONSTRUCTORES ASOCIADOS DEL CENTRO"));
       rutas.push(`${cfg.ventasCsvDir}/Ventas SAP ${m}.csv`);
       writeFileSync(rutas.at(-1)!, `﻿${CSV.split("\n")[0]}\n${filas.join("\n")}\n`);
     }
@@ -434,6 +434,12 @@ test.describe("ventas reales de SAP", () => {
       await expect(lista).toContainText("En riesgo");
       await expect(lista).toContainText("Compra cada 2 meses");
       await expect(lista).toContainText("4 meses sin comprar");
+      // En celular un nombre largo se corta: no ensancha la tarjeta ni saca las cifras de la pantalla.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await lista.scrollIntoViewIfNeeded();
+      await expect(lista.getByText("en 12 meses")).toBeInViewport({ ratio: 1 });
+      expect(await salud.evaluate((el) => [...el.querySelectorAll("*")].every((n) => n.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1))).toBe(true);
+      await page.setViewportSize({ width: 1280, height: 720 });
       // Respeta la selección de los demás tableros: con otro canal elegido no queda ningún cliente con ritmo.
       await page.getByRole("region", { name: "Ventas reales (SAP)" }).getByRole("list", { name: "Ventas facturadas por canal" }).getByRole("button", { name: /Constructores/ }).click();
       await expect(salud).toHaveCount(0);

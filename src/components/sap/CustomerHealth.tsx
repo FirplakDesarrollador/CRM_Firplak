@@ -43,8 +43,9 @@ export function CustomerHealth({ health }: { health: Health }) {
         <h3 className="card-title"><Tr>Salud de la base de clientes</Tr></h3>
         <span className="text-xs text-muted"><Tr>Por la frecuencia de compra de cada cliente</Tr> · <Tr>12 meses hasta</Tr> {until}</span>
       </div>
-      <div className="grid gap-x-8 gap-y-6 p-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div>
+      {/* Una sola columna que no crece con el contenido: en celular un nombre largo se corta, no ensancha la tarjeta. */}
+      <div className="grid grid-cols-1 gap-x-8 gap-y-6 p-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="min-w-0">
           <p className="kpi-value"><span className="num">{upToDate} %</span><span className="kpi-unit"><Tr>de los clientes con ritmo de compra está al día</Tr></span></p>
           <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full" role="img"
             aria-label={STATES.map((s) => `${t(s.label)}: ${count(s.key)}`).join(", ")}>
@@ -70,7 +71,7 @@ export function CustomerHealth({ health }: { health: Health }) {
             </p>
           )}
         </div>
-        <div>
+        <div className="min-w-0">
           <h4 className="eyebrow"><Tr>A quién atender primero</Tr></h4>
           {health.list.length === 0 ? <p className="mt-3 text-sm text-muted"><Tr>Ningún cliente con ritmo de compra se ha atrasado.</Tr></p> : (
             <div className="scroll-lista mt-2 max-h-[21rem]">
@@ -79,7 +80,7 @@ export function CustomerHealth({ health }: { health: Health }) {
                   <li key={c.key} className="sala-fila flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="truncate font-medium">{c.name ?? c.key}</span>
+                        <span className="min-w-0 max-w-full truncate font-medium" title={c.name ?? c.key}>{c.name ?? c.key}</span>
                         <span className={`badge ${STATES.find((s) => s.key === c.status)?.badge ?? ""}`}>{t(ONE[c.status] ?? c.status)}</span>
                       </p>
                       <p className="mt-0.5 text-xs text-muted">
