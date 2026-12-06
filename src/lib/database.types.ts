@@ -3608,6 +3608,31 @@ export type Database = {
         Relationships: [
         ]
       }
+      product_glossary: {
+        Row: {
+          created_at: string
+          english: string
+          is_color: boolean
+          key: string | null
+          term: string
+        }
+        Insert: {
+          created_at?: string
+          english: string
+          is_color?: boolean
+          key?: never
+          term: string
+        }
+        Update: {
+          created_at?: string
+          english?: string
+          is_color?: boolean
+          key?: never
+          term?: string
+        }
+        Relationships: [
+        ]
+      }
       product_kit_components: {
         Row: {
           component_id: string
@@ -3683,6 +3708,7 @@ export type Database = {
         Row: {
           available_at: string | null
           available_qty: number | null
+          color: string | null
           created_at: string
           created_by: string | null
           custom_fields: Json
@@ -3695,14 +3721,18 @@ export type Database = {
           is_kit: boolean
           item_group: string | null
           name: string
+          name_en: string | null
+          name_en_auto: boolean
           plant: string | null
           product_code: string | null
+          size: string | null
           unit: string
           updated_at: string
         }
         Insert: {
           available_at?: string | null
           available_qty?: number | null
+          color?: string | null
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
@@ -3715,14 +3745,18 @@ export type Database = {
           is_kit?: boolean
           item_group?: string | null
           name: string
+          name_en?: string | null
+          name_en_auto?: boolean
           plant?: string | null
           product_code?: string | null
+          size?: string | null
           unit?: string
           updated_at?: string
         }
         Update: {
           available_at?: string | null
           available_qty?: number | null
+          color?: string | null
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
@@ -3735,8 +3769,11 @@ export type Database = {
           is_kit?: boolean
           item_group?: string | null
           name?: string
+          name_en?: string | null
+          name_en_auto?: boolean
           plant?: string | null
           product_code?: string | null
+          size?: string | null
           unit?: string
           updated_at?: string
         }
@@ -5896,6 +5933,34 @@ export type Database = {
         Args: {
           p_book: string
           p_account: string
+        }
+        Returns: string
+      }
+      product_fold: {
+        Args: {
+          p_text: string
+        }
+        Returns: string
+      }
+      product_glossary_pending: {
+        Args: never
+        Returns: {
+          word: string
+          products: number
+        }[]
+      }
+      product_parse: {
+        Args: {
+          p_name: string
+        }
+        Returns: {
+          name_en: string
+          color: string
+        }[]
+      }
+      product_size_from_name: {
+        Args: {
+          p_name: string
         }
         Returns: string
       }

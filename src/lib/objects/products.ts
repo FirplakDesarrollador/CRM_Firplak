@@ -14,10 +14,10 @@ export const products: ObjectDef = {
   nameField: "name",
   hasOwner: false,
   select: "*",
-  searchColumns: ["name", "product_code", "family", "plant", "item_group", "design"],
-  defaultColumns: ["name", "product_code", "is_kit", "family", "item_group", "design", "available_qty", "plant", "unit", "is_active"],
+  searchColumns: ["name", "name_en", "product_code", "family", "plant", "item_group", "design", "color", "size"],
+  defaultColumns: ["name", "product_code", "color", "size", "is_kit", "family", "item_group", "design", "available_qty", "plant", "unit", "is_active"],
   defaultSort: { field: "name", dir: "asc" },
-  highlightFields: ["product_code", "family", "item_group", "plant", "design", "available_qty", "unit", "is_active"],
+  highlightFields: ["product_code", "name_en", "color", "size", "family", "item_group", "plant", "design", "available_qty", "unit", "is_active"],
   sections: [
     { key: "info", label: "Información del producto" },
     { key: "custom", label: "Información adicional" },
@@ -27,6 +27,13 @@ export const products: ObjectDef = {
   fields: [
     { name: "name", label: "Nombre del producto", type: "text", required: true, section: "info" },
     { name: "product_code", label: "Referencia", type: "text", section: "info" },
+    // Nombre en inglés, color y medida: la base los propone desde el nombre (glosario de productos) cuando están vacíos.
+    { name: "name_en", label: "Nombre en inglés", type: "text", section: "info",
+      help: "Se arma solo desde el nombre con el glosario de productos. Si lo escribes, se respeta; si lo dejas vacío, vuelve el automático." },
+    { name: "color", label: "Color", type: "text", section: "info",
+      help: "Si lo dejas vacío, se toma del nombre del producto (en un kit, el del primer componente)." },
+    { name: "size", label: "Medida", type: "text", section: "info",
+      help: "Si la dejas vacía, se toma del nombre del producto: «48x43», «150 cm»." },
     { name: "family", label: "Familia", type: "select", options: PRODUCT_FAMILIES, section: "info" },
     // Planta y Grupo de Artículo: el administrador define sus valores en Configuración → Listas de valores, donde también
     // puede hacerlos depender de Familia. En un kit no dependen de Familia y la planta es siempre «KIT» (lo fija la base).

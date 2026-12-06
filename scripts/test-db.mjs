@@ -1132,6 +1132,62 @@ await check('al guardar un producto, el nombre todo en mayúscula queda en nombr
   await q(`delete from products where product_code in ('NP-PRUEBA-1', 'NP-PRUEBA-2')`);
   await q(`delete from product_name_terms where term = 'xyz'`);
 });
+await check('product_parse y product_size_from_name: nombre en inglés, color y medida salen de la descripción', async () => {
+  const casos = [
+    ['Lavamanos Siena 48x43 Brillante Blanco', 'Sink Siena 48x43 Glossy White', 'Blanco', '48x43'],
+    ['Lavarropas Eco 46x51 Natural con Flauta', 'Laundry Sink Eco 46x51 Natural with Washboard', 'Natural', '46x51'],
+    ['Mueble Polock Elevado Lvm 48x43 Soder/Mali', 'Cabinet Polock Wall-Hung Sink 48x43 Soder/Mali', 'Soder/Mali', '48x43'],
+    ['Mueble Macao Life Lvm 48x43 Canto 2 mm Full Extension Soder/Mali', 'Cabinet Macao Life Sink 48x43 Edge 2 mm Full Extension Soder/Mali', 'Soder/Mali', '48x43'],
+    ['Mueble Inferior Cocina 150 cm 2 Puertas Vive Soder/Mali', 'Cabinet Base Kitchen 150 cm 2 Doors Vive Soder/Mali', 'Soder/Mali', '150 cm'],
+    // En un kit, color y medida son los del primer componente.
+    ['Kit Lvm Siena 48x43 Blanco - Mueble Polock 48x43 Mitte/Tambo', 'Kit Sink Siena 48x43 White - Cabinet Polock 48x43 Mitte/Tambo', 'Blanco', '48x43'],
+    ['Hidromasaje Honolulu Básica Derecha 180x120 Blanco-KT-CP-M1.5', 'Whirlpool Tub Honolulu Basic Right 180x120 White-KT-CP-M1.5', 'Blanco', '180x120'],
+    ['Mesón Cocina Eco 150x55 Granito Perla - Perf Cubierta Haceb 4 Puest 57x40 - sin Perf Grif',
+      'Countertop Kitchen Eco 150x55 Granite Pearl - Cutout Cooktop Haceb 4 Burner 57x40 - without Cutout Faucet', 'Granito Perla', '150x55'],
+    // Una frase del glosario gana sobre las palabras sueltas, y sin tilde también se reconoce.
+    ['Canastilla Lavaplatos 4 in Acero Inoxidable', 'Strainer Kitchen Sink 4 in Stainless Steel', 'Acero Inoxidable', '4 in'],
+    ['MESON BASICA', 'Countertop Basic', null, null],
+    // Lo que no está en el glosario queda en español.
+    ['Repisa Zafiro 60 X 20 Blanco', 'Repisa Zafiro 60 X 20 White', 'Blanco', '60x20'],
+  ];
+  for (const [nombre, ingles, color, medida] of casos) {
+    const [r] = await q(`select (product_parse($1)).*, product_size_from_name($1) size`, [nombre]);
+    assert.deepEqual([r.name_en, r.color, r.size], [ingles, color, medida], nombre);
+  }
+  for (const f of ['product_parse(text)', 'product_size_from_name(text)', 'product_fold(text)', 'product_glossary_pending()']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') p`))[0].p, false, f);
+  }
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.products_text_derived()', 'execute') p`))[0].p, false);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.product_glossary_refresh()', 'execute') p`))[0].p, false);
+});
+await check('al guardar un producto se proponen nombre en inglés, color y medida; lo escrito a mano se respeta y el glosario rehace lo automático', async () => {
+  const ver = async (id) => (await q(`select name_en, name_en_auto, color, size from products where id = $1`, [id]))[0];
+  const [p] = await as(admin, () => q(`insert into products (name, product_code) values ('LAVAMANOS ZAFIRO 60X45 BLANCO', 'NP-GLOS-1') returning id`));
+  assert.deepEqual(await ver(p.id), { name_en: 'Sink Zafiro 60x45 White', name_en_auto: true, color: 'Blanco', size: '60x45' });
+  // «Zafiro» no está en el glosario: sale entre lo pendiente.
+  assert.ok((await as(admin, () => q(`select word from product_glossary_pending()`))).some((r) => r.word === 'zafiro'));
+  // Al cambiar la descripción, lo que propuso la base se rehace.
+  await as(admin, () => q(`update products set name = 'LAVAMANOS ZAFIRO 80X45 NEGRO' where id = $1`, [p.id]));
+  assert.deepEqual(await ver(p.id), { name_en: 'Sink Zafiro 80x45 Black', name_en_auto: true, color: 'Negro', size: '80x45' });
+  // Un término nuevo del glosario rehace los nombres automáticos ya guardados.
+  await as(admin, () => q(`insert into product_glossary (term, english) values ('zafiro', 'Sapphire')`));
+  assert.equal((await ver(p.id)).name_en, 'Sink Sapphire 80x45 Black');
+  assert.ok(!(await as(admin, () => q(`select word from product_glossary_pending()`))).some((r) => r.word === 'zafiro'));
+  // Lo escrito a mano se respeta aunque cambien la descripción o el glosario.
+  await as(admin, () => q(`update products set name_en = 'Zafiro vessel sink', color = 'Negro mate', size = '80 x 45 cm' where id = $1`, [p.id]));
+  await as(admin, () => q(`update products set name = 'LAVAMANOS ZAFIRO 90X45 GRIS' where id = $1`, [p.id]));
+  await as(admin, () => q(`update product_glossary set english = 'Zafiro' where term = 'zafiro'`));
+  assert.deepEqual(await ver(p.id), { name_en: 'Zafiro vessel sink', name_en_auto: false, color: 'Negro mate', size: '80 x 45 cm' });
+  // Al borrar lo escrito vuelve la propuesta.
+  await as(admin, () => q(`update products set name_en = '', color = null, size = ' ' where id = $1`, [p.id]));
+  assert.deepEqual(await ver(p.id), { name_en: 'Sink Zafiro 90x45 Gray', name_en_auto: true, color: 'Gris', size: '90x45' });
+  // El glosario lo lee cualquiera con sesión y solo lo cambia quien configura el sistema.
+  await assert.rejects(as(rep, () => q(`insert into product_glossary (term, english) values ('prueba', 'Test')`)));
+  assert.ok((await as(rep, () => q(`select count(*)::int n from product_glossary`)))[0].n > 50);
+  await assert.rejects(q(`insert into product_glossary (term, english) values ('Con Mayúscula', 'x')`));
+  await q(`delete from products where product_code = 'NP-GLOS-1'`);
+  await q(`delete from product_glossary where term = 'zafiro'`);
+});
 await check('al guardar, las direcciones de cuentas, contactos, prospectos, puntos de entrega y obras quedan en nombre propio', async () => {
   const [cuenta] = await as(admin, () => q(
     `insert into accounts (name, industry, billing_street, shipping_street) values ('Constructora Direcciones', 'Canal Constructores', 'CL 10 5 20 BRR CENTRO', 'Bodega 4 Zona FRANCA')

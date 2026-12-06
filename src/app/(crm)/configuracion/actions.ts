@@ -706,3 +706,26 @@ export async function purgeDemoData(_prev?: FormState, _fd?: FormData): Promise<
   revalidatePath("/", "layout");
   return { ok: true, message: "Datos de ejemplo borrados. La configuración se conservó." };
 }
+
+/** Glosario de productos: una palabra o frase en español, cómo va en inglés y si es un color. */
+export async function saveGlossaryTerm(_prev: FormState, fd: FormData): Promise<FormState> {
+  const g = await guard("customize");
+  if ("denied" in g) return g.denied!;
+  const term = str(fd, "term").toLowerCase().replace(/\s+/g, " ");
+  const english = str(fd, "english");
+  if (!/^[a-záéíóúüñ]+( [a-záéíóúüñ]+){0,2}$/.test(term)) return { message: "Escribe una palabra o una frase de hasta tres palabras, solo con letras." };
+  if (!english) return { message: "Escribe cómo va en inglés." };
+  const { error } = await g.supabase.from("product_glossary").upsert({ term, english, is_color: fd.get("is_color") === "on" });
+  if (error) return fail(error, "No se pudo guardar el término");
+  revalidatePath("/productos", "layout");
+  return done("Glosario guardado. Los nombres en inglés automáticos se rehicieron.", "/configuracion/glosario-productos");
+}
+
+export async function deleteGlossaryTerm(term: string, _prev?: FormState, _fd?: FormData): Promise<FormState> {
+  const g = await guard("customize");
+  if ("denied" in g) return g.denied!;
+  const { error } = await g.supabase.from("product_glossary").delete().eq("term", term);
+  if (error) return fail(error);
+  revalidatePath("/productos", "layout");
+  return done("Término eliminado.", "/configuracion/glosario-productos");
+}
