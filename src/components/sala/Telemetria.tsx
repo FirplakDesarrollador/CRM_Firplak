@@ -36,7 +36,8 @@ export function Chispa({ values, tone = "var(--ice)" }: { values: number[]; tone
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden>
       <path d={`${d} L 100 30 L 0 30 Z`} fill={tone} opacity="0.1" />
-      <path className="sala-traza" d={d} pathLength={1} fill="none" stroke={tone} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      {/* Sin «pathLength»: con el trazo que no escala, el navegador mide los guiones en otra unidad y la línea salía a pedazos. */}
+      <path className="sala-traza" d={d} fill="none" stroke={tone} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

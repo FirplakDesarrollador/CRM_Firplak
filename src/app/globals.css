@@ -2017,8 +2017,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .sala-vivo { animation: sala-late 2.4s ease-in-out infinite; }
   .sala-medidor .valor { animation: sala-arco 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   .sala-aro .valor { animation: sala-arco 1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-  .sala-traza { stroke-dasharray: 1; animation: chart-dibuja 1.1s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+  /* La línea de las fichas se descubre de izquierda a derecha con un recorte, no con guiones: así siempre queda continua. */
+  .sala-traza { animation: sala-descubre 1.1s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
 }
 @keyframes sala-late { 50% { opacity: 0.35; } }
+@keyframes sala-descubre { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% 0 -10% 0); } }
 @keyframes sala-arco { from { stroke-dasharray: 0 1000; } }
 

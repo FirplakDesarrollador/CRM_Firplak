@@ -368,6 +368,10 @@ test.describe("ventas reales de SAP", () => {
       await page.goto("/indicadores");
       const ventas = page.getByRole("region", { name: "Ventas reales (SAP)" });
       await expect(ventas.getByText(/7 facturas · 3 clientes/)).toBeVisible();
+      // Con dos meses, la ficha dibuja su línea: continua, sin el atributo que la partía en guiones al estirarse.
+      const traza = ventas.locator("path.sala-traza").first();
+      await expect(traza).toBeVisible();
+      expect(await traza.evaluate((el) => [el.getAttribute("pathLength"), getComputedStyle(el).strokeDasharray])).toEqual([null, "none"]);
       // Al pasar el cursor por la última columna su aviso queda dentro del gráfico, sin barra para desplazar. Se
       // estrecha el gráfico, como cuando el año trae doce meses y cada columna es más angosta que su aviso.
       const ultima = ventas.getByTestId("cifra-columna").last().locator("xpath=..");
