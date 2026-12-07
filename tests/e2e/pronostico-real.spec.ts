@@ -56,13 +56,15 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   await expect(tableros.getByRole("region", { name: "Pronóstico por canal" }).getByRole("button", { name: /Canal Constructores/ })).toBeVisible();
   await expect(tableros).not.toContainText("Constructores ·");
   await expect(detalle).toHaveCount(0);
-  // Cada reparto en su figura: canal en pastel, zona en anillo con el total al centro, subgrupo en bloques y
-  // vendedor en clasificación; cada tablero abre con su frase.
+  // Cada reparto en su figura: canal en pastel, zona en anillo con el total al centro, y vendedor, subgrupo y país
+  // en clasificación; cada tablero abre con su frase.
   const pastel = tableros.locator('[data-tablero="pie"]');
   await expect(pastel).toHaveAttribute("aria-label", "Pronóstico por canal");
   await expect(tableros.locator('[data-tablero="ring"]')).toHaveAttribute("aria-label", "Pronóstico por zona");
   await expect(tableros.locator('[data-tablero="ring"] svg')).toContainText("TOTAL");
-  await expect(tableros.locator('[data-tablero="blocks"]')).toHaveAttribute("aria-label", "Pronóstico por subgrupo o segmento");
+  await expect(tableros.locator('[data-tablero="rank"]').nth(1)).toHaveAttribute("aria-label", "Pronóstico por subgrupo o segmento");
+  // Las filas del pastel y del anillo traen sus capas en colores, como las demás.
+  await expect(pastel.locator(".sala-capas").first()).toBeVisible();
   await expect(tableros.locator('[data-tablero="rank"]').first()).toHaveAttribute("aria-label", "Pronóstico por vendedor");
   await expect(tableros.getByTestId("frase-del-tablero").first()).toBeVisible();
   // Tocar una tajada del pastel filtra por ese canal, igual que su fila; otro toque lo quita.

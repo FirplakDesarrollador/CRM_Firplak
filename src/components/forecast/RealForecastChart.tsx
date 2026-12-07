@@ -77,7 +77,8 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
   const band = innerW / Math.max(1, buckets.length);
-  // Columnas de cápsula, como las de Indicadores.
+  // Columnas como las de Indicadores, pero planas en la base y redondeadas solo arriba: con varias capas apiladas,
+  // una base redonda deforma la primera capa.
   const barW = Math.max(6, Math.min(band * 0.46, 34));
   const x = (i: number) => PAD.left + band * i + band / 2;
   const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
@@ -137,9 +138,9 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
             const alto = Math.max(0, y(0) - y(total(b)));
             return (
               <g key={b.key}>
-                {/* El carril: la cápsula vacía que la columna va llenando. */}
-                <rect x={x(i) - barW / 2} y={PAD.top} width={barW} height={innerH} rx={barW / 2} fill="var(--pista, transparent)" />
-                <clipPath id={`${id}-c${i}`}><rect x={x(i) - barW / 2} y={y(total(b))} width={barW} height={alto} rx={Math.min(barW / 2, alto / 2)} /></clipPath>
+                {/* El carril: la columna vacía que se va llenando, plana abajo y redonda arriba. */}
+                <path d={`M${x(i) - barW / 2},${PAD.top + innerH}V${PAD.top + barW / 2}a${barW / 2},${barW / 2} 0 0 1 ${barW},0V${PAD.top + innerH}Z`} fill="var(--pista, transparent)" />
+                <clipPath id={`${id}-c${i}`}><rect x={x(i) - barW / 2} y={y(total(b))} width={barW} height={alto + barW} rx={Math.min(barW / 2, alto)} /></clipPath>
                 <g style={hover === i || i === todayIndex ? { filter: "drop-shadow(0 0 9px rgba(111, 192, 240, 0.5))" } : undefined}>
                   <g clipPath={`url(#${id}-c${i})`} className="chart-pila" style={{ "--i": i } as React.CSSProperties}>
                     {REAL_LAYERS.map((l) => {

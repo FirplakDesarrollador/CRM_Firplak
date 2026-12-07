@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useTransition, type ReactNode } from "react";
+import { useTransition, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
@@ -30,16 +30,17 @@ function useFilterNav() {
   return { set, busy };
 }
 
-type Kind = "pie" | "ring" | "rank" | "blocks";
+type Kind = "pie" | "ring" | "rank";
 const BOARDS: { dimension: string; filter: FilterKey; title: string; kind: Kind }[] = [
   { dimension: "channel", filter: "channel", title: "Pronóstico por canal", kind: "pie" },
   { dimension: "zone", filter: "zone", title: "Pronóstico por zona", kind: "ring" },
   { dimension: "seller", filter: "seller", title: "Pronóstico por vendedor", kind: "rank" },
-  { dimension: "group", filter: "group", title: "Pronóstico por subgrupo o segmento", kind: "blocks" },
+  { dimension: "group", filter: "group", title: "Pronóstico por subgrupo o segmento", kind: "rank" },
   { dimension: "country", filter: "country", title: "Pronóstico por país", kind: "rank" },
 ];
 
-/** Tajadas con color propio en el pastel y el anillo; de ahí en adelante van juntas en «las demás». */
+/** Tajadas con tono propio en el pastel y el anillo (un solo color, de claro a oscuro, para no confundirse con
+ * los colores de las capas); de ahí en adelante van juntas en «las demás». */
 const SLICES = 6;
 const CAT = (i: number) => (i < SLICES ? `var(--cat-${i + 1})` : "var(--cat-rest)");
 
@@ -59,10 +60,9 @@ function slicePath(r0: number, r1: number, a0: number, a1: number) {
 /** Pastel o anillo: las tajadas mayores con su color y el resto junto. El centro del anillo lleva el total. */
 function Wheel({ rows, whole, picked, pick, ring, label }: BoardProps & { ring: boolean; label: string }) {
   const t = useT();
-  const id = useId();
   const head = rows.slice(0, SLICES), tail = rows.slice(SLICES);
   const rest = tail.reduce((n, r) => n + total(r), 0);
-  const parts = [...head.map((r, i) => ({ key: r.key, value: total(r), color: CAT(i) })), ...(rest > 0 ? [{ key: null, value: rest, color: CAT(SLICES) }] : [])];
+  const parts = [...head.map((r, i) => ({ key: r.key as string | null, value: total(r), color: CAT(i), dark: i >= 3 })), ...(rest > 0 ? [{ key: null, value: rest, color: CAT(SLICES), dark: true }] : [])];
   const r0 = ring ? 58 : 0, r1 = 100, gap = parts.length > 1 ? (ring ? 0.035 : 0.014) : 0;
   let a = 0;
   const drawn = parts.map((p) => {
@@ -76,19 +76,13 @@ function Wheel({ rows, whole, picked, pick, ring, label }: BoardProps & { ring: 
   });
   return (
     <svg viewBox="-112 -112 224 224" className="sala-rueda mx-auto block w-full max-w-[13.5rem] flex-none" role="img" aria-label={label}>
-      <defs>
-        <radialGradient id={`${id}-luz`} cx="35%" cy="28%" r="80%">
-          <stop offset="0" stopColor="#fff" stopOpacity={0.36} /><stop offset="0.55" stopColor="#fff" stopOpacity={0} /><stop offset="1" stopColor="#000" stopOpacity={0.3} />
-        </radialGradient>
-      </defs>
       {drawn.map((p) => {
         const on = picked === p.key, dim = Boolean(picked) && !on;
         return (
           <g key={p.key ?? "resto"} className={p.key ? "tajada" : undefined} opacity={dim ? 0.35 : 1} onClick={p.key ? () => pick(p.key!) : undefined}>
             <path d={p.d} fill={p.color} fillRule="evenodd" />
-            <path d={p.d} fill={`url(#${id}-luz)`} fillRule="evenodd" />
             {p.share >= 0.08 && parts.length > 1 && (
-              <text x={(ring ? (r0 + r1) / 2 : 62) * Math.sin(p.mid)} y={-(ring ? (r0 + r1) / 2 : 62) * Math.cos(p.mid) + 4} textAnchor="middle" className="rotulo">{pct(p.share)}</text>
+              <text x={(ring ? (r0 + r1) / 2 : 62) * Math.sin(p.mid)} y={-(ring ? (r0 + r1) / 2 : 62) * Math.cos(p.mid) + 4} textAnchor="middle" className={p.dark ? "rotulo claro" : "rotulo"}>{pct(p.share)}</text>
             )}
           </g>
         );
@@ -123,13 +117,6 @@ function RowButton({ r, whole, picked, pick, lead, bar }: Omit<BoardProps, "rows
   );
 }
 
-/** Cuánto de la fila ya está en firme: hielo sobre la pista. */
-const FirmBar = ({ r }: { r: Row }) => (
-  <span className="block h-1 overflow-hidden rounded-full" style={{ background: "var(--pista, transparent)" }} aria-hidden>
-    <span className="sala-firme block h-full rounded-full" style={{ width: `${firmShare(r) * 100}%` }} />
-  </span>
-);
-
 /** Las capas de la fila (facturado, pedidos, oportunidades, proyección), a escala de la fila mayor. */
 const LayersBar = ({ r, max }: { r: Row; max: number }) => (
   <span className="sala-capas relative flex h-2.5 gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista, transparent)" }} aria-hidden>
@@ -137,15 +124,16 @@ const LayersBar = ({ r, max }: { r: Row; max: number }) => (
   </span>
 );
 
-/** Pastel o anillo a un lado y sus filas al otro: la fila dice el color, la cifra y cuánto está en firme. */
+/** Pastel o anillo a un lado y sus filas al otro: la fila dice el tono de su tajada, la cifra y sus capas. */
 function WheelBoard(p: BoardProps & { ring: boolean; label: string }) {
+  const max = Math.max(1, ...p.rows.map(total));
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
       <Wheel {...p} />
       <ul className="scroll-lista -mx-2 max-h-60 min-w-0 flex-1 space-y-0.5 self-stretch overflow-y-auto" aria-label={p.label}>
         {p.rows.map((r, i) => (
           <RowButton key={r.key} r={r} whole={p.whole} picked={p.picked} pick={p.pick}
-            lead={<span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: CAT(i) }} aria-hidden />} bar={<FirmBar r={r} />} />
+            lead={<span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: CAT(i) }} aria-hidden />} bar={<LayersBar r={r} max={max} />} />
         ))}
       </ul>
     </div>
@@ -162,64 +150,6 @@ function RankBoard({ rows, whole, picked, pick, label }: BoardProps & { label: s
           lead={<span className="num w-5 text-right text-xs text-muted" aria-hidden>{i + 1}</span>} bar={<LayersBar r={r} max={max} />} />
       ))}
     </ul>
-  );
-}
-
-type Box = { r: Row; x: number; y: number; w: number; h: number };
-/** Mapa de bloques (squarify): reparte un rectángulo de W × H en bloques de área proporcional, lo más cuadrados posible. */
-function squarify(rows: Row[], W: number, H: number): Box[] {
-  const sum = rows.reduce((n, r) => n + total(r), 0);
-  const items = rows.map((r) => ({ r, area: (total(r) / sum) * W * H }));
-  const out: Box[] = [];
-  let x = 0, y = 0, w = W, h = H, i = 0;
-  const worst = (areas: number[], side: number) => {
-    const s = areas.reduce((n, v) => n + v, 0);
-    return Math.max(...areas.map((v) => Math.max((side * side * v) / (s * s), (s * s) / (side * side * v))));
-  };
-  while (i < items.length) {
-    const side = Math.min(w, h);
-    let end = i + 1;
-    while (end < items.length && worst(items.slice(i, end + 1).map((v) => v.area), side) <= worst(items.slice(i, end).map((v) => v.area), side)) end++;
-    const row = items.slice(i, end), s = row.reduce((n, v) => n + v.area, 0), thick = s / side;
-    let o = 0;
-    for (const it of row) {
-      const len = it.area / thick;
-      out.push(w >= h ? { r: it.r, x, y: y + o, w: thick, h: len } : { r: it.r, x: x + o, y, w: len, h: thick });
-      o += len;
-    }
-    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
-    i = end;
-  }
-  return out;
-}
-
-/** Bloques: el tamaño es el peso del subgrupo y el color cuánto está en firme (hielo) o en proyección (naranja). */
-function BlocksBoard({ rows, whole, picked, pick, label }: BoardProps & { label: string }) {
-  const t = useT();
-  // Alto fijo: el reparto se calcula para una caja de 2 a 1, que es más o menos la del tablero en computador.
-  const W = 100, H = 50;
-  return (
-    <>
-      <ul className="sala-bloques relative h-60 w-full" aria-label={label}>
-        {squarify(rows, W, H).map(({ r, x, y, w, h }) => {
-          const on = picked === r.key, name = cleanKey(r.key);
-          return (
-            <li key={r.key} className="absolute p-px" style={{ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` }}>
-              <button type="button" aria-pressed={on} aria-label={`${name}: ${formatCompactCurrency(total(r))}`} title={tip(r, t)} onClick={() => pick(r.key)}
-                className={`bloque h-full w-full overflow-hidden rounded-md px-1.5 py-1 text-left transition-opacity ${picked && !on ? "opacity-40" : ""}`}
-                style={{ background: `color-mix(in oklab, var(--chart-invoiced) ${Math.round(firmShare(r) * 100)}%, var(--chart-projected))` }}>
-                {w > 17 && h > 10 && <span className="block truncate text-[0.72rem] font-medium leading-tight">{name}</span>}
-                {w > 13 && h > 7 && <span className="num block truncate text-[0.7rem] leading-tight">{formatCompactCurrency(total(r))} · {pct(total(r) / whole)}</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-[3px]" style={{ background: "var(--chart-invoiced)" }} aria-hidden />{t("Más en firme")}</span>
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-[3px]" style={{ background: "var(--chart-projected)" }} aria-hidden />{t("Más por confirmar")}</span>
-      </p>
-    </>
   );
 }
 
@@ -246,7 +176,7 @@ function useHeadline() {
     }
     if (dimension === "group") {
       const n = Math.min(2, rows.length - 1);
-      return <><b>{names(rows.slice(0, n))}</b> {t(n === 1 ? "es el" : "son el")} {share(n)}. {t("El tamaño es su peso; el color, cuánto está en firme.")}</>;
+      return <><b>{names(rows.slice(0, n))}</b> {t(n === 1 ? "es el" : "son el")} {share(n)} {t("entre")} {rows.length} {t("subgrupos.")}</>;
     }
     const soft = rows.reduce((s, r) => s + Math.max(0, r.projected) + Math.max(0, r.opportunities), 0) / whole;
     return <><b>{names(rows.slice(0, top))}</b> {t(top === 1 ? "es el" : "son el")} {share(top)}.{soft >= 0.3 && <> <span className="aviso">{pct(soft)} {t("aún no tiene pedido.")}</span></>}</>;
@@ -287,7 +217,7 @@ export function ForecastBoards({ data, filters }: { data: Row[]; filters: Screen
             </div>
             {say && <p className="sala-frase mb-3 mt-1.5 text-sm" data-testid="frase-del-tablero">{say}</p>}
             {b.kind === "pie" || b.kind === "ring" ? <WheelBoard {...props} ring={b.kind === "ring"} />
-              : b.kind === "blocks" ? <BlocksBoard {...props} /> : <RankBoard {...props} />}
+              : <RankBoard {...props} />}
           </section>
         );
       })}
