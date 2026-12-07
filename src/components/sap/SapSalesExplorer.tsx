@@ -15,6 +15,9 @@ import { NO_FILTERS } from "@/lib/sap/filters";
 import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
 import { SalesMap } from "./SalesMap";
 import { CustomerHealth } from "./CustomerHealth";
+import { groupName } from "@/lib/sap/group-name";
+
+export { groupName };
 import { Growth, SapSalesTop, type SalesGroup } from "./SapSalesTop";
 import { Cuenta, Ficha } from "@/components/sala/Telemetria";
 
@@ -50,17 +53,6 @@ function ChannelRings({ items, picked, onToggle }: { items: SalesSlice[]; picked
       <text x="100" y="129" textAnchor="middle" fontSize="8" opacity="0.5">{t("de la venta")}</text>
     </svg>
   );
-}
-
-/** Nombre de un grupo de sucursales: lo que sus nombres de SAP tienen en común al principio («ALMACENES ACME S A S»). */
-export function groupName(names: string[]) {
-  if (names.length <= 1) return names[0] ?? "";
-  const words = names.map((n) => n.trim().split(/\s+/));
-  const common: string[] = [];
-  for (let i = 0; i < words[0].length; i++) {
-    if (words.every((w) => w[i]?.toUpperCase() === words[0][i].toUpperCase())) common.push(words[0][i]); else break;
-  }
-  return common.length ? common.join(" ") : names[0];
 }
 
 /** Quién desplaza la página alrededor de un elemento: el contenedor con barra propia más cercano, o la ventana. */
