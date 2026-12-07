@@ -1985,9 +1985,9 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .sala-rueda .tajada:hover { opacity: 0.85; }
 .sala-rueda .rotulo { font-size: 12px; font-weight: 600; fill: #06182b; pointer-events: none; }
 .sala-rueda .centro { fill: rgba(4, 13, 24, 0.55); stroke: var(--border-strong); }
-.sala-rueda .centro-ceja { font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; fill: var(--muted); }
-.sala-rueda .centro-cifra { font-size: 21px; font-weight: 500; fill: var(--text); }
-.sala-rueda .centro-nota { font-size: 10px; fill: var(--muted); }
+.sala-rueda .centro-ceja { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.16em; fill: var(--muted); }
+.sala-rueda .centro-cifra { font-size: 20px; font-weight: 500; fill: var(--text); }
+.sala-rueda .centro-nota { font-size: 11.5px; fill: var(--muted); }
 .sala-firme { background: linear-gradient(90deg, #4c6f88, #cfe9fb); }
 .sala-frase { color: var(--text-2, var(--text)); line-height: 1.35; }
 .sala-frase b { font-weight: 600; color: var(--text); }

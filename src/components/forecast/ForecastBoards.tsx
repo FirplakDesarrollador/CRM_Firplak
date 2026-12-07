@@ -96,9 +96,9 @@ function Wheel({ rows, whole, picked, pick, ring, label }: BoardProps & { ring: 
       {ring && (
         <>
           <circle r={r0 - 5} className="centro" />
-          <text y={-9} textAnchor="middle" className="centro-ceja">{t("Total").toUpperCase()}</text>
-          <text y={14} textAnchor="middle" className="centro-cifra">{formatCompactCurrency(whole)}</text>
-          <text y={31} textAnchor="middle" className="centro-nota">{rows.length} {t(rows.length === 1 ? "zona" : "zonas")}</text>
+          <text y={-11} textAnchor="middle" className="centro-ceja">{t("Total").toUpperCase()}</text>
+          <text y={12} textAnchor="middle" className="centro-cifra">{formatCompactCurrency(whole)}</text>
+          <text y={30} textAnchor="middle" className="centro-nota">{rows.length} {t(rows.length === 1 ? "zona" : "zonas")}</text>
         </>
       )}
     </svg>
