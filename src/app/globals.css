@@ -1971,6 +1971,34 @@ tr[data-peek] > td { background: var(--brand-soft); }
 }
 /* Barras de capas: el mismo resplandor de las barras de Indicadores; la luz va en cada capa (real-layers.ts). */
 .sala .sala-capas { box-shadow: 0 0 10px rgba(159, 210, 242, 0.28); }
+/* Tableros de Pronóstico: colores de las tajadas del pastel y del anillo (la fila de al lado siempre dice el nombre). */
+.sala-pronostico {
+  --cat-1: #cfe9fb;
+  --cat-2: #2f8fd6;
+  --cat-3: #b58cff;
+  --cat-4: #ff9a2e;
+  --cat-5: #b9cc6a;
+  --cat-6: #3fd0c9;
+  --cat-rest: #5d7890;
+}
+.sala-rueda .tajada { cursor: pointer; transition: opacity 0.2s; }
+.sala-rueda .tajada:hover { opacity: 0.85; }
+.sala-rueda .rotulo { font-size: 12px; font-weight: 600; fill: #06182b; pointer-events: none; }
+.sala-rueda .centro { fill: rgba(4, 13, 24, 0.55); stroke: var(--border-strong); }
+.sala-rueda .centro-ceja { font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; fill: var(--muted); }
+.sala-rueda .centro-cifra { font-size: 21px; font-weight: 500; fill: var(--text); }
+.sala-rueda .centro-nota { font-size: 10px; fill: var(--muted); }
+.sala-firme { background: linear-gradient(90deg, #4c6f88, #cfe9fb); }
+.sala-frase { color: var(--text-2, var(--text)); line-height: 1.35; }
+.sala-frase b { font-weight: 600; color: var(--text); }
+.sala-frase .aviso { color: var(--amber); }
+.sala-bloques .bloque { color: #06182b; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -14px 18px rgba(0, 0, 0, 0.18); }
+.sala-bloques .bloque:hover { filter: brightness(1.08); }
+/* Los efectos de luz, solo en computador: en el celular los tableros van limpios. */
+@media (min-width: 1024px) {
+  .sala-rueda { filter: drop-shadow(0 0 14px rgba(159, 210, 242, 0.28)) drop-shadow(0 10px 16px rgba(0, 0, 0, 0.35)); }
+  .sala-firme { box-shadow: 0 0 8px rgba(207, 233, 251, 0.55); }
+}
 /* En el celular la barra no se pega: ocuparía media pantalla. */
 @media (max-width: 767px) { .sala-filtros[data-solo-pc] { position: static; } }
 .sala .badge-info { background: rgba(159, 210, 242, 0.16); border: 1px solid var(--border-strong); color: var(--ice-hi); }
