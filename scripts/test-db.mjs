@@ -1188,6 +1188,21 @@ await check('al guardar un producto se proponen nombre en inglés, color y medid
   await q(`delete from products where product_code = 'NP-GLOS-1'`);
   await q(`delete from product_glossary where term = 'zafiro'`);
 });
+await check('ninguna función que corre al guardar hace UPDATE o DELETE sin WHERE (producción los rechaza con safeupdate)', async () => {
+  // En producción la API carga «safeupdate»: un UPDATE o DELETE sin WHERE dentro de un disparador tumba el guardado
+  // («UPDATE requires a WHERE clause»). La base local no lo carga, así que se revisa el texto de las funciones.
+  const malas = await q(`
+    select p.proname, left(m[1], 100) sentencia
+      from pg_proc p, regexp_matches(p.prosrc, '((?:update\s+[a-z_.]+\s+(?:[a-z]+\s+)?set|delete\s+from)[^;]*;)', 'gi') m
+     where p.pronamespace = 'public'::regnamespace and m[1] !~* '\mwhere\M'
+       and p.proname <> 'purge_demo_data'`);
+  assert.deepEqual(malas, []);
+  // Y la que falló: crear una cuenta con Código SAP sube la versión de la caché de ventas.
+  const [{ version: antes }] = await q(`select version from sap_sales_cache_version`);
+  const [c] = await as(admin, () => q(`insert into accounts (name, sap_card_code) values ('Cliente Prueba Where', 'CN999000111-01') returning id`));
+  assert.ok(Number((await q(`select version from sap_sales_cache_version`))[0].version) > Number(antes));
+  await q(`delete from accounts where id = $1`, [c.id]);
+});
 await check('al guardar, las direcciones de cuentas, contactos, prospectos, puntos de entrega y obras quedan en nombre propio', async () => {
   const [cuenta] = await as(admin, () => q(
     `insert into accounts (name, industry, billing_street, shipping_street) values ('Constructora Direcciones', 'Canal Constructores', 'CL 10 5 20 BRR CENTRO', 'Bodega 4 Zona FRANCA')
