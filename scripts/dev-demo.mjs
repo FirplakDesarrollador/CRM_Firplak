@@ -475,6 +475,9 @@ const partners = {
     CurrentAccountBalance: 186400000, OpenOrdersBalance: 245000000, OpenDeliveryNotesBalance: 38000000, CreditLimit: 600000000 },
   C20002: { CardCode: 'C20002', CardName: 'CONSTRUCTORA ALTOS DEL VALLE S.A.S.', FederalTaxID: '900512334-7', Phone1: '6044412200', EmailAddress: 'pagos@altosdelvalle.example',
     CurrentAccountBalance: 512000000, OpenOrdersBalance: 120000000, OpenDeliveryNotesBalance: 0, CreditLimit: 500000000 },
+  // Cliente del exterior: SAP lo maneja en dólares. Los saldos van en pesos, pero el cupo está escrito en dólares.
+  C20009: { CardCode: 'C20009', CardName: 'CARIBBEAN HOME SUPPLY DEMO INC', FederalTaxID: '444444999', Phone1: '18765550100', EmailAddress: 'ap@caribbeanhome.example',
+    CurrentAccountBalance: 292000000, OpenOrdersBalance: 0, OpenDeliveryNotesBalance: 0, CreditLimit: 150000, Currency: 'USD' },
 };
 const doc = (n, card, date, due, total, paid, status, oc) => ({ DocEntry: n, DocNum: n, CardCode: card, CardName: partners[card]?.CardName, SalesPersonCode: 7, U_TipoFacturacion: n % 2 ? 'POD Total' : 'Sin POD', U_Segmentacion: card === 'C20002' ? '0002' : '', DocDate: sapDay(date), DocDueDate: sapDay(due), DocTotal: total,
   PaidToDate: paid, VatSum: Math.round(total - total / 1.19), DocCurrency: 'COP', DocumentStatus: status, Cancelled: 'tNO', NumAtCard: oc });
@@ -502,6 +505,11 @@ const sapInvoices = [
   doc(87002, 'C20002', -65, -35, 312000000, 0, 'bost_Open', 'ADV-T1-15'),
   doc(87199, 'C20002', -25, 5, 200000000, 0, 'bost_Open', 'ADV-T2-03'),
 ];
+// Facturas en dólares del cliente del exterior (TRM 4.000): una vencida, una al día con un abono y una pagada. No son
+// de los últimos días, para no entrar en las ventas recientes que sube el agente.
+const usdDoc = (n, date, due, usd, paidUsd, status) => ({ ...doc(n, 'C20009', date, due, usd * 4000, paidUsd * 4000, status, `PO-${n}`), VatSum: 0, DocCurrency: 'USD', DocRate: 4000,
+  DocTotalFc: usd, VatSumFc: 0, PaidToDateFC: paidUsd });
+sapInvoices.push(usdDoc(88010, -70, -40, 48250.5, 0, 'bost_Open'), usdDoc(88044, -45, 15, 30000, 5250.5, 'bost_Open'), usdDoc(87950, -120, -90, 12000, 12000, 'bost_Close'));
 // Entregas y facturas con dos líneas que suman su valor sin IVA: el CRM las muestra al abrir el documento.
 for (const d of [...sapDeliveries, ...sapInvoices]) {
   const neto = d.DocTotal - d.VatSum;
@@ -510,6 +518,8 @@ for (const d of [...sapDeliveries, ...sapInvoices]) {
     { LineNum: 0, VisualOrder: 0, ItemCode: 'DEMO-MB-060', ItemDescription: 'MUEBLE DE BAÑO FLOTANTE 60 CM', Quantity: 10, Price: unidad, LineTotal: unidad * 10 },
     { LineNum: 1, VisualOrder: 1, ItemCode: 'DEMO-LV-045', ItemDescription: 'LAVAMANOS DE SOBREPONER 45 CM', Quantity: 4, Price: (neto - unidad * 10) / 4, LineTotal: neto - unidad * 10 },
   ];
+  // En los documentos en dólares, SAP trae además el total de cada línea en la moneda del documento.
+  if (d.DocRate) for (const ln of d.DocumentLines) Object.assign(ln, { RowTotalFC: ln.LineTotal / d.DocRate, OpenAmountFC: ln.LineTotal / d.DocRate, LineStatus: d.DocumentStatus });
 }
 const sapItems = {
   'DEMO-MB-060': { ItemCode: 'DEMO-MB-060', ItemName: 'MUEBLE BAÑO 60 CM BLANCO', QuantityOnStock: 340, QuantityOrderedByCustomers: 120, QuantityOrderedFromVendors: 200, SalesUnit: 'UN',

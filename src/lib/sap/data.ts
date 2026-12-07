@@ -27,21 +27,21 @@ export async function getCustomerSummary(cardCode: string): Promise<SapCustomerS
   const code = odataString(cardCode);
   let partner: SapPartner;
   try {
-    partner = await sapGet<SapPartner>(`/BusinessPartners(${code})?$select=CardCode,CardName,FederalTaxID,Phone1,EmailAddress,CurrentAccountBalance,OpenOrdersBalance,OpenDeliveryNotesBalance,CreditLimit`);
+    partner = await sapGet<SapPartner>(`/BusinessPartners(${code})?$select=CardCode,CardName,FederalTaxID,Phone1,EmailAddress,CurrentAccountBalance,OpenOrdersBalance,OpenDeliveryNotesBalance,CreditLimit,Currency`);
   } catch (e) {
     if (e instanceof SapError && e.status === 404) return null;
     throw e;
   }
   // «PaidToDate» solo existe en las facturas: SAP rechaza la consulta de pedidos si se le pide.
-  const docSelect = (extra = "") => `$select=DocEntry,DocNum,DocDate,DocDueDate,DocTotal,DocCurrency,DocumentStatus,Cancelled,NumAtCard${extra}&$orderby=DocDate desc&$top=10`;
+  const docSelect = (extra = "") => `$select=DocEntry,DocNum,DocDate,DocDueDate,DocTotal,DocTotalFc,VatSumFc,DocCurrency,DocumentStatus,Cancelled,NumAtCard${extra}&$orderby=DocDate desc&$top=10`;
   // Todos los pedidos abiertos; todas las facturas abiertas (para que el vencido sea exacto) y las diez más recientes.
   const all = docSelect(",VatSum").replace("&$top=10", "&$top=200");
-  const allInvoices = docSelect(",VatSum,PaidToDate").replace("&$top=10", "&$top=200");
+  const allInvoices = docSelect(",VatSum,PaidToDate,PaidToDateFC").replace("&$top=10", "&$top=200");
   const [orders, deliveries, open, recent] = await Promise.all([
     sapGet<{ value: SapDocument[] }>(`/Orders?$filter=CardCode eq ${code} and DocumentStatus eq 'bost_Open'&${all}`),
     sapGet<{ value: SapDocument[] }>(`/DeliveryNotes?$filter=CardCode eq ${code} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'&${all}`),
     sapGet<{ value: SapDocument[] }>(`/Invoices?$filter=CardCode eq ${code} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'&${allInvoices}`),
-    sapGet<{ value: SapDocument[] }>(`/Invoices?$filter=CardCode eq ${code} and Cancelled eq 'tNO'&${docSelect(",VatSum,PaidToDate")}`),
+    sapGet<{ value: SapDocument[] }>(`/Invoices?$filter=CardCode eq ${code} and Cancelled eq 'tNO'&${docSelect(",VatSum,PaidToDate,PaidToDateFC")}`),
   ]);
   const byEntry = new Map([...open.value, ...recent.value].map((d) => [d.DocEntry, d]));
   const invoices = [...byEntry.values()].sort((a, b) => b.DocDate.localeCompare(a.DocDate));
@@ -65,12 +65,7 @@ export async function getItem(itemCode: string): Promise<(SapItem & { syncedAt?:
   }
 }
 
-/** Saldo pendiente y si está vencida una factura abierta. */
-export function invoiceStatus(inv: SapDocument, today = new Date().toISOString().slice(0, 10)) {
-  const pending = Math.max(0, inv.DocTotal - (inv.PaidToDate ?? 0));
-  const open = inv.DocumentStatus === "bost_Open" && pending > 0;
-  return { pending, open, overdue: open && inv.DocDueDate.slice(0, 10) < today };
-}
+export { invoiceStatus } from "./account-money";
 
 /** ¿Hay de dónde mostrar información de SAP? En vivo exige las credenciales; la copia del agente, no. */
 export async function sapAvailable() {

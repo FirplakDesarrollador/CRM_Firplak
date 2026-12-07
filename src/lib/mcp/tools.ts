@@ -14,7 +14,8 @@ import { validateRecord, withStageEffects } from "@/lib/rules/server";
 import { periodStart } from "@/lib/goals/periods";
 import type { McpIdentity } from "./auth";
 import { canSystem } from "@/lib/permissions";
-import { getCustomerSummary, invoiceStatus, sapAvailable } from "@/lib/sap/data";
+import { accountTotals, docAmounts, invoiceStatus } from "@/lib/sap/account-money";
+import { getCustomerSummary, sapAvailable } from "@/lib/sap/data";
 
 const READ_OBJECTS = ["accounts", "contacts", "opportunities", "leads", "quotes", "orders", "cases", "campaigns", "products", "activities"] as const;
 const WRITE_OBJECTS = ["accounts", "contacts", "opportunities", "leads", "cases", "activities"] as const;
@@ -373,21 +374,24 @@ export function buildMcpServer(identity: McpIdentity) {
     const summary = await getCustomerSummary(code);
     if (!summary) return fail(`No existe un socio de negocio ${code} en SAP.`);
     const p = summary.partner;
+    // Un cliente que SAP maneja en dólares se entrega en dólares, igual que en su ficha.
+    const totals = accountTotals(summary);
+    const amounts = (d: (typeof summary.orders)[number]) => docAmounts(d, totals.currency) ?? docAmounts(d, "COP")!;
     return text({
       ...(summary.syncedAt ? { actualizado: summary.syncedAt } : {}),
-      codigo: p.CardCode, nombre: p.CardName, saldo_cartera: p.CurrentAccountBalance, cupo_credito: p.CreditLimit,
-      cupo_disponible: p.CreditLimit - p.CurrentAccountBalance - p.OpenDeliveryNotesBalance - p.OpenOrdersBalance,
+      codigo: p.CardCode, nombre: p.CardName, moneda: totals.currency, saldo_cartera: totals.balance, cartera_vencida: totals.overdue,
+      cupo_credito: totals.limit, cupo_disponible: totals.available, pedidos_y_entregas_abiertos: totals.open,
       pedidos_abiertos: summary.orders.map((o) => ({
         numero: o.DocNum, fecha: o.DocDate.slice(0, 10), proximo_despacho: (o.NextShipDate ?? o.DocDueDate).slice(0, 10), oc_cliente: o.NumAtCard,
-        total_con_iva: o.DocTotal, ...(o.VatSum !== undefined ? { total_sin_iva: o.DocTotal - o.VatSum } : {}),
+        total_con_iva: amounts(o).total, ...(amounts(o).vat !== undefined ? { total_sin_iva: amounts(o).total - amounts(o).vat! } : {}),
         ...(o.Lines ? { lineas: o.Lines.map((l) => ({ articulo: l.ItemCode, descripcion: l.ItemDescription, pedida: l.Quantity, facturada: l.Invoiced, en_despacho: l.InDispatch, fecha_plan_despacho: l.ShipDate, abierta: l.Open })) } : {}),
       })),
       entregas_sin_facturar: summary.deliveries.map((d) => ({
-        numero: d.DocNum, fecha: d.DocDate.slice(0, 10), oc_cliente: d.NumAtCard, total_con_iva: d.DocTotal, ...(d.VatSum !== undefined ? { total_sin_iva: d.DocTotal - d.VatSum } : {}),
+        numero: d.DocNum, fecha: d.DocDate.slice(0, 10), oc_cliente: d.NumAtCard, total_con_iva: amounts(d).total, ...(amounts(d).vat !== undefined ? { total_sin_iva: amounts(d).total - amounts(d).vat! } : {}),
       })),
       facturas: summary.invoices.map((i) => {
-        const st = invoiceStatus(i);
-        return { numero: i.DocNum, fecha: i.DocDate.slice(0, 10), vence: i.DocDueDate.slice(0, 10), total: i.DocTotal, pendiente: st.pending, abierta: st.open, vencida: st.overdue };
+        const st = invoiceStatus(i, undefined, totals.currency);
+        return { numero: i.DocNum, fecha: i.DocDate.slice(0, 10), vence: i.DocDueDate.slice(0, 10), total: amounts(i).total, pendiente: st.pending, abierta: st.open, vencida: st.overdue };
       }),
     });
   }));

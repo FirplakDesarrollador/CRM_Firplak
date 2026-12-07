@@ -2,6 +2,8 @@
 export type SapPartner = {
   CardCode: string; CardName: string; FederalTaxID?: string | null; Phone1?: string | null; EmailAddress?: string | null;
   CurrentAccountBalance: number; OpenOrdersBalance: number; OpenDeliveryNotesBalance: number; CreditLimit: number;
+  /** Moneda del socio en SAP («USD» en los clientes del exterior). Los saldos van en pesos; el cupo, en esta moneda. */
+  Currency?: string | null;
 };
 /** Línea de un pedido de venta: cantidades y fecha plan de despacho (cada línea puede tener la suya). */
 export type SapOrderLine = {
@@ -11,9 +13,13 @@ export type SapOrderLine = {
   ShipDate: string | null; ClientDate: string | null; Open: boolean; LineTotal: number;
 };
 /** Línea de una entrega o de una factura: cantidad del documento, valor unitario y total de la línea, sin IVA. */
-export type SapDocLine = { Line: number; ItemCode: string; ItemDescription: string; Quantity: number; UnitPrice: number; LineTotal: number };
+export type SapDocLine = { Line: number; ItemCode: string; ItemDescription: string; Quantity: number; UnitPrice: number; LineTotal: number;
+  /** Solo documentos en moneda extranjera: unitario y total de la línea en la moneda del documento. */
+  UnitPriceFc?: number; LineTotalFc?: number };
 export type SapDocument = {
   DocEntry: number; DocNum: number; DocDate: string; DocDueDate: string; DocTotal: number; VatSum?: number; PaidToDate?: number;
+  /** Solo documentos en moneda extranjera: total, IVA y pagado en la moneda del documento, y su saldo abierto (pedidos y entregas). */
+  DocTotalFc?: number; VatSumFc?: number; PaidToDateFC?: number; OpenFc?: number;
   DocCurrency?: string; DocumentStatus: string; Cancelled?: string; NumAtCard?: string | null;
   /** Solo pedidos traídos por el agente: próxima fecha de despacho pendiente y líneas. */
   NextShipDate?: string | null; Lines?: SapOrderLine[];

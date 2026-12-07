@@ -5,7 +5,8 @@ import { Tr } from "@/components/ui/Tr";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import { sapCompany } from "@/lib/sap/client";
-import { getCustomerSummary, getItem, invoiceStatus, SapPending } from "@/lib/sap/data";
+import { accountTotals, docAmounts, formatUsd, invoiceStatus, type AccountCurrency } from "@/lib/sap/account-money";
+import { getCustomerSummary, getItem, SapPending } from "@/lib/sap/data";
 import type { SapDocument } from "@/lib/sap/types";
 import { SapDocLines } from "./SapDocLines";
 import { SapOrderLines } from "./SapOrderLines";
@@ -27,12 +28,18 @@ function Header({ title, subtitle, syncedAt }: { title: string; subtitle: string
 }
 
 /** Total sin IVA y con IVA de un documento: al cliente se le habla con IVA; el asesor cuenta su venta sin IVA. */
-const Totals = ({ doc }: { doc: SapDocument }) => (
-  <>
-    <td className="num text-right">{doc.VatSum === undefined ? "—" : formatCurrency(doc.DocTotal - doc.VatSum)}</td>
-    <td className="num text-right">{formatCurrency(doc.DocTotal)}</td>
-  </>
-);
+const Totals = ({ doc, currency }: { doc: SapDocument; currency: AccountCurrency }) => {
+  // Un cliente en dólares puede tener algún documento en pesos: ese se muestra en pesos, con su moneda escrita.
+  const own = docAmounts(doc, currency);
+  const a = own ?? docAmounts(doc, "COP")!;
+  const money = own && currency === "USD" ? formatUsd : (v: number) => `${formatCurrency(v)}${own ? "" : " COP"}`;
+  return (
+    <>
+      <td className="num whitespace-nowrap text-right">{a.vat === undefined ? "—" : money(a.total - a.vat)}</td>
+      <td className="num whitespace-nowrap text-right">{money(a.total)}</td>
+    </>
+  );
+};
 
 const Pending = () => (
   <section className="card p-4 text-sm text-muted"><Tr>Todavía no se ha traído de SAP. Llegará con la próxima sincronización (lunes a viernes, cada dos horas).</Tr></section>
@@ -53,19 +60,26 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
   }
   if (!data) return <section className="card p-4 text-sm text-muted">{t("No existe un socio de negocio con el código")} <code>{cardCode}</code> {t("en SAP.")}</section>;
   const { partner: p, orders, deliveries, invoices } = data;
-  const available = p.CreditLimit - p.CurrentAccountBalance - p.OpenDeliveryNotesBalance - p.OpenOrdersBalance;
-  const overdue = invoices.map((i) => invoiceStatus(i)).filter((s) => s.overdue).reduce((sum, s) => sum + s.pending, 0);
+  const totals = accountTotals(data);
+  const { currency, available, overdue } = totals;
+  const money = currency === "USD" ? formatUsd : (v: number) => formatCurrency(v);
 
   return (
     <section className="card overflow-hidden">
       <Header title={`${t("SAP Business One")} · ${p.CardCode}`} subtitle={[p.CardName, t("Solo lectura"), sapCompany()].filter(Boolean).join(" · ")} syncedAt={data.syncedAt} />
       <div className="grid gap-2 p-4 sm:grid-cols-2 2xl:grid-cols-5">
-        <Kpi label={t("Saldo de cartera")} value={formatCurrency(p.CurrentAccountBalance)} />
-        <Kpi label={t("Cartera vencida")} value={formatCurrency(overdue)} tone={overdue > 0 ? "text-danger" : undefined} />
-        <Kpi label={t("Cupo de crédito")} value={formatCurrency(p.CreditLimit)} />
-        <Kpi label={t("Cupo disponible")} value={formatCurrency(available)} tone={available < 0 ? "text-danger" : "text-success"} />
-        <Kpi label={t("Pedidos y entregas abiertos")} value={formatCurrency(p.OpenOrdersBalance + p.OpenDeliveryNotesBalance)} />
+        <Kpi label={t("Saldo de cartera")} value={money(totals.balance)} />
+        <Kpi label={t("Cartera vencida")} value={money(overdue)} tone={overdue > 0 ? "text-danger" : undefined} />
+        <Kpi label={t("Cupo de crédito")} value={money(totals.limit)} />
+        <Kpi label={t("Cupo disponible")} value={money(available)} tone={available < 0 ? "text-danger" : "text-success"} />
+        <Kpi label={t("Pedidos y entregas abiertos")} value={money(totals.open)} />
       </div>
+      {currency === "USD" && (
+        <p className="mx-4 mb-3 text-xs text-muted" data-testid="sap-en-dolares">
+          <Tr>Cliente en dólares en SAP: todo se muestra en USD. El saldo de cartera es lo pendiente de sus facturas abiertas; los pedidos y entregas abiertos, su saldo por entregar o facturar.</Tr>
+          {totals.skipped > 0 && <> <Tr>Hay documentos abiertos en pesos que no entran en estas cifras:</Tr> {totals.skipped}.</>}
+        </p>
+      )}
       {available < 0 && (
         <p className="mx-4 mb-3 flex items-center gap-2 text-sm text-danger"><AlertTriangle size={15} /> <Tr>El cliente superó su cupo de crédito: revisa con cartera antes de comprometer nuevos pedidos.</Tr></p>
       )}
@@ -82,7 +96,7 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
                     <td className="whitespace-nowrap"><Fmt date={o.DocDate.slice(0, 10)} /></td>
                     <td className="whitespace-nowrap"><Fmt date={(o.NextShipDate ?? o.DocDueDate).slice(0, 10)} /></td>
                     <td>{o.NumAtCard ?? "—"}</td>
-                    <Totals doc={o} />
+                    <Totals doc={o} currency={currency} />
                   </tr>
                 ))}
               </tbody>
@@ -97,10 +111,10 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
               <tbody>
                 {deliveries.map((d) => (
                   <tr key={d.DocEntry}>
-                    <td className="num"><SapDocLines kind="delivery" docNum={d.DocNum} lines={d.Items ?? []} /></td>
+                    <td className="num"><SapDocLines kind="delivery" docNum={d.DocNum} lines={d.Items ?? []} usd={currency === "USD" && d.DocCurrency === "USD"} /></td>
                     <td className="whitespace-nowrap"><Fmt date={d.DocDate.slice(0, 10)} /></td>
                     <td>{d.NumAtCard ?? "—"}</td>
-                    <Totals doc={d} />
+                    <Totals doc={d} currency={currency} />
                   </tr>
                 ))}
               </tbody>
@@ -114,14 +128,15 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
               <thead><tr><th>N.º</th><th><Tr>Fecha</Tr></th><th><Tr>Vence</Tr></th><th className="text-right"><Tr>Total sin IVA</Tr></th><th className="text-right"><Tr>Total con IVA</Tr></th><th className="text-right"><Tr>Pendiente</Tr></th><th><Tr>Estado</Tr></th></tr></thead>
               <tbody>
                 {invoices.map((i) => {
-                  const s = invoiceStatus(i);
+                  const s = invoiceStatus(i, undefined, currency);
+                  const own = docAmounts(i, currency) !== null;
                   return (
                     <tr key={i.DocEntry}>
-                      <td className="num"><SapDocLines kind="invoice" docNum={i.DocNum} lines={i.Items ?? []} /></td>
+                      <td className="num"><SapDocLines kind="invoice" docNum={i.DocNum} lines={i.Items ?? []} usd={currency === "USD" && i.DocCurrency === "USD"} /></td>
                       <td className="whitespace-nowrap"><Fmt date={i.DocDate.slice(0, 10)} /></td>
                       <td className="whitespace-nowrap"><Fmt date={i.DocDueDate.slice(0, 10)} /></td>
-                      <Totals doc={i} />
-                      <td className="num text-right">{formatCurrency(s.pending)}</td>
+                      <Totals doc={i} currency={currency} />
+                      <td className="num whitespace-nowrap text-right">{own ? money(s.pending) : `${formatCurrency(s.pending)} COP`}</td>
                       <td><span className={`badge ${s.overdue ? "badge-danger" : s.open ? "badge-warning" : "badge-success"}`}>{t(s.overdue ? "Vencida" : s.open ? "Pendiente" : "Pagada")}</span></td>
                     </tr>
                   );

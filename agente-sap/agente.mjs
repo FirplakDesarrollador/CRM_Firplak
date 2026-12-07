@@ -6,7 +6,7 @@
 // en el CRM por su Código SAP, y el inventario de los productos activos; lo deja en las tablas sap_*
 // del CRM con un usuario técnico que solo puede hacer eso. Nunca escribe en SAP.
 //
-// Uso:  node agente-sap/agente.mjs <correr|atender|ventas|probar|muestra|buscar|campos|destino|instalar|desinstalar|estado> [--ahora]
+// Uso:  node agente-sap/agente.mjs <correr|atender|ventas|probar|muestra|buscar|campos|monedas|destino|instalar|desinstalar|estado> [--ahora]
 // Guía: agente-sap/LEEME.md
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -134,9 +134,10 @@ const comillas = (v) => `'${String(v).replace(/'/g, "''")}'`;
 const lotes = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, i * n + n));
 const q = (path, params) => `${path}?${Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 
-const SOCIO = "CardCode,CardName,FederalTaxID,Phone1,EmailAddress,CurrentAccountBalance,OpenOrdersBalance,OpenDeliveryNotesBalance,CreditLimit";
+const SOCIO = "CardCode,CardName,FederalTaxID,Phone1,EmailAddress,CurrentAccountBalance,OpenOrdersBalance,OpenDeliveryNotesBalance,CreditLimit,Currency";
 // «PaidToDate» solo existe en las facturas: SAP rechaza la consulta de pedidos si se le pide.
-const CAMPOS_DOC = "DocEntry,DocNum,DocDate,DocDueDate,DocTotal,DocCurrency,DocumentStatus,Cancelled,NumAtCard";
+// «DocTotalFc» y «VatSumFc» son el total y el IVA en la moneda del documento (los clientes del exterior, en dólares).
+const CAMPOS_DOC = "DocEntry,DocNum,DocDate,DocDueDate,DocTotal,DocTotalFc,VatSumFc,DocCurrency,DocumentStatus,Cancelled,NumAtCard";
 const MAX_DOCS = 500;
 const documento = (extra = "") => ({ $select: CAMPOS_DOC + extra, $orderby: "DocDate desc", $top: "10" });
 const ARTICULO = "ItemCode,ItemName,QuantityOnStock,QuantityOrderedByCustomers,QuantityOrderedFromVendors,SalesUnit,ItemPrices,ItemWarehouseInfoCollection";
@@ -213,11 +214,28 @@ function lineasDeDocumento(doc) {
     return {
       Line: (ln.VisualOrder ?? ln.LineNum ?? 0) + 1, ItemCode: ln.ItemCode ?? "", ItemDescription: ln.ItemDescription ?? "",
       Quantity: cantidad, UnitPrice: cantidad ? Math.round((total / cantidad) * 100) / 100 : num(ln.Price), LineTotal: total,
+      // En documentos en moneda extranjera: los mismos dos valores en la moneda del documento.
+      ...(num(ln.RowTotalFC) ? { UnitPriceFc: cantidad ? Math.round((num(ln.RowTotalFC) / cantidad) * 100) / 100 : num(ln.Price), LineTotalFc: num(ln.RowTotalFC) } : {}),
     };
   }).sort((a, b) => a.Line - b.Line);
 }
+/**
+ * Deja los valores en moneda extranjera solo en los documentos que la tienen (en los de pesos SAP los trae en cero) y,
+ * en pedidos y entregas, agrega su saldo abierto en esa moneda: la suma de las líneas abiertas («OpenFc»).
+ */
+function enMonedaDelDocumento({ DocTotalFc, VatSumFc, PaidToDateFC, ...d }, lineas, conAbierto) {
+  if (!num(DocTotalFc)) return d;
+  const abierto = (lineas ?? []).filter((ln) => ln.LineStatus === "bost_Open").reduce((s, ln) => s + num(ln.OpenAmountFC), 0);
+  return {
+    ...d, DocTotalFc: num(DocTotalFc), VatSumFc: num(VatSumFc), ...(PaidToDateFC === undefined ? {} : { PaidToDateFC: num(PaidToDateFC) }),
+    ...(conAbierto ? { OpenFc: Math.round(abierto * 100) / 100 } : {}),
+  };
+}
 /** Cambia las líneas crudas de SAP por las resumidas (solo en los primeros documentos de la lista). */
-const conLineas = (docs) => docs.map(({ DocumentLines, ...d }, i) => (i < MAX_DOCS_CON_LINEAS ? { ...d, Items: lineasDeDocumento({ DocumentLines }) } : d));
+const conLineas = (docs, conAbierto = false) => docs.map(({ DocumentLines, ...d }, i) => {
+  const doc = enMonedaDelDocumento(d, DocumentLines, conAbierto);
+  return i < MAX_DOCS_CON_LINEAS ? { ...doc, Items: lineasDeDocumento({ DocumentLines }) } : doc;
+});
 
 /** Cartera, pedidos abiertos con sus líneas, entregas sin facturar y facturas de un cliente. Nulo si el código no existe en SAP. */
 async function cliente(sap, codigo) {
@@ -231,16 +249,16 @@ async function cliente(sap, codigo) {
   const orders = pedidos.map(({ DocumentLines, ...p }) => {
     const Lines = lineasDePedido({ ...p, DocumentLines }, terminado);
     const pendientes = Lines.filter((l) => l.Open && l.ShipDate).map((l) => l.ShipDate).sort();
-    return { ...p, NextShipDate: pendientes[0] ?? null, Lines };
+    return { ...enMonedaDelDocumento(p, DocumentLines, true), NextShipDate: pendientes[0] ?? null, Lines };
   });
   // Entregas hechas que todavía no se facturan.
   const deliveries = await sap.lista(q("DeliveryNotes", { ...todos, $select: `${CAMPOS_DOC},VatSum,DocumentLines`, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
   // Todas las facturas abiertas (para que el vencido sea exacto) y las diez más recientes.
-  const abiertas = await sap.lista(q("Invoices", { ...todos, $select: `${CAMPOS_DOC},VatSum,PaidToDate,DocumentLines`, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
-  const recientes = await sap.get(q("Invoices", { $filter: `CardCode eq ${c} and Cancelled eq 'tNO'`, ...documento(",VatSum,PaidToDate,DocumentLines") }));
+  const abiertas = await sap.lista(q("Invoices", { ...todos, $select: `${CAMPOS_DOC},VatSum,PaidToDate,PaidToDateFC,DocumentLines`, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
+  const recientes = await sap.get(q("Invoices", { $filter: `CardCode eq ${c} and Cancelled eq 'tNO'`, ...documento(",VatSum,PaidToDate,PaidToDateFC,DocumentLines") }));
   const porEntrada = new Map([...abiertas, ...(recientes?.value ?? [])].map((d) => [d.DocEntry, d]));
   const invoices = [...porEntrada.values()].sort((a, b) => String(b.DocDate).localeCompare(String(a.DocDate)));
-  return { partner, orders, deliveries: conLineas(deliveries.slice(0, MAX_DOCS)), invoices: conLineas(invoices.slice(0, MAX_DOCS)) };
+  return { partner, orders, deliveries: conLineas(deliveries.slice(0, MAX_DOCS), true), invoices: conLineas(invoices.slice(0, MAX_DOCS)) };
 }
 
 /**
@@ -491,6 +509,33 @@ async function muestra([codigo, articulo]) {
     const [a] = item ? await articulos(sap, [item]) : [];
     if (!a?.data) log(`Artículo ${item ?? "(ninguno)"}: no existe en SAP`);
     else log(`Artículo ${item}: campos ${Object.keys(a.data).join(", ")} · bodegas ${a.data.ItemWarehouseInfoCollection?.length ?? 0} · listas de precios ${a.data.ItemPrices?.length ?? 0}`);
+  } finally {
+    await sap.logout();
+  }
+  return 0;
+}
+
+/**
+ * Dice en qué moneda maneja SAP a un cliente: cuáles campos en moneda extranjera existen en el socio de negocio, en los
+ * documentos y en sus líneas, y las cifras de su factura y su pedido más recientes en pesos y en la moneda del documento.
+ * Solo lee; no guarda nada.
+ */
+async function monedas([codigo]) {
+  if (!codigo) { log("Falta el código: node agente-sap/agente.mjs monedas <CardCode>"); return 2; }
+  const sap = new Sap(leerConfig());
+  await sap.login();
+  try {
+    const c = comillas(codigo);
+    const socio = `BusinessPartners(${encodeURIComponent(c)})`;
+    const existe = async (ruta, campo) => { try { const r = await sap.get(`${ruta}${ruta.includes("?") ? "&" : "?"}$select=${campo}`); const f = r?.value ? r.value[0] : r; return f ? JSON.stringify(f[campo]) : "sin filas"; } catch (e) { return `NO (${String(e.message).slice(0, 60)})`; } };
+    for (const campo of ["Currency", "CurrentAccountBalance", "OpenOrdersBalance", "OpenDeliveryNotesBalance", "CreditLimit", "MaxCommitment", "CurrentAccountBalanceFC", "OpenOrdersBalanceFC", "OpenDeliveryNotesBalanceFC", "CurrentAccountBalanceSys", "OpenOrdersBalanceSys", "OpenDeliveryNotesBalanceSys"]) log(`socio.${campo}: ${await existe(socio, campo)}`);
+    for (const [entidad, extra] of [["Invoices", ["PaidToDate", "PaidToDateFC", "PaidToDateSys"]], ["Orders", []], ["DeliveryNotes", []]]) {
+      const ruta = q(entidad, { $filter: `CardCode eq ${c} and Cancelled eq 'tNO'`, $orderby: "DocEntry desc", $top: "1" });
+      for (const campo of ["DocCurrency", "DocRate", "DocTotal", "DocTotalFc", "DocTotalSys", "VatSum", "VatSumFc", "VatSumSys", ...extra]) log(`${entidad}.${campo}: ${await existe(ruta, campo)}`);
+      const doc = (await sap.get(`${ruta}&$select=DocNum,DocumentLines`))?.value?.[0];
+      const ln = doc?.DocumentLines?.[0];
+      if (ln) log(`${entidad} línea: ${Object.entries(ln).filter(([k]) => /FC$|Fc$|Sys|SC$|Currency|Rate|Price|Total|OpenAmount|Quantity$/.test(k)).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(" · ")}`);
+    }
   } finally {
     await sap.logout();
   }
@@ -913,9 +958,9 @@ function estado() {
 }
 
 const [comando = "", ...resto] = process.argv.slice(2);
-const comandos = { correr: () => correr({ ahora: resto.includes("--ahora") }), probar, muestra: () => muestra(resto), buscar: () => buscar(resto), campos: () => campos(resto), destino: () => destino(resto), atender, ventas, instalar, desinstalar, estado };
+const comandos = { correr: () => correr({ ahora: resto.includes("--ahora") }), probar, muestra: () => muestra(resto), buscar: () => buscar(resto), campos: () => campos(resto), monedas: () => monedas(resto), destino: () => destino(resto), atender, ventas, instalar, desinstalar, estado };
 if (!comandos[comando]) {
-  console.log("Uso: node agente-sap/agente.mjs <correr|atender|ventas|probar|muestra|buscar|campos|destino|instalar|desinstalar|estado> [--ahora]");
+  console.log("Uso: node agente-sap/agente.mjs <correr|atender|ventas|probar|muestra|buscar|campos|monedas|destino|instalar|desinstalar|estado> [--ahora]");
   process.exit(2);
 }
 /** Termina el programa. Con una lectura colgada por macOS, la salida normal también se queda esperando: se corta. */
