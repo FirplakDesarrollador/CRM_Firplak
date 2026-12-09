@@ -1524,7 +1524,7 @@ export const UI_EN: Record<string, string> = {
   "Vista general": "Overview",
   "Este país todavía no está ubicado en el globo.": "This country is not placed on the globe yet.",
   "Cada punto es un país donde vendemos; su tamaño y el porcentaje son su participación en la venta internacional.": "Each dot is a country we sell to; its size and percentage are its share of international sales.",
-  "La malla se hunde donde más se vende y cede bajo el cursor.": "The mesh sinks where we sell the most and gives way under the cursor.",
+  "El último porcentaje de cada país es su crecimiento frente al periodo de comparación.": "The last percentage for each country is its growth against the comparison period.",
   "Arrastra el globo para girarlo y usa la rueda del mouse, o pellizca, para acercarte; elige un país para ver sus principales clientes.": "Drag the globe to spin it and scroll, or pinch, to zoom in; pick a country to see its top customers.",
   "Proyección estadística": "Statistical projection",
   "clientes uno por uno": "customers one by one",

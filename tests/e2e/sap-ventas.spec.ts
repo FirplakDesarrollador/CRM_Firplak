@@ -269,7 +269,7 @@ test.describe("ventas reales de SAP", () => {
       await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible({ timeout: 2000 });
     }).toPass();
     // Las zonas con venta, de mayor a menor, con su participación sobre la venta nacional.
-    await expect(mapa.getByTestId("mapa-total-nacional")).toHaveText("$10 M");
+    await expect(mapa.getByTestId("mapa-total-nacional")).toHaveText("$10,000,000");
     await expect(mapa.getByTestId("mapa-zona")).toHaveCount(2);
     await expect(mapa.getByTestId("mapa-zona").nth(0)).toContainText("CENTRO DEL PAIS");
     await expect(mapa.getByTestId("mapa-zona").nth(0)).toContainText("70 %");
@@ -486,13 +486,16 @@ test.describe("ventas reales de SAP", () => {
       await expect(ventas.getByTestId("telemetria")).toContainText("Miles USD");
       await expect(cliente(ventas, /ISTMO/)).toContainText("US$2 mil");
       await expect(ventas.getByRole("list", { name: "Ventas facturadas por canal" })).toContainText("US$2 mil");
-      await expect(ventas.getByTestId("mapa-total")).toHaveText("US$2 mil");
+      // «Ventas del periodo» del mapa va con todos sus dígitos, y cada país trae su crecimiento (aquí sin base: una raya).
+      await expect(ventas.getByTestId("mapa-total")).toHaveText("US$2,000");
+      await expect(ventas.getByTestId("mapa-pais")).toHaveCount(1);
+      await expect(ventas.getByTestId("mapa-pais-crecimiento")).toHaveText(/^(—|[+−]?\d+(,\d)? %)$/);
       await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText("miles de dólares");
       // En pesos: cambian las cifras de todos los tableros, sin perder lo que se estaba viendo.
       await selector.getByRole("button", { name: "COP" }).click();
       await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en COP");
       await expect(cliente(ventas, /ISTMO/)).toContainText("$8 M");
-      await expect(ventas.getByTestId("mapa-total")).toHaveText("$8 M");
+      await expect(ventas.getByTestId("mapa-total")).toHaveText("$8,000,000");
       await expect(ventas.getByTestId("telemetria")).toContainText("Millones COP");
       await expect(page).toHaveURL(/moneda=cop/);
       // La elección se recuerda: sin la moneda en la dirección, vuelve a abrir en pesos.

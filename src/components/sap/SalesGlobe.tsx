@@ -41,9 +41,7 @@ const LABEL_OFFSET: Record<string, [number, number]> = {
 };
 
 type Vecs = Float32Array;
-type Geo = { coasts: Vecs[]; home: Vecs[]; mesh: Vecs[] };
-/** Un mercado que pesa sobre la malla: dónde está y cuánto (0 a 1, la raíz de su venta frente a la del mayor). */
-type Well = { c: [number, number, number]; w: number; s?: number };
+type Geo = { coasts: Vecs[]; home: Vecs[] };
 type View = { lon: number; lat: number; k: number };
 
 /** Vector unitario de una longitud y latitud (x hacia el este, y hacia el norte, z hacia quien mira). */
@@ -59,27 +57,6 @@ const toVecs = (flat: number[], per = 10): Vecs => {
   }
   return out;
 };
-/**
- * Malla sobre toda la esfera: meridianos y paralelos cada `step` grados, muestreados cada grado. Cada mercado la
- * hunde y la cierra a su alrededor según lo que vende (ver `drawGlobe`); los pequeños casi no la mueven, para que
- * la forma de los países siga a la vista. Cuadro de 1,5° y profundidad 0,7 elegidos por Luis en la demostración.
- */
-const MESH_STEP = 1.5, MESH_DEPTH = 0.7;
-const buildMesh = (step: number): Vecs[] => {
-  const lines: Vecs[] = [];
-  for (let lon = -180; lon < 180; lon += step) {
-    const flat: number[] = [];
-    for (let lat = -89; lat <= 89; lat += 1) flat.push(lon * 10, lat * 10);
-    lines.push(toVecs(flat));
-  }
-  for (let lat = -85.5; lat <= 85.5; lat += step) {
-    const flat: number[] = [];
-    for (let lon = -180; lon <= 180; lon += 1) flat.push(lon * 10, lat * 10);
-    lines.push(toVecs(flat));
-  }
-  return lines;
-};
-
 /** Proyección ortográfica con el globo girado a `view`: devuelve una función de vector a pantalla. */
 function projector(view: View, size: number) {
   const sl = Math.sin(view.lon * RAD), cl = Math.cos(view.lon * RAD), sp = Math.sin(view.lat * RAD), cp = Math.cos(view.lat * RAD);
@@ -91,7 +68,7 @@ function projector(view: View, size: number) {
   };
 }
 
-function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][], wells: Well[] | null, homeDot = true) {
+function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][], homeDot = true) {
   const c = size / 2, r = size * 0.44 * view.k;
   const P = projector(view, size);
   ctx.clearRect(0, 0, size, size);
@@ -117,43 +94,7 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     }
     ctx.stroke();
   };
-  // La malla: cada vértice se corre hacia los mercados cercanos y baja con ellos. Lo que queda fuera del lienzo no se calcula.
-  const mesh = (list: Vecs[], wells: Well[]) => {
-    const glow = new Path2D();
-    ctx.beginPath();
-    for (const v of list) {
-      let pen = false, ax = 0, ay = 0, ag = 0;
-      for (let i = 0; i < v.length; i += 3) {
-        let x = v[i], y = v[i + 1], z = v[i + 2];
-        const flat = P(x, y, z);
-        if (flat[2] < -0.12 || flat[0] < -60 || flat[1] < -60 || flat[0] > size + 60 || flat[1] > size + 60) { pen = false; continue; }
-        let dx = 0, dy = 0, dz = 0, sink = 0, g = 0;
-        for (const p of wells) {
-          const cs = x * p.c[0] + y * p.c[1] + z * p.c[2];
-          if (cs < 0.9) continue;
-          const u = Math.acos(Math.min(1, cs)) / (p.s ?? 0.035 + 0.115 * p.w * p.w);
-          if (u > 3) continue;
-          const e = Math.exp(-u * u), pull = p.w * p.w * MESH_DEPTH * 0.6 * e;
-          dx += (p.c[0] - x) * pull; dy += (p.c[1] - y) * pull; dz += (p.c[2] - z) * pull;
-          sink += p.w * MESH_DEPTH * 0.12 * e; g = Math.max(g, p.w * e);
-        }
-        let q = flat;
-        if (g > 0) { x += dx; y += dy; z += dz; const n = Math.hypot(x, y, z); q = P(x / n, y / n, z / n, 1 - sink); }
-        if (q[2] <= 0.02) { pen = false; continue; }
-        if (pen) {
-          ctx.lineTo(q[0], q[1]);
-          if (Math.max(g, ag) > 0.3) { glow.moveTo(ax, ay); glow.lineTo(q[0], q[1]); }
-        } else { ctx.moveTo(q[0], q[1]); pen = true; }
-        ax = q[0]; ay = q[1]; ag = g;
-      }
-    }
-    // Más cerca las líneas se separan y pueden verse un poco más; de lejos van tenues para no tapar los países.
-    ctx.lineWidth = 0.5; ctx.strokeStyle = `rgba(${C.line},${Math.min(0.2, 0.097 * view.k ** 0.5).toFixed(3)})`; ctx.stroke();
-    ctx.lineWidth = 0.6; ctx.strokeStyle = `rgba(${C.glow},0.16)`; ctx.stroke(glow);
-  };
   if (geo) {
-    // Sin `wells` no hay malla: en celular y tableta el globo va limpio, solo con los contornos.
-    if (wells) mesh(geo.mesh, wells);
     lines(geo.coasts, "rgba(150,205,240,0.8)", 0.85);
     lines(geo.home, `rgba(${C.home},0.85)`, 0.9);
   }
@@ -217,16 +158,6 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   // Vale para el país elegido (o Colombia) del momento: al elegir otro, manda la selección.
   const manual = useRef<string | null>(null);
   const [handZoom, setHandZoom] = useState<string | null>(null);
-  // La malla y su juego con el cursor son detalles de escritorio (mouse o trackpad): en pantallas táctiles no van.
-  const desktop = useRef(false);
-  const cursor = useRef<{ c: [number, number, number]; w: number; goal: number }>({ c: [0, 0, 1], w: 0, goal: 0 });
-  useEffect(() => {
-    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const sync = () => { desktop.current = mq.matches; };
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; k: number } | null>(null);
   const [size, setSize] = useState(660);
@@ -292,7 +223,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
     import("./globe-data").then((d) => {
       if (!alive) return;
       geo.current = { // Ojo: `map(toVecs)` le pasaría el índice como escala y deformaría cada contorno.
-      coasts: d.COASTS.map((c) => toVecs(c)), home: d.HOME_COASTS.map((c) => toVecs(c)), mesh: buildMesh(MESH_STEP) };
+      coasts: d.COASTS.map((c) => toVecs(c)), home: d.HOME_COASTS.map((c) => toVecs(c)) };
       lastTouch.current = -1e9;
     });
     return () => { alive = false; };
@@ -322,11 +253,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
           v.k += (goal.k - v.k) * ease;
         }
       }
-      // La malla cede bajo el cursor y se recupera al salir (no si la persona pidió menos movimiento).
-      const cur = cursor.current;
-      cur.w += ((desktop.current && !reduce ? cur.goal : 0) - cur.w) * 0.14;
-      if (cur.w < 0.004) cur.w = 0;
-      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${px}/${geo.current ? 1 : 0}/${pts.length}/${atColombia ? 1 : 0}/${desktop.current ? 1 : 0}/${cur.w ? `${cur.w.toFixed(3)}:${cur.c.map((n) => n.toFixed(3)).join(",")}` : 0}`;
+      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${px}/${geo.current ? 1 : 0}/${pts.length}/${atColombia ? 1 : 0}`;
       if (key !== drawn) {
         drawn = key;
         const el = canvas.current;
@@ -336,11 +263,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
           if (el.width !== Math.round(px * dpr)) { el.width = Math.round(px * dpr); el.height = Math.round(px * dpr); }
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const arcs = atColombia ? [] : pts.filter((p) => p.lon !== null).slice(0, 7).map((p) => unit(p.lon!, p.lat!));
-          // Los mercados que hunden la malla: cada país con venta, según la raíz de su venta frente a la del mayor.
-          const top = Math.max(1, ...pts.map((p) => p.value));
-          const wells: Well[] = atColombia ? [] : pts.filter((p) => p.lon !== null && p.value > 0).slice(0, 40).map((p) => ({ c: unit(p.lon!, p.lat!), w: Math.sqrt(p.value / top) }));
-          if (cur.w) wells.push({ c: cur.c, w: cur.w, s: 0.11 / Math.max(1, v.k) ** 0.6 });
-          drawGlobe(ctx, px, v, geo.current, arcs, desktop.current ? wells : null, !atColombia);
+          drawGlobe(ctx, px, v, geo.current, arcs, !atColombia);
         }
         setShown({ ...v });
       }
@@ -398,7 +321,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
     <div ref={wrap} role="group" aria-label={t("Mapa de ventas por país")} tabIndex={0} data-zoom={shown.k.toFixed(2)}
       className={`relative aspect-square w-full max-w-[42rem] touch-none select-none justify-self-center overflow-hidden rounded-2xl outline-none focus-visible:ring-1 focus-visible:ring-[#7fd0ff] ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
       title={t("Arrastra para girar el globo; usa la rueda o pellizca para acercarte")}
-      onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; cursor.current.goal = 0; }}
+      onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; }}
       onPointerDown={(e) => {
         fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (fingers.current.size === 2) {
@@ -418,17 +341,6 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
           const [a, b] = [...fingers.current.values()];
           zoomTo(pinch.current.k * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.dist));
           return;
-        }
-        // Con el mouse, el punto del globo bajo el cursor (la proyección al revés) es donde cede la malla.
-        if (e.pointerType === "mouse") {
-          const box = e.currentTarget.getBoundingClientRect(), v = view.current, r = size * 0.44 * v.k;
-          const x1 = (e.clientX - box.left - size / 2) / r, y2 = (size / 2 - (e.clientY - box.top)) / r, d2 = x1 * x1 + y2 * y2;
-          if (d2 < 0.98) {
-            const z2 = Math.sqrt(1 - d2), sl = Math.sin(v.lon * RAD), cl = Math.cos(v.lon * RAD), sp = Math.sin(v.lat * RAD), cp = Math.cos(v.lat * RAD);
-            const z1 = -y2 * sp + z2 * cp;
-            cursor.current.c = [x1 * cl + z1 * sl, y2 * cp + z2 * sp, -x1 * sl + z1 * cl];
-            cursor.current.goal = 0.55;
-          } else cursor.current.goal = 0;
         }
         const d = drag.current;
         if (!d) return;
