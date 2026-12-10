@@ -68,7 +68,39 @@ function projector(view: View, size: number) {
   };
 }
 
-function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][], homeDot = true) {
+/** Una partícula de la entrada: su sitio en un contorno, de dónde llega (ángulo y distancia) y cuánto se demora en salir. */
+type Part = { x: number; y: number; z: number; olive: boolean; a: number; d: number; w: number };
+/** La entrada del globo en un instante: opacidad de los contornos y de las marcas, y las partículas (si las hay). */
+type Intro = { t: number; coast: number; marks: number; parts: Part[] | null };
+const INTRO_SECONDS = 1.1;
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const easeOut = (v: number) => 1 - Math.pow(1 - clamp01(v), 3);
+/** Azar fijo: la entrada se ve igual cada vez. */
+const noise = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+/** `n` puntos repartidos por igual a lo largo de los contornos. */
+function sampleParts(list: Vecs[], n: number, olive: boolean): Part[] {
+  const segs: [number, number, number, number, number, number, number][] = [];
+  let total = 0;
+  for (const v of list) for (let i = 3; i < v.length; i += 3) {
+    const d = Math.acos(Math.max(-1, Math.min(1, v[i - 3] * v[i] + v[i - 2] * v[i + 1] + v[i - 1] * v[i + 2])));
+    if (d > 0.0001 && d < 0.5) { segs.push([v[i - 3], v[i - 2], v[i - 1], v[i], v[i + 1], v[i + 2], d]); total += d; }
+  }
+  const out: Part[] = [];
+  if (!total) return out;
+  const step = total / n;
+  let acc = 0, k = 0, next = step / 2;
+  for (const [ax, ay, az, bx, by, bz, d] of segs) {
+    while (next <= acc + d) {
+      const f = (next - acc) / d, x = ax + (bx - ax) * f, y = ay + (by - ay) * f, z = az + (bz - az) * f, m = Math.hypot(x, y, z);
+      out.push({ x: x / m, y: y / m, z: z / m, olive, a: noise(k * 3 + 1) * Math.PI * 2, d: 0.14 + noise(k * 3 + 2) * 0.42, w: noise(k * 3 + 3) });
+      next += step; k++;
+    }
+    acc += d;
+  }
+  return out;
+}
+
+function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][], homeDot = true, intro?: Intro) {
   const c = size / 2, r = size * 0.44 * view.k;
   const P = projector(view, size);
   ctx.clearRect(0, 0, size, size);
@@ -94,9 +126,11 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     }
     ctx.stroke();
   };
-  if (geo) {
+  if (geo && (!intro || intro.coast > 0)) {
+    if (intro) ctx.globalAlpha = intro.coast;
     lines(geo.coasts, "rgba(150,205,240,0.8)", 0.85);
     lines(geo.home, `rgba(${C.home},0.85)`, 0.9);
+    ctx.globalAlpha = 1;
   }
   // Sombra del lado opuesto a la luz, para que se lea como esfera.
   if (view.k < 1.8) {
@@ -111,6 +145,24 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     ctx.setLineDash([14, 40]); ctx.strokeStyle = `rgba(${C.glow},0.1)`; ctx.beginPath(); ctx.arc(c, c, r * 1.085, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   }
+  // Entrada: las partículas llegan dispersas y se acomodan sobre los contornos; al final se funden con ellos.
+  if (intro?.parts && intro.coast < 1) {
+    const px = Math.max(1.1, size / 420);
+    for (const olive of [false, true]) {
+      ctx.fillStyle = olive ? `rgb(${C.home})` : "rgb(170,218,246)";
+      for (const p of intro.parts) {
+        if (p.olive !== olive) continue;
+        const [tx, ty, z] = P(p.x, p.y, p.z);
+        if (z <= 0.01) continue;
+        const q = clamp01((intro.t - p.w * 0.16) / 0.55), d = p.d * size * (1 - easeOut(q));
+        ctx.globalAlpha = (0.12 + 0.78 * q) * (1 - intro.coast);
+        ctx.fillRect(tx + Math.cos(p.a) * d - px / 2, ty + Math.sin(p.a) * d - px / 2, px, px);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (intro && intro.marks <= 0) return;
+  if (intro) ctx.globalAlpha = intro.marks;
   // Del origen a los principales destinos: arcos de círculo máximo, levantados sobre la superficie.
   const h = unit(HOME_LL[0], HOME_LL[1]);
   ctx.setLineDash([2, 3]); ctx.strokeStyle = `rgba(${C.home},${view.k > 1.3 ? 0.22 : 0.5})`; ctx.lineWidth = 0.9;
@@ -133,6 +185,7 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     ctx.shadowColor = "#a7b77a"; ctx.shadowBlur = 8; ctx.fillStyle = `rgb(${C.home})`;
     ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
   }
+  ctx.globalAlpha = 1;
 }
 
 const shortest = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
@@ -164,6 +217,20 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   const [shown, setShown] = useState<View>({ lon: DEFAULT_VIEW[0], lat: DEFAULT_VIEW[1], k: 1 });
   const [hover, setHover] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Entrada (solo la primera vez que el globo entra en pantalla, nunca al filtrar): llega girando hacia América mientras
+  // unas partículas forman los contornos; después aparecen los puntos de venta. En pantallas pequeñas o táctiles, solo
+  // el giro. Con «menos movimiento» no hay entrada. Si la persona toca el globo o ya hay un país elegido, se salta.
+  const intro = useRef<{ state: "wait" | "run" | "done"; t0: number; seen: boolean; parts: Part[] | null }>({ state: "wait", t0: 0, seen: false, parts: null });
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || typeof IntersectionObserver === "undefined") { intro.current.seen = true; return; }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { intro.current.seen = true; io.disconnect(); }
+    }, { threshold: 0.15 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   // Lo que cambia sin volver a montar el ciclo de animación.
   const inHome = Boolean(home?.active);
   const scene = `${selected ?? ""}/${inHome ? 1 : 0}`;
@@ -236,7 +303,28 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
       const { points: pts, selected: sel, size: px, inHome: atColombia, scene: now_scene } = live.current;
       const v = view.current;
       const target = sel ? pts.find((p) => p.key === sel) : null;
-      if (!drag.current) {
+      const it = intro.current;
+      let fx: Intro | undefined;
+      if (it.state !== "done") {
+        const busy = reduce || Boolean(drag.current) || Boolean(sel) || atColombia || manual.current !== null;
+        if (it.state === "wait" && !busy && it.seen && geo.current) {
+          const lite = px < 480 || window.matchMedia("(pointer: coarse)").matches;
+          it.parts = lite ? null : [...sampleParts(geo.current.coasts, 4300, false), ...sampleParts(geo.current.home, 160, true)];
+          it.state = "run"; it.t0 = now;
+        }
+        const at = it.state === "run" ? (now - it.t0) / 1000 : 0;
+        if (busy || at >= INTRO_SECONDS) {
+          it.state = "done"; it.parts = null;
+          setEntered(true);
+        } else {
+          // Llega girando: empieza 46° al occidente y un poco más lejos, y termina con América al frente.
+          const e = easeOut(at / 0.95);
+          v.lon = DEFAULT_VIEW[0] - 46 * (1 - e); v.lat = DEFAULT_VIEW[1]; v.k = 0.95 + 0.05 * e;
+          fx = { t: at, parts: it.parts, coast: it.parts ? clamp01((at - 0.62) / 0.22) : clamp01(at / 0.6), marks: clamp01((at - 0.7) / 0.25) };
+          if (at >= 0.72) setEntered(true);
+        }
+      }
+      if (!drag.current && it.state === "done") {
         let goal: View | null = null;
         if (manual.current === now_scene) goal = null;
         else if (atColombia) goal = HOME_VIEW;
@@ -253,7 +341,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
           v.k += (goal.k - v.k) * ease;
         }
       }
-      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${px}/${geo.current ? 1 : 0}/${pts.length}/${atColombia ? 1 : 0}`;
+      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${px}/${geo.current ? 1 : 0}/${pts.length}/${atColombia ? 1 : 0}/${fx ? fx.t.toFixed(3) : ""}`;
       if (key !== drawn) {
         drawn = key;
         const el = canvas.current;
@@ -263,7 +351,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
           if (el.width !== Math.round(px * dpr)) { el.width = Math.round(px * dpr); el.height = Math.round(px * dpr); }
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const arcs = atColombia ? [] : pts.filter((p) => p.lon !== null).slice(0, 7).map((p) => unit(p.lon!, p.lat!));
-          drawGlobe(ctx, px, v, geo.current, arcs, !atColombia);
+          drawGlobe(ctx, px, v, geo.current, arcs, !atColombia, fx);
         }
         setShown({ ...v });
       }
@@ -318,7 +406,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   }
 
   return (
-    <div ref={wrap} role="group" aria-label={t("Mapa de ventas por país")} tabIndex={0} data-zoom={shown.k.toFixed(2)}
+    <div ref={wrap} role="group" aria-label={t("Mapa de ventas por país")} tabIndex={0} data-zoom={shown.k.toFixed(2)} data-entrada={entered ? "lista" : "en-curso"}
       className={`relative aspect-square w-full max-w-[42rem] touch-none select-none justify-self-center overflow-hidden rounded-2xl outline-none focus-visible:ring-1 focus-visible:ring-[#7fd0ff] ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
       title={t("Arrastra para girar el globo; usa la rueda o pellizca para acercarte")}
       onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; }}
@@ -372,7 +460,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
         else if (e.key === "Escape" && selected) onSelect(null);
       }}>
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={{ width: size, height: size }} aria-hidden />
-      <svg viewBox={`0 0 ${size} ${size}`} className="pointer-events-none absolute inset-0 h-full w-full">
+      <svg viewBox={`0 0 ${size} ${size}`} className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${entered ? "opacity-100" : "opacity-0"}`}>
         {/* Colombia por zonas: el relleno de cada zona es más intenso cuanto más pesa en la venta nacional. */}
         {zones.map(({ region, d }) => {
           const on = home?.selected === region.key, lit = on || hoverRegion === region.key;

@@ -238,6 +238,26 @@ test.describe("ventas reales de SAP", () => {
   });
 
   // Colombia también está en el mapa: se toca y el globo se acerca para mostrarla por zonas comerciales.
+  // Entrada del globo: la primera vez llega girando hacia América mientras unas partículas forman los contornos, y
+  // los puntos de venta aparecen al final. Dura cerca de un segundo y no se repite al filtrar.
+  test("el globo entra una sola vez, termina con América al frente y no se repite al elegir un país", async ({ browser }) => {
+    subirVentas();
+    const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+    await page.goto("/indicadores");
+    const globo = page.locator(".mapa-hud [data-zoom]");
+    // Espera a estar a la vista: mientras no lo esté, no ha empezado.
+    await globo.scrollIntoViewIfNeeded();
+    await expect(globo).toHaveAttribute("data-entrada", "lista");
+    await expect.poll(async () => Number(await globo.getAttribute("data-zoom"))).toBeGreaterThan(0.99);
+    await expect(globo.locator("svg").first()).toHaveCSS("opacity", "1");
+    const punto = globo.getByRole("button", { name: "Panamá, 100 %" });
+    await expect(punto).toBeVisible();
+    await punto.click();
+    await expect(punto).toHaveAttribute("aria-pressed", "true");
+    await expect(globo).toHaveAttribute("data-entrada", "lista");
+    await page.context().close();
+  });
+
   test("el mapa se acerca con la rueda del mouse, se queda donde se dejó y vuelve con «Vista general»", async ({ browser }) => {
     subirVentas();
     const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
