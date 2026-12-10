@@ -163,7 +163,12 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   const usd = intl && picked === "USD" && usdOk;
   const usdPrev = usd && Number(raw.usd_gaps?.ref ?? 1) === 0;
   const money = useMemo(() => moneyOf(usd, usdPrev), [usd, usdPrev]);
-  const data = useMemo(() => (usd ? inUsd(raw, usdPrev) : raw), [raw, usd, usdPrev]);
+  // Colombia abierta en el mapa: los demás tableros muestran solo el mercado nacional (como al elegir un país), mientras
+  // el mapa sigue con el resumen completo, porque sus participaciones son sobre toda la venta. No aplica si la página ya
+  // está en un solo mercado ni para quien solo tiene venta nacional (ahí todo es nacional de por sí).
+  const [homeData, setHomeData] = useState<SalesSummary | null>(null);
+  const [homeOnly] = useState(() => (initial.by_country ?? []).length === 0);
+  const data = useMemo(() => homeData ?? (usd ? inUsd(raw, usdPrev) : raw), [homeData, raw, usd, usdPrev]);
   const health = useMemo(() => (usd && rawHealth ? {
     ...rawHealth, groups: rawHealth.groups.map((g) => ({ ...g, amount: Number(g.usd ?? 0) })),
     list: rawHealth.list.map((c) => ({ ...c, amount: Number(c.usd ?? 0) })).sort((a, b) => b.amount - a.amount),
@@ -214,16 +219,22 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
     return () => { window.removeEventListener("wheel", release); window.removeEventListener("touchmove", release); };
   }, []);
 
-  const apply = (next: SalesFilters) => {
+  // Quien solo tiene venta nacional entra directo a Colombia.
+  const [mapHome, setMapHome] = useState(homeOnly);
+  const nationalOn = mapHome && market === null && !homeOnly;
+  const apply = (next: SalesFilters, home?: boolean) => {
     setFilters(next);
+    const national = (home ?? mapHome) && market === null && !homeOnly;
     start(async () => {
       // La salud de la base no depende de los meses elegidos: solo se vuelve a pedir si cambió otra selección.
-      const sameBase = JSON.stringify({ ...next, months: [] }) === JSON.stringify({ ...filters, months: [] });
-      const [fresh, freshHealth] = await Promise.all([
+      const sameBase = national === nationalOn && JSON.stringify({ ...next, months: [] }) === JSON.stringify({ ...filters, months: [] });
+      const [fresh, freshHome, freshHealth] = await Promise.all([
         loadSalesSummary(from, to, owner, next, market).catch(() => null),
-        sameBase ? undefined : loadCustomerHealth(owner, next, market).catch(() => null),
+        national ? loadSalesSummary(from, to, owner, next, "national").catch(() => null) : null,
+        sameBase ? undefined : loadCustomerHealth(owner, next, national ? "national" : market).catch(() => null),
       ]);
       if (fresh) setData(fresh);
+      setHomeData(national ? freshHome : null);
       if (freshHealth) setHealth(freshHealth);
     });
   };
@@ -239,20 +250,20 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
     if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
     apply({ ...filters, countries: key ? [key] : [] });
   };
-  // Colombia por zonas dentro del mismo mapa. Entrar no filtra nada; elegir una zona filtra los demás tableros por
-  // ella (como en «Ventas por zona»), y con eso los clientes que más compran pasan a ser los de la zona.
+  // Colombia por zonas dentro del mismo mapa. Entrar deja los demás tableros en el mercado nacional; elegir una zona
+  // los filtra además por ella (como en «Ventas por zona»), y los clientes que más compran pasan a ser los de la zona.
   // Quien solo tiene venta nacional entra directo a Colombia.
-  const [mapHome, setMapHome] = useState(() => (initial.by_country ?? []).length === 0);
   const openHome = (open: boolean) => {
     if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
     setMapHome(open);
-    if (open ? filters.countries.length : filters.zones.length) apply({ ...filters, countries: [], zones: open ? filters.zones : [] });
+    if ((market === null && !homeOnly) || (open ? filters.countries.length : filters.zones.length)) apply({ ...filters, countries: [], zones: open ? filters.zones : [] }, open);
   };
   const pickZone = (key: string | null) => {
     if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
     apply({ ...filters, countries: [], zones: key ? [key] : [] });
   };
 
+  const clearAll = () => { if (nationalOn) setMapHome(false); apply(NO_FILTERS, false); };
   const c = data.compare;
   // Contra qué se compara el crecimiento, dicho en una línea.
   const monthName = (iso: string) => new Intl.DateTimeFormat(locale === "en" ? "en" : "es", { month: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
@@ -342,15 +353,19 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
         </p>
       </div>
       {/* Con filtros puestos, la barra se queda a la vista mientras se recorren los tableros. */}
-      <div className={`flex min-h-8 flex-wrap items-center gap-2 text-sm ${active.length ? "sala-filtros" : ""}`} aria-live="polite" data-tablero>
-        {active.length === 0 ? <span className="text-muted"><Tr>Toca cualquier mes, barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.</Tr></span> : (
+      <div className={`flex min-h-8 flex-wrap items-center gap-2 text-sm ${active.length || nationalOn ? "sala-filtros" : ""}`} aria-live="polite" data-tablero>
+        {active.length === 0 && !nationalOn ? <span className="text-muted"><Tr>Toca cualquier mes, barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.</Tr></span> : (
           <>
             <span className="text-muted"><Tr>Viendo solo</Tr>:</span>
+            {nationalOn && (
+              <button type="button" className="badge badge-info inline-flex items-center gap-1" onClick={() => openHome(false)} data-testid="filtro-mercado-nacional"
+                aria-label={`${t("Quitar filtro")} ${t("Mercado nacional")}`}><Tr>Mercado nacional</Tr> <X size={12} aria-hidden /></button>
+            )}
             {active.map((f) => (
               <button key={`${f.dimension}:${f.key}`} type="button" className="badge badge-info inline-flex items-center gap-1" onClick={() => toggle(f.dimension, f.key)}
                 aria-label={`${t("Quitar filtro")} ${f.label}`}>{f.label} <X size={12} aria-hidden /></button>
             ))}
-            <button type="button" className="link text-sm" onClick={() => apply(NO_FILTERS)}><Tr>Quitar filtros</Tr></button>
+            <button type="button" className="link text-sm" onClick={clearAll}><Tr>Quitar filtros</Tr></button>
           </>
         )}
       </div>

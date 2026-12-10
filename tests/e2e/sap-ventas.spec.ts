@@ -304,6 +304,15 @@ test.describe("ventas reales de SAP", () => {
     // El país se pinta completo: las dos zonas con venta y las seis que no vendieron en el periodo.
     await expect(mapa.locator("[data-zona]")).toHaveCount(8);
     await expect(mapa.locator('[data-zona="CENTRO DEL PAIS"]')).toHaveAttribute("aria-label", "CENTRO DEL PAIS, 70 %");
+    // Entrar a Colombia deja los demás tableros en el mercado nacional: salen el cliente y la zona del exterior, y el
+    // filtro queda a la vista arriba. El mapa sigue con sus propias cuentas.
+    const ventas = admin.getByRole("region", { name: "Ventas reales (SAP)" });
+    // El tablero «por zona» de abajo (el mapa tiene su propia lista de zonas).
+    const porZona = ventas.locator('ul.space-y-1[aria-label="Ventas facturadas por zona"]');
+    await expect(admin.getByTestId("filtro-mercado-nacional")).toBeVisible();
+    await expect(ventas.getByText(/facturas · 2 clientes/)).toBeVisible();
+    await expect(porZona).not.toContainText("EXTERIOR");
+    await expect(porZona).toContainText("TOLIMA GRANDE");
 
     // Al elegir una zona: su detalle, sus clientes, y los demás tableros filtrados por ella.
     await mapa.getByTestId("mapa-zona").filter({ hasText: "TOLIMA GRANDE" }).click();
@@ -326,6 +335,16 @@ test.describe("ventas reales de SAP", () => {
     await mapa.getByRole("button", { name: "Volver a América" }).click();
     await expect(mapa.getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
     await expect(mapa.getByTestId("mapa-total")).toBeVisible();
+    // Al salir de Colombia, los tableros vuelven a toda la venta.
+    await expect(admin.getByTestId("filtro-mercado-nacional")).toHaveCount(0);
+    await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
+    await expect(porZona).toContainText("EXTERIOR");
+    // Y el filtro de arriba también saca de Colombia.
+    await mapa.getByTestId("mapa-colombia").click();
+    await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible();
+    await admin.getByTestId("filtro-mercado-nacional").click();
+    await expect(mapa.getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
+    await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
   });
 
   test("en el celular, al filtrar o quitar un filtro el tablero que se toca no se mueve de su sitio", async ({ browser }) => {
