@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { Tr } from "@/components/ui/Tr";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency, formatDate, formatMonth } from "@/lib/format";
-import { saveBacklogOverride } from "@/lib/goals/actions";
+import { loadStatForOrder, saveBacklogOverride, saveStatConfirmation, type StatForOrder } from "@/lib/goals/actions";
 
 export type ShiftRow = {
   doc_entry: number; doc_num: string | null; customer_name: string | null; seller: string | null; channel: string | null; segment: string | null;
@@ -23,9 +23,21 @@ function Row({ row, months }: { row: ShiftRow; months: string[] }) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, start] = useTransition();
   const dirty = target !== (row.target_month ?? "") || note !== (row.note ?? "");
+  // Tras mover el pedido a un mes en que la estadística todavía proyecta compra de ese cliente, se pregunta si con
+  // este pedido ya completó su compra: así el mes no queda inflado con un faltante que el cliente no va a pedir.
+  const [ask, setAsk] = useState<StatForOrder | null>(null);
+  const [remaining, setRemaining] = useState<string | null>(null);
   const save = () => start(async () => {
     const r = await saveBacklogOverride(row.doc_entry, row.source_month, target || null, note);
     setMessage({ ok: Boolean(r.ok), text: r.message ?? "" });
+    setRemaining(null);
+    setAsk(r.ok && target ? await loadStatForOrder(row.doc_entry, target).catch(() => null) : null);
+  });
+  const confirm = (mode: "closed" | "remaining") => start(async () => {
+    if (!ask) return;
+    const r = await saveStatConfirmation(ask.unit_key, ask.month_start, mode, remaining ?? "", note);
+    setMessage({ ok: Boolean(r.ok), text: r.message ?? "" });
+    if (r.ok) { setAsk(null); setRemaining(null); }
   });
   const label = `${t("Pedido")} ${row.doc_num ?? row.doc_entry}`;
   return (
@@ -61,6 +73,24 @@ function Row({ row, months }: { row: ShiftRow; months: string[] }) {
             {message ? <span className={message.ok ? "text-success" : "text-danger"}>{t(message.text)}</span>
               : row.target_month && row.adjusted_by ? <span className="text-muted">{t("Ajustado por")} {row.adjusted_by}{row.adjusted_at ? ` · ${formatDate(row.adjusted_at.slice(0, 10), locale)}` : ""}</span> : null}
           </p>
+          {ask && (
+            <div className="space-y-2 rounded-lg border border-line p-3 text-sm sm:col-span-3" role="group" aria-label={t("Confirmar el mes del cliente")} data-testid="confirmar-mes">
+              <p>
+                {t("Con este pedido,")} <b className="font-medium">{ask.name}</b> {t("¿ya completó su compra de")} <span className="capitalize">{formatMonth(ym(ask.month_start), locale)}</span>?{" "}
+                <span className="text-muted">{t("Lleva pedidos por")} <span className="num">{formatCompactCurrency(ask.placed)}</span> {t("y la estadística todavía suma")} <span className="num">{formatCompactCurrency(ask.projected)}</span>.</span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => confirm("closed")}>{t("Sí, cierra en lo ya pedido")}</button>
+                {remaining === null
+                  ? <button type="button" className="btn btn-sm" disabled={saving} onClick={() => setRemaining("")}>{t("Falta por pedir…")}</button>
+                  : <>
+                      <input className="input num w-44" inputMode="numeric" autoFocus aria-label={t("Valor que falta por pedir")} placeholder={t("Valor que falta por pedir")} value={remaining} onChange={(e) => setRemaining(e.target.value)} />
+                      <button type="button" className="btn btn-sm" disabled={saving || !remaining.trim()} onClick={() => confirm("remaining")}>{t("Guardar")}</button>
+                    </>}
+                <button type="button" className="link text-sm" disabled={saving} onClick={() => { setAsk(null); setRemaining(null); }}>{t("Dejar la estadística")}</button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <p className="text-sm">

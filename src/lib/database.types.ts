@@ -1779,29 +1779,73 @@ export type Database = {
       }
       forecast_stat_dismissals: {
         Row: {
+          amount: number | null
           created_at: string
           created_by: string | null
+          mode: string
           month_start: string
           note: string | null
+          placed_at: number | null
+          stat_amount: number | null
           unit_key: string
         }
         Insert: {
+          amount?: number | null
           created_at?: string
           created_by?: string | null
+          mode?: string
           month_start: string
           note?: string | null
+          placed_at?: number | null
+          stat_amount?: number | null
           unit_key: string
         }
         Update: {
+          amount?: number | null
           created_at?: string
           created_by?: string | null
+          mode?: string
           month_start?: string
           note?: string | null
+          placed_at?: number | null
+          stat_amount?: number | null
           unit_key?: string
         }
         Relationships: [
           {
             foreignKeyName: "forecast_stat_dismissals_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forecast_stat_pauses: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          note: string | null
+          paused_on: string
+          unit_key: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          note?: string | null
+          paused_on?: string
+          unit_key: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          note?: string | null
+          paused_on?: string
+          unit_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forecast_stat_pauses_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -5315,6 +5359,8 @@ export type Database = {
           projected: number
           dismissals: Json
           can_adjust: boolean
+          paused: boolean
+          pause_note: string
         }[]
       }
       forecast_items: {
@@ -5491,6 +5537,21 @@ export type Database = {
           due_date: string
         }[]
       }
+      forecast_stat_for_order: {
+        Args: {
+          p_doc_entry: number
+          p_month: string
+        }
+        Returns: {
+          unit_key: string
+          name: string
+          month_start: string
+          placed: number
+          projected: number
+          ticket: number
+          confirm_mode: string
+        }[]
+      }
       forecast_stat_horizon: {
         Args: never
         Returns: number
@@ -5513,6 +5574,11 @@ export type Database = {
           amount: number
           dismissed: boolean
           dismiss_note: string
+          confirm_mode: string
+          confirm_amount: number
+          stat_amount: number
+          paused: boolean
+          pause_note: string
         }[]
       }
       forecast_stat_min_months: {
@@ -6481,11 +6547,29 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_stat_confirmation: {
+        Args: {
+          p_unit_key: string
+          p_month: string
+          p_mode: string
+          p_amount?: number
+          p_note?: string
+        }
+        Returns: undefined
+      }
       set_stat_dismissal: {
         Args: {
           p_unit_key: string
           p_month: string
           p_dismissed: boolean
+          p_note?: string
+        }
+        Returns: undefined
+      }
+      set_stat_pause: {
+        Args: {
+          p_unit_key: string
+          p_paused: boolean
           p_note?: string
         }
         Returns: undefined

@@ -563,6 +563,9 @@ Object.assign(sapItems['DEMO-LV-RD'], { SalesItem: 'tYES', U_Linea: 'Lavamanos y
     ['delivery', 45102, 0, '45102', 'C20002', 'CONSTRUCTORA ALTOS DEL VALLE S.A.S.', 'VENDEDOR DEMO', dia(-1), 20000000],
     // Un saldo viejo que nadie cerró en SAP: no suma al pronóstico, sale en «Atrasado por revisar».
     ['order', 86990, 0, '86990', 'C20003', 'OBRAS DEL SUR S.A.S.', 'VENDEDOR DEMO', dia(-60), 2500000],
+    // Un pedido pequeño de un distribuidor del exterior, para un mes siguiente: al adelantarlo, el Pronóstico pregunta
+    // si con él ya completó su compra del mes (la historia de ese cliente la suben las pruebas de la proyección).
+    ['order', 87402, 0, '87402', 'CE800700200', 'ANDES TRADING CIA', 'LUIS DEMO', dia(40), 3000000],
   ];
   for (const f of filas) {
     await db.query(`insert into public.sap_backlog (batch, kind, doc_entry, line_num, doc_num, card_code, customer_name, seller, base_date, amount)

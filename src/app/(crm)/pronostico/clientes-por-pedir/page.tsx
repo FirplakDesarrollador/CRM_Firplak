@@ -14,8 +14,8 @@ export const metadata: Metadata = { title: "Clientes por pedir" };
 
 /**
  * Clientes por pedir: los distribuidores del exterior que el pronóstico proyecta uno por uno, con cada cuánto compran y
- * cuándo les toca. Sirve para el seguimiento («ya es hora de que este cliente pida») y para que un administrador dé de
- * baja en un mes al que se sabe que no va a pedir.
+ * cuándo les toca. Sirve para el seguimiento («ya es hora de que este cliente pida») y para que un administrador confirme
+ * el mes de un cliente (cierra en lo ya pedido, le falta un valor, no compra) o lo dé de baja.
  */
 export default async function DueCustomersPage() {
   const [user, t, locale] = await Promise.all([requireUser(), getT(), getLocale()]);
@@ -41,11 +41,11 @@ export default async function DueCustomersPage() {
   const of = (status: DueRow["status"]) => rows.filter((r) => r.status === status);
   // Lo que suelen comprar: el valor que está en juego (lo proyectado en el mes en curso ya va reducido por los días que quedan).
   const sum = (list: DueRow[]) => list.reduce((n, r) => n + r.ticket, 0);
-  const dismissed = rows.filter((r) => r.dismissals.length > 0);
+  const dismissed = rows.filter((r) => r.dismissals.length > 0 || r.status === "paused");
   const cards = [
     { id: "atrasados", label: "Atrasados", n: of("overdue").length, amount: sum(of("overdue")), note: "Ya pasó el mes en que les tocaba y no hay pedido." },
     { id: "este-mes", label: "Les toca este mes", n: of("due").length, amount: sum(of("due")), note: "Según su frecuencia, deberían pedir en el mes en curso." },
-    { id: "bajas", label: "Con baja", n: dismissed.length, note: "Meses en que se decidió no proyectarlos." },
+    { id: "bajas", label: "Confirmados o de baja", n: dismissed.length, note: "Clientes con un mes confirmado por el equipo o dados de baja." },
     { id: "fuera", label: "Fuera del análisis", n: outside.length, note: "Compraron una vez o ninguna en 12 meses.", href: "#fuera" },
   ] as { id: string; label: string; n: number; amount?: number; note: string; href?: string }[];
 

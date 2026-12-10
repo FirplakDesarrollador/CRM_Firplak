@@ -91,17 +91,44 @@ export async function saveBacklogOverride(docEntry: number, sourceMonth: string,
   return { ok: true, message: targetMonth ? "Ajuste guardado" : "Ajuste eliminado" };
 }
 
+export type StatConfirmMode = "closed" | "remaining" | "skip";
+
 /**
- * Da de baja (o restaura) a un cliente del exterior en la proyección estadística de un mes: ese mes no se proyecta y,
- * si compra cada cierto tiempo, pasa al mes siguiente. Solo quien personaliza el sistema.
+ * Confirma el mes de un cliente del exterior en la proyección estadística (o quita la confirmación con `mode` nulo):
+ * cierra en lo ya pedido, falta por pedir un valor, o no compra ese mes. Solo quien personaliza el sistema.
  */
-export async function saveStatDismissal(unitKey: string, month: string, dismissed: boolean, note: string): Promise<FormState> {
+export async function saveStatConfirmation(unitKey: string, month: string, mode: StatConfirmMode | null, amount: string, note: string): Promise<FormState> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_stat_dismissal", { p_unit_key: unitKey, p_month: month, p_dismissed: dismissed, p_note: note.trim() || undefined });
+  const value = mode === "remaining" ? parseAmount(amount) : null;
+  if (mode === "remaining" && (value === null || value < 0)) return { message: "Escribe cuánto falta por pedir." };
+  const { error } = await supabase.rpc("set_stat_confirmation", {
+    p_unit_key: unitKey, p_month: month, p_mode: (mode ?? null) as unknown as string, p_amount: value ?? undefined, p_note: note.trim() || undefined,
+  });
   if (error) return { message: error.message };
   revalidatePath("/pronostico");
   revalidatePath("/pronostico/clientes-por-pedir");
-  return { ok: true, message: dismissed ? "Baja guardada" : "Baja quitada" };
+  return { ok: true, message: mode ? "Confirmación guardada" : "Confirmación quitada" };
+}
+
+/** Baja definitiva de un cliente del exterior en la proyección (o su restauración): no se proyecta hasta que vuelva a comprar. */
+export async function saveStatPause(unitKey: string, paused: boolean, note: string): Promise<FormState> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_stat_pause", { p_unit_key: unitKey, p_paused: paused, p_note: note.trim() || undefined });
+  if (error) return { message: error.message };
+  revalidatePath("/pronostico");
+  revalidatePath("/pronostico/clientes-por-pedir");
+  return { ok: true, message: paused ? "Baja guardada" : "Baja quitada" };
+}
+
+export type StatForOrder = { unit_key: string; name: string; month_start: string; placed: number; projected: number };
+
+/** Al adelantar un pedido: lo que la estadística todavía proyecta para ese cliente en el mes de destino, si le falta algo. */
+export async function loadStatForOrder(docEntry: number, month: string): Promise<StatForOrder | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("forecast_stat_for_order", { p_doc_entry: docEntry, p_month: month });
+  const row = data?.[0];
+  if (!row || row.confirm_mode || Number(row.projected) <= 0) return null;
+  return { unit_key: row.unit_key, name: row.name, month_start: row.month_start, placed: Number(row.placed), projected: Number(row.projected) };
 }
 
 export type BreakdownCustomer = { key: string; name: string; invoiced: number; backlog: number; opportunities: number; projected: number };

@@ -3310,6 +3310,14 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   assert.equal(Number(marzo.total), 1000);
   assert.equal(marzo.customers, 2);
   assert.equal(Number(marzo.total_prev), 500);
+  // Venta por día para el acumulado: la del periodo y la de su comparación suman lo mismo que los totales, y el día
+  // de la comparación se cuenta desde el inicio del año anterior (15 de febrero → día 14; 15 de marzo → día 42).
+  assert.equal(ambos.by_day.reduce((n, d) => n + Number(d.cur), 0), 11000);
+  assert.equal(ambos.by_day.reduce((n, d) => n + Number(d.ref), 0), 750);
+  assert.deepEqual(ambos.by_day.filter((d) => Number(d.ref) > 0).map((d) => [d.d, Number(d.ref)]), [[14, 250], [42, 500]]);
+  assert.ok(ambos.by_day.every((d, i, l) => i === 0 || d.d > l[i - 1].d), 'by_day va en orden y sin días repetidos');
+  assert.equal(marzo.by_day.reduce((n, d) => n + Number(d.cur), 0), 1000);
+  assert.equal(marzo.by_day.reduce((n, d) => n + Number(d.ref), 0), 500);
   assert.deepEqual(marzo.by_month.map((m) => [m.month, Number(m.amount)]), [[`${y}-02`, 10000], [`${y}-03`, 1000]]);
   assert.deepEqual(marzo.by_seller.map((v) => [v.key, Number(v.amount), Number(v.prev)]), [['VENDEDOR UNO', 600, 500], ['VENDEDOR DOS', 400, 0]]);
   assert.deepEqual(marzo.top.map((c) => [c.key, Number(c.amount)]), [['CN500', 600], ['CE900', 400]]);
@@ -3771,7 +3779,7 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   const cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
   const proy = async (inicio) => Object.fromEntries((await as(admin, () => q(`select key, projected::float y from forecast_stat_units('month', $1::date)`, [inicio]))).map((r) => [r.key, r.y]));
   const lista = async (usuario) => Object.fromEntries((await as(admin, () => q(`select unit_key k, name, country, seller, kind, interval_months::int iv, ticket::float tk, last_month::text lm, due_month::text due,
-      ordered_month::text om, next_month::text nx, status, projected::float y, dismissals, can_adjust from forecast_due_customers(${usuario ? '$1' : ''})`, usuario ? [usuario] : []))).map((r) => [r.k, r]));
+      ordered_month::text om, next_month::text nx, status, projected::float y, dismissals, can_adjust, paused, pause_note from forecast_due_customers(${usuario ? '$1' : ''})`, usuario ? [usuario] : []))).map((r) => [r.k, r]));
   // La lista: el mensual, el periódico al día (cada 4 meses, le toca en 3) y el atrasado (le toca ya). El ocasional no sale.
   let l = await lista();
   assert.deepEqual(Object.keys(l).sort(), ['CEM100', 'CEO300', 'CEQ200']);
@@ -3872,7 +3880,7 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   await as(admin, () => q(`select set_stat_dismissal('CEO300', $1::date, true, 'El cliente confirmó que pide en el otro mes')`, [mes]));
   l = await lista();
   assert.deepEqual([l.CEO300.nx, l.CEO300.status], [sig, 'overdue']);
-  assert.deepEqual(l.CEO300.dismissals, [{ month: mes, note: 'El cliente confirmó que pide en el otro mes' }]);
+  assert.deepEqual(l.CEO300.dismissals.map((d) => [d.month, d.note, d.mode]), [[mes, 'El cliente confirmó que pide en el otro mes', 'skip']]);
   assert.equal((await proy(mes)).CEO300, undefined);
   cerca((await proy(sig)).CEO300, 200);
   // Al mensual se le da de baja un mes: ese mes no se proyecta; los demás sí.
@@ -3884,6 +3892,53 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   await as(admin, () => q(`select set_stat_dismissal('CEO300', $1::date, false)`, [mes]));
   assert.equal((await lista()).CEO300.nx, mes);
   cerca((await proy(sig)).CEM100, 120);
+  // Confirmar el mes. «Falta por pedir»: el mes cierra en lo pedido más ese valor, sea más o menos que la estadística;
+  // queda guardado lo que decía la estadística. Solo un administrador, y con el valor escrito.
+  const confirmar = (quien, k, m, modo, valor = null, nota = null) => as(quien, () => q(`select set_stat_confirmation($1, $2::date, $3, $4, $5)`, [k, m, modo, valor, nota]));
+  await assert.rejects(confirmar(rep, 'CEM100', sig, 'closed'), /Solo un administrador/);
+  await assert.rejects(confirmar(admin, 'CEM100', sig, 'remaining'), /cuánto falta/);
+  await assert.rejects(confirmar(admin, 'CEM100', sig, 'otra'), /no válida/);
+  await assert.rejects(confirmar(admin, 'CEX400', sig, 'closed'), /no está en la proyección/);
+  await confirmar(admin, 'CEM100', sig, 'remaining', 30, 'Lo confirmó el cliente');
+  cerca((await proy(sig)).CEM100, 30);
+  l = await lista();
+  assert.equal(l.CEM100.nx, mes);
+  assert.deepEqual(l.CEM100.dismissals.map((d) => [d.month, d.mode, Number(d.amount), Number(d.stat), d.note]), [[sig, 'remaining', 30, 120, 'Lo confirmó el cliente']]);
+  await confirmar(admin, 'CEM100', sig, 'remaining', 300);
+  cerca((await proy(sig)).CEM100, 300);
+  // «Cierra en lo ya pedido»: ese mes no se proyecta nada más; los demás siguen igual y la cifra estadística no se pierde.
+  await confirmar(admin, 'CEM100', sig, 'closed');
+  assert.equal((await proy(sig)).CEM100, undefined);
+  cerca((await proy(m3)).CEM100, 120);
+  assert.deepEqual((await lista()).CEM100.dismissals.map((d) => [d.mode, Number(d.stat)]), [['closed', 120]]);
+  await confirmar(admin, 'CEM100', sig, null);
+  cerca((await proy(sig)).CEM100, 120);
+  // Para el que compra cada cierto tiempo, el mes confirmado es su compra: queda como «ya pidió» y la siguiente se cuenta desde ahí.
+  await confirmar(admin, 'CEO300', mes, 'remaining', 50);
+  l = await lista();
+  assert.deepEqual([l.CEO300.status, l.CEO300.om], ['ordered', mes]);
+  assert.equal(l.CEO300.nx, (await q(`select ($1::date + make_interval(months => $2))::date::text d`, [mes, l.CEO300.iv]))[0].d);
+  cerca((await proy(mes)).CEO300, 50);
+  await confirmar(admin, 'CEO300', mes, 'closed');
+  assert.equal((await proy(mes)).CEO300, undefined);
+  assert.equal((await lista()).CEO300.status, 'ordered');
+  await confirmar(admin, 'CEO300', mes, null);
+  assert.deepEqual([(await lista()).CEO300.status, (await lista()).CEO300.nx], ['overdue', mes]);
+  // Baja definitiva: no se proyecta en ningún mes hasta que se restaure o se le vuelva a facturar.
+  await assert.rejects(as(rep, () => q(`select set_stat_pause('CEM100', true, 'x')`)), /Solo un administrador/);
+  await as(admin, () => q(`select set_stat_pause('CEM100', true, 'Cerró la operación')`));
+  assert.equal((await proy(sig)).CEM100, undefined);
+  assert.equal((await proy(m3)).CEM100, undefined);
+  l = await lista();
+  assert.deepEqual([l.CEM100.status, l.CEM100.paused, l.CEM100.pause_note], ['paused', true, 'Cerró la operación']);
+  assert.equal(l.CEO300.paused, false);
+  await q(`update forecast_stat_pauses set paused_on = '2000-01-01' where unit_key = 'CEM100'`);
+  cerca((await proy(sig)).CEM100, 120);
+  await as(admin, () => q(`select set_stat_pause('CEM100', true)`));
+  assert.equal((await proy(sig)).CEM100, undefined);
+  await as(admin, () => q(`select set_stat_pause('CEM100', false)`));
+  cerca((await proy(sig)).CEM100, 120);
+  assert.equal((await lista()).CEM100.status, 'monthly');
   // Un pedido del periódico para el mes siguiente (antes de lo esperado) cuenta como su compra: ya no se proyecta
   // en 3 meses, y la siguiente se cuenta desde ese pedido.
   const [agente] = await q(`insert into auth.users (email) values ('agente.exterior@firplak.com') returning id`);
@@ -3900,10 +3955,18 @@ await check('proyección internacional: por frecuencia de compra, con atrasados,
   l = await lista();
   assert.deepEqual([l.CEQ200.status, l.CEQ200.nx], ['upcoming', m3]);
   cerca((await proy(m3)).CEQ200, 920 / 3 - 50);
+  // Al adelantar ese pedido a un mes con proyección se puede preguntar si ya completó su compra: lo pedido y lo que falta.
+  const porPedido = (quien, m) => as(quien, () => q(`select unit_key k, month_start::text m, placed::float p, projected::float y from forecast_stat_for_order(9901, $1::date)`, [m]));
+  const [fp] = await porPedido(admin, m3);
+  assert.deepEqual([fp.k, fp.m, fp.p], ['CEQ200', m3, 50]);
+  cerca(fp.y, 920 / 3 - 50);
+  assert.equal((await porPedido(admin, sig)).length, 0);
+  assert.equal((await porPedido(rep, m3)).length, 0);
   // Permisos.
   assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_due_customers()`)))[0].n, 0);
   assert.equal((await as(rep, () => q(`select count(*)::int n from forecast_stat_dismissals`)))[0].n, 0);
-  for (const f of ['forecast_due_customers(uuid)', 'set_stat_dismissal(text, date, boolean, text)']) {
+  for (const f of ['forecast_due_customers(uuid)', 'set_stat_dismissal(text, date, boolean, text)', 'set_stat_confirmation(text, date, text, numeric, text)',
+    'set_stat_pause(text, boolean, text)', 'forecast_stat_for_order(bigint, date)']) {
     assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
   }
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_stat_intl_plan()', 'execute') ok`))[0].ok, false);

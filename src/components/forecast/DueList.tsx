@@ -4,13 +4,15 @@ import { useState, useTransition } from "react";
 import { Tr } from "@/components/ui/Tr";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency, formatMonth } from "@/lib/format";
-import { saveStatDismissal } from "@/lib/goals/actions";
+import { saveStatConfirmation, saveStatPause, type StatConfirmMode } from "@/lib/goals/actions";
 
 export type DueRow = {
   unit_key: string; name: string; country: string | null; seller: string | null; kind: "monthly" | "periodic"; interval_months: number;
   ticket: number; last_month: string | null; due_month: string | null; ordered_month: string | null; next_month: string | null;
-  status: "monthly" | "ordered" | "overdue" | "due" | "upcoming"; placed: number; projected: number;
-  dismissals: { month: string; note: string | null }[]; can_adjust: boolean;
+  status: "monthly" | "ordered" | "overdue" | "due" | "upcoming" | "paused"; placed: number; projected: number;
+  /** Meses confirmados: no compra (skip), cierra en lo ya pedido (closed) o falta por pedir un valor (remaining). */
+  dismissals: { month: string; note: string | null; mode?: StatConfirmMode | null; amount?: number | null; stat?: number | null; placed?: number | null }[];
+  can_adjust: boolean; paused?: boolean; pause_note?: string | null;
 };
 
 const ym = (iso: string) => iso.slice(0, 7);
@@ -20,9 +22,11 @@ const BADGE: Record<DueRow["status"], { label: string; cls: string }> = {
   ordered: { label: "Ya pidió", cls: "badge-success" },
   upcoming: { label: "Más adelante", cls: "" },
   monthly: { label: "Compra mensual", cls: "badge-info" },
+  paused: { label: "Ya no compra", cls: "" },
 };
+type Choice = StatConfirmMode | "pause" | "";
 
-/** Un cliente: cada cuánto compra, cuándo le toca, lo que se proyecta y, para quien puede, la baja del mes. */
+/** Un cliente: cada cuánto compra, cuándo le toca, lo que se proyecta y, para quien puede, la confirmación del mes o la baja. */
 function Row({ row }: { row: DueRow }) {
   const t = useT();
   const locale = useLocale();
@@ -30,11 +34,18 @@ function Row({ row }: { row: DueRow }) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, start] = useTransition();
   const month = (iso: string | null) => (iso ? formatMonth(ym(iso), locale) : "—");
-  const act = (iso: string, dismissed: boolean) => start(async () => {
-    const r = await saveStatDismissal(row.unit_key, iso, dismissed, dismissed ? note : "");
+  const [choice, setChoice] = useState<Choice>("");
+  const [amount, setAmount] = useState("");
+  const done = (r: { ok?: boolean; message?: string }) => {
     setMessage({ ok: Boolean(r.ok), text: r.message ?? "" });
-    if (r.ok) setNote("");
+    if (r.ok) { setNote(""); setChoice(""); setAmount(""); }
+  };
+  const save = () => start(async () => {
+    if (!choice) return;
+    done(choice === "pause" ? await saveStatPause(row.unit_key, true, note) : await saveStatConfirmation(row.unit_key, row.next_month!, choice, amount, note));
   });
+  const undo = (iso: string) => start(async () => done(await saveStatConfirmation(row.unit_key, iso, null, "", "")));
+  const resume = () => start(async () => done(await saveStatPause(row.unit_key, false, "")));
   const badge = BADGE[row.status];
   return (
     <li className="grid gap-x-4 gap-y-2 px-4 py-3 lg:grid-cols-[minmax(0,1.4fr)_9rem_9rem_10rem_minmax(0,1.5fr)] lg:items-center" aria-label={row.name} data-testid="cliente-por-pedir">
@@ -57,23 +68,55 @@ function Row({ row }: { row: DueRow }) {
         {row.status === "ordered" && <p className="text-xs text-muted">{t("Siguiente:")} <span className="capitalize">{month(row.next_month)}</span></p>}
       </div>
       <div className="text-sm lg:text-right">
-        <p className="num font-semibold" title={formatCurrency(row.projected)}>{row.status === "ordered" ? "—" : formatCompactCurrency(row.projected)}</p>
+        <p className="num font-semibold" title={formatCurrency(row.projected)} data-testid="proyectado">{row.status === "ordered" || row.status === "paused" ? "—" : formatCompactCurrency(row.projected)}</p>
         <p className="text-xs text-muted">{t(row.kind === "monthly" ? "Promedio:" : "Compra usual:")} <span className="num">{formatCompactCurrency(row.ticket)}</span></p>
       </div>
       <div className="min-w-0 space-y-1.5">
-        {row.can_adjust && row.next_month && row.status !== "ordered" && (
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <input className="input" aria-label={`${t("Razón")} · ${row.name}`} placeholder={t("Razón (quién lo confirmó)")} value={note} maxLength={200}
-              onChange={(e) => { setNote(e.target.value); setMessage(null); }} />
-            <button type="button" className="btn btn-sm" disabled={saving} onClick={() => act(row.next_month!, true)}>
-              {saving ? t("Guardando…") : <>{t("Dar de baja en")} <span className="capitalize">{month(row.next_month)}</span></>}
-            </button>
+        {/* Confirmar el mes: lo que el cliente ya dijo manda sobre la estadística. La baja definitiva va en la misma lista. */}
+        {row.can_adjust && row.next_month && row.status !== "ordered" && row.status !== "paused" && (
+          <div className="grid gap-2 sm:grid-cols-2 sm:items-center">
+            <select className={`select ${choice === "remaining" ? "" : "sm:col-span-2"}`} aria-label={`${t("Confirmar")} ${month(row.next_month)} · ${row.name}`} value={choice}
+              onChange={(e) => { setChoice(e.target.value as Choice); setMessage(null); }}>
+              <option value="">{t("Confirmar")} {month(row.next_month)}…</option>
+              <option value="closed">{t("Cierra en lo ya pedido")}{row.placed > 0 ? ` (${formatCompactCurrency(row.placed)})` : ""}</option>
+              <option value="remaining">{t("Falta por pedir…")}</option>
+              <option value="skip">{t("No compra este mes")}</option>
+              <option value="pause">{t("Ya no compra (baja definitiva)")}</option>
+            </select>
+            {choice === "remaining"
+              ? <input className="input num" inputMode="numeric" aria-label={`${t("Valor que falta por pedir")} · ${row.name}`} placeholder={t("Valor que falta por pedir")} value={amount}
+                  onChange={(e) => { setAmount(e.target.value); setMessage(null); }} />
+              : null}
+            {choice && (
+              <>
+                <input className="input" aria-label={`${t("Razón")} · ${row.name}`} placeholder={t("Razón (quién lo confirmó)")} value={note} maxLength={200}
+                  onChange={(e) => { setNote(e.target.value); setMessage(null); }} />
+                <button type="button" className="btn btn-primary btn-sm justify-self-start" disabled={saving || (choice === "remaining" && !amount.trim())} onClick={save}>{t(saving ? "Guardando…" : "Guardar")}</button>
+                <p className="text-xs text-muted sm:col-span-2">
+                  {choice === "closed" && <Tr>El mes queda en los pedidos puestos; no se proyecta nada más.</Tr>}
+                  {choice === "remaining" && <Tr>El mes cierra en lo pedido hoy más este valor. Si llegan más pedidos, lo que falta baja en esa medida.</Tr>}
+                  {choice === "skip" && <Tr>{row.kind === "monthly" ? "Ese mes no se proyecta; los demás siguen igual." : "Ese mes no se proyecta y la compra pasa al mes siguiente."}</Tr>}
+                  {choice === "pause" && <Tr>No se proyecta en ningún mes hasta que se le vuelva a facturar o se restaure.</Tr>}
+                </p>
+              </>
+            )}
           </div>
+        )}
+        {row.status === "paused" && (
+          <p className="flex flex-wrap items-baseline gap-x-2 text-xs" data-testid="baja-definitiva">
+            <span className="text-muted"><Tr>De baja definitiva: no se proyecta hasta que vuelva a comprar</Tr>{row.pause_note ? ` · ${row.pause_note}` : ""}</span>
+            {row.can_adjust && <button type="button" className="link" disabled={saving} onClick={resume}>{t("Restaurar")}</button>}
+          </p>
         )}
         {row.dismissals.map((d) => (
           <p key={d.month} className="flex flex-wrap items-baseline gap-x-2 text-xs" data-testid="baja">
-            <span className="text-muted">{t("De baja en")} <span className="capitalize">{month(d.month)}</span>{d.note ? ` · ${d.note}` : ""}</span>
-            {row.can_adjust && <button type="button" className="link" disabled={saving} onClick={() => act(d.month, false)}>{t("Restaurar")}</button>}
+            <span className="text-muted">
+              <span className="capitalize">{month(d.month)}</span>:{" "}
+              {d.mode === "closed" ? t("cierra en lo ya pedido") : d.mode === "remaining" ? <>{t("falta por pedir")} <span className="num">{formatCompactCurrency(Number(d.amount ?? 0))}</span></> : t("no compra")}
+              {d.mode && d.mode !== "skip" && d.stat !== null && d.stat !== undefined && <> · {t("la estadística decía")} <span className="num">{formatCompactCurrency(Number(d.stat))}</span></>}
+              {d.note ? ` · ${d.note}` : ""}
+            </span>
+            {row.can_adjust && <button type="button" className="link" disabled={saving} onClick={() => undo(d.month)}>{t("Volver a la estadística")}</button>}
           </p>
         ))}
         {message && <p className={`text-xs ${message.ok ? "text-success" : "text-danger"}`} aria-live="polite">{t(message.text)}</p>}
@@ -105,7 +148,7 @@ export function DueList({ rows }: { rows: DueRow[] }) {
       <p className="px-4 pt-3 text-xs text-muted" aria-live="polite">{shown.length} {t(shown.length === 1 ? "cliente" : "clientes")}</p>
       {shown.length === 0
         ? <p className="p-8 text-center text-sm text-muted"><Tr>No hay clientes con esos filtros.</Tr></p>
-        : <ul className="divide-y divide-line">{shown.map((r) => <Row key={`${r.unit_key}/${r.next_month}/${r.dismissals.length}`} row={r} />)}</ul>}
+        : <ul className="divide-y divide-line">{shown.map((r) => <Row key={`${r.unit_key}/${r.next_month}/${r.status}/${JSON.stringify(r.dismissals)}`} row={r} />)}</ul>}
     </section>
   );
 }

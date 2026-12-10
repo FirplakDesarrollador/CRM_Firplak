@@ -78,6 +78,9 @@ test.describe("ventas reales de SAP", () => {
     const telemetria = ventas.getByTestId("telemetria");
     await expect(telemetria).toContainText("Ventas facturadas");
     await expect(telemetria).toContainText("Factura promedio");
+    // «Ventas facturadas» ya no repite la serie de «Crecimiento»: dibuja el acumulado día a día del periodo.
+    await expect(telemetria.getByTestId("acumulado")).toHaveCount(1);
+    await expect(telemetria.getByTestId("acumulado").locator('path[data-serie="periodo"]')).toHaveCount(1);
     await expect(ventas.getByTestId("anillos-canal").locator("circle.anillo")).toHaveCount(2);
     const grupo = cliente(ventas, /MAXI S A S/);
     await expect(grupo).toContainText("2 sucursales");
@@ -148,6 +151,10 @@ test.describe("ventas reales de SAP", () => {
     // El mapa es un panel por sí solo, sin tarjeta detrás, con su título adentro.
     await expect(ventas.getByRole("region", { name: "Ventas facturadas por país" }).getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
     await expect(ventas.locator("section.card").filter({ has: admin.getByRole("group", { name: "Mapa de ventas por país" }) })).toHaveCount(0);
+    // En computador el mapa va justo después de las fichas, antes de «por mes»: lo que se elige en él se ve enseguida abajo.
+    const yMapa = (await ventas.getByRole("region", { name: "Ventas facturadas por país" }).boundingBox())!.y;
+    expect(yMapa).toBeGreaterThan((await telemetria.boundingBox())!.y);
+    expect(yMapa).toBeLessThan((await ventas.getByRole("heading", { name: "Ventas facturadas por mes" }).boundingBox())!.y);
     // Ventas por asesor: el vendedor de SAP, con su participación (Luis 11 de 14 = 79 %).
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
     await expect(asesores.getByRole("listitem").filter({ hasText: "LUIS DEMO" })).toContainText("79 %");

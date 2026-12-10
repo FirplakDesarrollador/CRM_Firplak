@@ -42,14 +42,33 @@ export function Chispa({ values, tone = "var(--ice)" }: { values: number[]; tone
   );
 }
 
-/** Ficha de telemetría: rótulo, cifra grande, una línea de contexto y, si hay serie, su tendencia. */
-export function Ficha({ label, children, sub, series, tone }: { label: string; children: React.ReactNode; sub?: React.ReactNode; series?: number[]; tone?: string }) {
+/**
+ * Acumulado día a día del periodo contra el de su comparación: dice si a esta fecha se va por encima o por debajo y
+ * desde cuándo. La línea del periodo llega hasta hoy; la de comparación (punteada) recorre el periodo completo.
+ */
+export function Acumulado({ cur, prev, label, tone = "var(--ice)" }: { cur: number[]; prev: number[] | null; label: string; tone?: string }) {
+  const n = Math.max(cur.length, prev?.length ?? 0);
+  if (!cur.length || n < 2) return <svg aria-hidden />;
+  const max = Math.max(cur.at(-1) ?? 0, prev?.at(-1) ?? 0, 1);
+  const path = (values: number[]) => values.map((v, i) => `${i ? "L" : "M"} ${((i / (n - 1)) * 100).toFixed(1)} ${(27 - (Math.max(0, v) / max) * 24).toFixed(1)}`).join(" ");
+  const d = path(cur), endX = ((cur.length - 1) / (n - 1)) * 100;
+  return (
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={label} data-testid="acumulado">
+      <path d={`${d} L ${endX.toFixed(1)} 30 L 0 30 Z`} fill={tone} opacity="0.1" />
+      {prev && prev.length > 1 && <path data-serie="comparacion" d={path(prev)} fill="none" stroke="var(--text-2)" strokeWidth="1.2" strokeDasharray="3 3" strokeLinecap="round" opacity="0.75" vectorEffect="non-scaling-stroke" />}
+      <path data-serie="periodo" className="sala-traza" d={d} fill="none" stroke={tone} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/** Ficha de telemetría: rótulo, cifra grande, una línea de contexto y, si hay serie, su tendencia (o el gráfico propio que se le pase). */
+export function Ficha({ label, children, sub, series, tone, chart }: { label: string; children: React.ReactNode; sub?: React.ReactNode; series?: number[]; tone?: string; chart?: React.ReactNode }) {
   return (
     <div className="sala-ficha">
       <p className="sala-mono">{label}</p>
       <p className="cifra">{children}</p>
       {sub && <p className="text-xs text-ink-2">{sub}</p>}
-      {series && <Chispa values={series} tone={tone} />}
+      {chart ?? (series && <Chispa values={series} tone={tone} />)}
     </div>
   );
 }

@@ -47,6 +47,8 @@ export type SalesSummary = {
   compare: { mode: "year" | "average"; from: string; to: string; months: number; available: boolean; day_from: number; day_to: number };
   /** `late`: lo facturado en los últimos siete días de ese mes (carga de fin de mes). */
   by_month: { month: string; amount: number; late?: number; usd?: number | null; late_usd?: number | null }[];
+  /** Venta por día del periodo (`cur`) y de su comparación (`ref`); `d` es el día contado desde el inicio de cada uno. */
+  by_day?: { d: number; cur: number; ref: number; usd?: number | null; ref_usd?: number | null }[];
   by_channel: SalesSlice[];
   by_zone: SalesSlice[];
   by_seller: SalesSlice[];

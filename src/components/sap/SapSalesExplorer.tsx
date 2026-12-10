@@ -19,7 +19,7 @@ import { groupName } from "@/lib/sap/group-name";
 
 export { groupName };
 import { Growth, SapSalesTop, type SalesGroup } from "./SapSalesTop";
-import { Cuenta, Ficha } from "@/components/sala/Telemetria";
+import { Acumulado, Cuenta, Ficha } from "@/components/sala/Telemetria";
 
 /** Colores de los canales, en orden fijo: el mismo canal conserva su color en los anillos y en la lista. */
 const RING_COLORS = ["#9fd2f2", "#b9cc6c", "#f2b866", "#6f9fc2", "#d8cda9"];
@@ -134,6 +134,7 @@ function inUsd(d: SalesSummary, prevOk: boolean): SalesSummary {
   return {
     ...d, total: Number(d.total_usd ?? 0), total_prev: prev(d.total_prev_usd), top_total: Number(d.top_total_usd ?? 0),
     by_month: d.by_month.map((m) => ({ ...m, amount: Number(m.usd ?? 0), late: Number(m.late_usd ?? 0) })),
+    by_day: d.by_day?.map((x) => ({ ...x, cur: Number(x.usd ?? 0), ref: prevOk ? Number(x.ref_usd ?? 0) : 0 })),
     by_channel: slices(d.by_channel), by_zone: slices(d.by_zone), by_seller: slices(d.by_seller ?? []),
     by_family: slices(d.by_family ?? []), by_group: slices(d.by_group ?? []),
     top: d.top.map((g) => ({ ...g, amount: Number(g.usd ?? 0), prev: prev(g.prev_usd) })).sort((a, b) => b.amount - a.amount),
@@ -296,6 +297,22 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   const growthCop = intl ? growthOf(Number(raw.total), raw.total_prev === null ? null : Number(raw.total_prev)) : null;
   const series = data.by_month.map((m) => Math.max(0, Number(m.amount)));
   const millions = (v: number) => money.big(v).value;
+  // Ficha «Ventas facturadas»: cómo se fue acumulando la venta del periodo, día a día, frente a la de su comparación.
+  // El periodo se dibuja hasta hoy; la comparación, completa. Sin la serie por día (respuesta guardada de antes) no hay gráfico.
+  const cumulative = useMemo(() => {
+    const days = data.by_day;
+    if (!days?.length) return null;
+    const dayMs = 86_400_000, start = Date.parse(`${from}T00:00:00Z`);
+    const span = Math.max(Math.round((Date.parse(`${to}T00:00:00Z`) - start) / dayMs) + 1, (days.at(-1)?.d ?? 0) + 1);
+    const elapsed = Math.max(1, Math.min(span, Math.floor((Date.parse(`${todayISO()}T00:00:00Z`) - start) / dayMs) + 1));
+    const run = (pick: (x: { cur: number; ref: number }) => number, length: number) => {
+      const out = new Array<number>(length).fill(0);
+      for (const x of days) if (x.d >= 0 && x.d < length) out[x.d] += Number(pick(x));
+      for (let i = 1; i < length; i += 1) out[i] += out[i - 1];
+      return out;
+    };
+    return { cur: run((x) => x.cur, elapsed), ref: run((x) => x.ref, span) };
+  }, [data.by_day, from, to]);
   // Carga de fin de mes: qué parte de la venta de cada mes cerrado se facturó en sus últimos siete días.
   const closed = data.by_month.filter((m, i) => !(partialLast && i === data.by_month.length - 1) && Number(m.amount) > 0 && m.late !== undefined);
   const lateShare = (m: { amount: number; late?: number }) => Math.max(0, Math.min(1, Number(m.late ?? 0) / Number(m.amount)));
@@ -308,7 +325,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
 
   return (
     <MoneyProvider value={money}>
-    <section className="space-y-4" aria-label={t("Ventas reales (SAP)")} aria-busy={loading} ref={root} onPointerDownCapture={holdPlace} onKeyDownCapture={holdPlace}>
+    <section className="flex flex-col gap-4" aria-label={t("Ventas reales (SAP)")} aria-busy={loading} ref={root} onPointerDownCapture={holdPlace} onKeyDownCapture={holdPlace}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-medium"><Tr>Ventas reales (SAP)</Tr></h2>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
@@ -339,7 +356,10 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
       </div>
       <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" data-tablero data-testid="telemetria">
-          <Ficha label={t("Ventas facturadas")} series={series} sub={<>{formatNumber(data.invoices)} {t(data.invoices === 1 ? "factura" : "facturas")}</>}>
+          <Ficha label={t("Ventas facturadas")} sub={<>{formatNumber(data.invoices)} {t(data.invoices === 1 ? "factura" : "facturas")}
+            {cumulative && totalPrev !== null && totalPrev > 0 && <span className="text-muted" data-testid="acumulado-leyenda"> · <span className="acumulado-muestra" aria-hidden /> <Tr>acumulado</Tr> <span className="acumulado-muestra acumulado-muestra-ref" aria-hidden /> <Tr>comparación</Tr></span>}</>}
+            chart={cumulative ? <Acumulado cur={cumulative.cur} prev={totalPrev !== null && totalPrev > 0 ? cumulative.ref : null}
+              label={`${t("Venta acumulada día a día")}${totalPrev !== null && totalPrev > 0 ? `. ${basis}` : ""}`} /> : undefined}>
             <Cuenta value={totalNow} format={millions} /><small>{t(total.unit)}</small>
           </Ficha>
           <Ficha label={t("Crecimiento")} sub={totalPrev !== null && totalPrev > 0 ? <>{t("Antes")}: {money.compact(totalPrev)}</> : t("Sin base para comparar")}
@@ -363,6 +383,18 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
         ) : usd && !usdPrev && raw.compare.available ? (
           <p className="text-sm text-muted" data-testid="efecto-cambiario"><Tr>Sin TRM en el periodo de comparación: el crecimiento en dólares no se puede calcular.</Tr></p>
         ) : null}
+      </div>
+      {/* El mapa va después de las fichas: también filtra, y así lo que se elige en él se ve enseguida en los tableros
+          de abajo. En pantallas angostas se queda al final, porque ahí ocupa la pantalla entera. Es un panel oscuro por
+          sí solo, sin tarjeta detrás, y no se atenúa mientras cargan los datos: avisa con una línea de luz arriba. */}
+      {((raw.by_country ?? []).length > 0 || mapHome || raw.by_zone.some((z) => z.key.trim().toUpperCase() !== "EXTERIOR")) && (
+        <section className="order-last xl:order-none" data-tablero ref={globeCard} aria-label={t("Ventas facturadas por país")}>
+          {/* El mapa hace sus propias cuentas en dólares: recibe el resumen en pesos y, si se eligió COP, sin los dólares. */}
+          <SalesMap items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={usd ? asGroups(raw.top) : groups} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} usdFrom={copOnly ? null : raw.usd_from} basis={basis} loading={loading}
+            from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
+        </section>
+      )}
+      <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
         {/* Las listas largas no estiran su tarjeta: tienen alto fijo y su propia barra a la derecha. Las dos tarjetas de una fila miden lo mismo. */}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <section className="glass" data-tablero>
@@ -478,15 +510,6 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
         </div>
         {health && <CustomerHealth health={health} />}
       </div>
-      {/* El mapa va al final: es la vista del mercado internacional, con su propio total. Es un panel oscuro por sí
-          solo, sin tarjeta detrás, y no se atenúa mientras cargan los datos: avisa con una línea de luz arriba. */}
-      {((raw.by_country ?? []).length > 0 || mapHome || raw.by_zone.some((z) => z.key.trim().toUpperCase() !== "EXTERIOR")) && (
-        <section data-tablero ref={globeCard} aria-label={t("Ventas facturadas por país")}>
-          {/* El mapa hace sus propias cuentas en dólares: recibe el resumen en pesos y, si se eligió COP, sin los dólares. */}
-          <SalesMap items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={usd ? asGroups(raw.top) : groups} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} usdFrom={copOnly ? null : raw.usd_from} basis={basis} loading={loading}
-            from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
-        </section>
-      )}
     </section>
     </MoneyProvider>
   );

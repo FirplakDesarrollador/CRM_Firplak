@@ -1949,6 +1949,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .sala-ficha .cifra small { margin-left: 0.2rem; font-size: 0.8rem; color: var(--text-2); }
 .sala-ficha svg { display: block; width: 100%; height: 2.1rem; margin-top: auto; }
 
+/* Muestras de la leyenda del acumulado: línea llena para el periodo y punteada para la comparación. */
+.acumulado-muestra { display: inline-block; width: 0.9rem; height: 0; margin-right: 0.1rem; vertical-align: middle; border-top: 2px solid var(--ice); }
+.acumulado-muestra-ref { margin-left: 0.35rem; border-top: 2px dashed var(--text-2); opacity: 0.75; }
+
 /* Barra de filtros: se queda a la vista mientras se recorren los tableros. */
 .sala-filtros {
   position: sticky;

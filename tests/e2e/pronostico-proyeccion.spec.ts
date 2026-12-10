@@ -146,17 +146,76 @@ test.describe("proyección estadística del pronóstico", () => {
     await expect(fuera).toContainText("Nuevo");
     await expect(fuera).toContainText("Aruba");
     await expect(fuera).toContainText("11 meses sin comprar");
-    // Baja del mes en curso: deja de proyectarse este mes y pasa al siguiente.
+    // Confirmar el mes. «No compra este mes»: deja de proyectarse este mes y pasa al siguiente.
     const antes = await atrasado.getByTestId("le-toca").innerText();
+    const confirmar = atrasado.getByRole("combobox", { name: /^Confirmar .+ · ANDES TRADING CIA$/ });
+    await confirmar.selectOption({ label: "No compra este mes" });
     await atrasado.getByLabel("Razón · ANDES TRADING CIA").fill("Confirmó que pide el otro mes");
-    await atrasado.getByRole("button", { name: /Dar de baja en/ }).click();
+    await atrasado.getByRole("button", { name: "Guardar" }).click();
+    await expect(atrasado.getByTestId("baja")).toContainText("no compra");
     await expect(atrasado.getByTestId("baja")).toContainText("Confirmó que pide el otro mes");
     await expect(atrasado.getByTestId("le-toca")).not.toHaveText(antes, { ignoreCase: true });
     await expect(page.getByTestId("por-pedir-bajas")).toHaveText("1");
-    // Restaurar lo devuelve a su mes.
-    await atrasado.getByRole("button", { name: "Restaurar" }).click();
+    // Volver a la estadística lo devuelve a su mes.
+    await atrasado.getByRole("button", { name: "Volver a la estadística" }).click();
     await expect(atrasado.getByTestId("baja")).toHaveCount(0);
     await expect(atrasado.getByTestId("le-toca")).toHaveText(antes, { ignoreCase: true });
+    // «Falta por pedir»: el valor es obligatorio; al guardarlo, el mes queda como su compra y se ve lo que decía la estadística.
+    await confirmar.selectOption({ label: "Falta por pedir…" });
+    await expect(atrasado.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await atrasado.getByLabel("Valor que falta por pedir · ANDES TRADING CIA").fill("5000000");
+    await atrasado.getByRole("button", { name: "Guardar" }).click();
+    await expect(atrasado.getByTestId("baja")).toContainText("falta por pedir");
+    await expect(atrasado.getByTestId("baja")).toContainText("la estadística decía");
+    await expect(atrasado).toContainText("Ya pidió");
+    await atrasado.getByRole("button", { name: "Volver a la estadística" }).click();
+    await expect(atrasado.getByTestId("baja")).toHaveCount(0);
+    await expect(atrasado).toContainText("Atrasado");
+    // «Cierra en lo ya pedido»: no se proyecta nada más ese mes.
+    await confirmar.selectOption("closed");
+    await atrasado.getByRole("button", { name: "Guardar" }).click();
+    await expect(atrasado.getByTestId("baja")).toContainText("cierra en lo ya pedido");
+    await expect(atrasado.getByTestId("proyectado")).toHaveText("—");
+    await atrasado.getByRole("button", { name: "Volver a la estadística" }).click();
+    await expect(atrasado.getByTestId("baja")).toHaveCount(0);
+    // Baja definitiva: no se proyecta hasta que vuelva a comprar o se restaure.
+    await confirmar.selectOption({ label: "Ya no compra (baja definitiva)" });
+    await atrasado.getByLabel("Razón · ANDES TRADING CIA").fill("Cerró la operación");
+    await atrasado.getByRole("button", { name: "Guardar" }).click();
+    await expect(atrasado.getByTestId("baja-definitiva")).toContainText("Cerró la operación");
+    await expect(atrasado).toContainText("Ya no compra");
+    await expect(atrasado.getByTestId("proyectado")).toHaveText("—");
+    await expect(confirmar).toHaveCount(0);
+    await atrasado.getByRole("button", { name: "Restaurar" }).click();
+    await expect(atrasado.getByTestId("baja-definitiva")).toHaveCount(0);
+    await expect(atrasado.getByTestId("le-toca")).toHaveText(antes, { ignoreCase: true });
+    await expect(atrasado).toContainText("Atrasado");
+    // Al adelantar al mes en curso un pedido de ese cliente, menor que su compra usual, se pregunta si con él ya
+    // completó su compra. (Si al mes ya no le quedan días hábiles no hay nada proyectado y no se pregunta.)
+    if ((await atrasado.getByTestId("proyectado").innerText()).trim() !== "$0") {
+      await page.goto("/pronostico/ajustes");
+      await page.waitForLoadState("networkidle");
+      const pedido = page.getByRole("region", { name: "Pedidos de los meses siguientes" }).getByRole("listitem", { name: "Pedido 87402" });
+      await pedido.getByRole("combobox", { name: /Contar en/ }).selectOption({ index: 1 });
+      await pedido.getByRole("button", { name: "Guardar" }).click();
+      const pregunta = pedido.getByTestId("confirmar-mes");
+      await expect(pregunta).toContainText("ANDES TRADING CIA");
+      await expect(pregunta).toContainText("¿ya completó su compra de");
+      await pregunta.getByRole("button", { name: "Sí, cierra en lo ya pedido" }).click();
+      await expect(pedido.getByText("Confirmación guardada")).toBeVisible();
+      await expect(pregunta).toHaveCount(0);
+      // En «Clientes por pedir» queda como su compra del mes, con lo que decía la estadística; se deshace todo.
+      await page.goto("/pronostico/clientes-por-pedir");
+      await expect(atrasado).toContainText("Ya pidió");
+      await expect(atrasado.getByTestId("baja")).toContainText("cierra en lo ya pedido");
+      await atrasado.getByRole("button", { name: "Volver a la estadística" }).click();
+      await expect(atrasado.getByTestId("baja")).toHaveCount(0);
+      await page.goto("/pronostico/ajustes");
+      await page.waitForLoadState("networkidle");
+      await pedido.getByRole("combobox", { name: /Contar en/ }).selectOption({ index: 0 });
+      await pedido.getByRole("button", { name: "Guardar" }).click();
+      await expect(pedido.getByText("Ajuste eliminado")).toBeVisible();
+    }
     await page.context().close();
     // Una asesora sin esos clientes no ve la lista ni puede dar de baja.
     const asesora = await (await browser.newContext({ storageState: sesion("asesora") })).newPage();
