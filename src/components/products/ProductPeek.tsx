@@ -8,7 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import { AddToCart } from "./Cart";
 
 type Summary = {
-  name: string; code: string | null; unit: string | null; isKit: boolean;
+  name: string; code: string | null; unit: string | null; isKit: boolean; tocType?: string | null;
   available: number | null; availableAt: string | null; ownChannels: boolean;
   prices: { list: string; channel: string | null; market: string; currency: string; price: number | null }[];
 };
@@ -139,7 +139,7 @@ export function ProductPeek({ id, name, code = null, children }: { id: string; n
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="break-words font-medium leading-snug">{name}</p>
-              {summary?.code && <p className="text-xs text-muted">{summary.code}</p>}
+              {summary?.code && <p className="text-xs text-muted">{summary.code}{summary.tocType ? <> · <span data-testid="vistazo-toc">{t(summary.tocType)}</span></> : null}</p>}
             </div>
             <button type="button" className="shrink-0 rounded-full p-1 text-muted hover:text-ink" aria-label={t("Cerrar")} onClick={() => setOpen(null)}><X size={14} /></button>
           </div>

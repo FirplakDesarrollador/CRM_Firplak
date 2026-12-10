@@ -3770,6 +3770,7 @@ export type Database = {
           plant: string | null
           product_code: string | null
           size: string | null
+          toc_type: string | null
           unit: string
           updated_at: string
         }
@@ -3794,6 +3795,7 @@ export type Database = {
           plant?: string | null
           product_code?: string | null
           size?: string | null
+          toc_type?: string | null
           unit?: string
           updated_at?: string
         }
@@ -3818,6 +3820,7 @@ export type Database = {
           plant?: string | null
           product_code?: string | null
           size?: string | null
+          toc_type?: string | null
           unit?: string
           updated_at?: string
         }

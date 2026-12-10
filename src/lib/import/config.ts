@@ -40,6 +40,7 @@ export const HEADER_ALIASES: Partial<Record<ObjectKey, Record<string, string>>> 
     ItemCode: "product_code", "Número de artículo": "product_code", "Código de artículo": "product_code",
     ItemName: "name", "Descripción del artículo": "name",
     FrgnName: "name_en", "Nombre extranjero": "name_en", "Descripción en idioma extranjero": "name_en",
+    TipoTOC: "toc_type", "Tipo TOC": "toc_type",
     ItmsGrpNam: "item_group", "Grupo de artículos": "item_group", "Nombre de grupo": "item_group",
   },
 };

@@ -81,6 +81,8 @@ export const CAMPAIGN_MEMBER_STATUSES = ["Enviado", "Respondió", "Asistió", "N
 export const PRODUCT_FAMILIES = [
   "Muebles de baño", "Lavamanos y superficies", "Duchas y bañeras", "Hidromasajes", "Cocinas", "Clósets", "Accesorios",
 ];
+/** Tipo TOC comercial del producto: qué tan rápido se puede entregar (no es el MTS/MTO de planeación en SAP). */
+export const PRODUCT_TOC_TYPES = ["De Línea", "Sobre Pedido"];
 export const PRODUCT_UNITS = ["Unidad", "Juego", "Metro lineal", "m²"];
 export const ORDER_STATUSES = ["Borrador", "Activado", "En producción", "Despachado", "Entregado", "Cancelado"];
 export const QUOTE_STATUSES = ["Borrador", "En revisión", "Aprobada", "Presentada", "Aceptada", "Rechazada", "Reemplazada"];

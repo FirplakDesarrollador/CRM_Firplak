@@ -248,6 +248,9 @@ begin
   ('Clóset modular 1,8 m', 'DEMO-CL-180', 'Clósets', 'Unidad', 'Clóset de 3 cuerpos con cajonera.', true),
   ('Espejo con iluminación LED 60 cm', 'DEMO-AC-ESP', 'Accesorios', 'Unidad', 'Espejo con luz LED perimetral.', true),
   ('Kit de accesorios de baño', 'DEMO-AC-KIT', 'Accesorios', 'Juego', 'Toallero, portarrollos y jabonera.', true);
+  -- Tipo TOC comercial: unos de línea, uno sobre pedido y el resto sin clasificar.
+  update public.products set toc_type = 'De Línea' where product_code in ('DEMO-MB-060', 'DEMO-LV-RD');
+  update public.products set toc_type = 'Sobre Pedido' where product_code = 'DEMO-MB-100';
 
   insert into public.price_book_entries (price_book_id, product_id, unit_price)
   select pb.id, p.id, round(v.price * case when pb.is_standard then 1 else 0.82 end, -3)

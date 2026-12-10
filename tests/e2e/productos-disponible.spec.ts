@@ -43,6 +43,39 @@ test("la lista muestra el disponible, se filtra con un clic y «Volver a la list
   await expect(page).not.toHaveURL(/available_qty/);
 });
 
+test("Tipo TOC: se ve en la lista, se filtra con un clic y se cambia en la ficha", async ({ page }) => {
+  await page.goto("/productos");
+  await expect(page.getByRole("columnheader", { name: "Tipo TOC" })).toBeVisible();
+  await expect(fila(page, "DEMO-MB-060").getByText("De Línea", { exact: true })).toBeVisible();
+  const toc = page.getByRole("group", { name: "Tipo TOC" });
+  // «De Línea»: salen los de entrega rápida; ni el de sobre pedido ni los que no están clasificados.
+  await toc.getByRole("link", { name: "De Línea" }).click();
+  await expect(page).toHaveURL(/toc_type/);
+  await expect(fila(page, "DEMO-MB-060")).toBeVisible();
+  await expect(fila(page, "DEMO-MB-100")).toHaveCount(0);
+  await expect(fila(page, "DEMO-LV-RC")).toHaveCount(0);
+  // «Sobre Pedido» reemplaza al anterior, y otro clic lo quita.
+  await toc.getByRole("link", { name: "Sobre Pedido" }).click();
+  await expect(fila(page, "DEMO-MB-100")).toBeVisible();
+  await expect(fila(page, "DEMO-MB-060")).toHaveCount(0);
+  await toc.getByRole("link", { name: "Sobre Pedido" }).click();
+  await expect(page).not.toHaveURL(/toc_type/);
+  await expect(fila(page, "DEMO-MB-060")).toBeVisible();
+
+  // En la ficha se elige de una lista de dos valores.
+  await page.goto("/productos?q=DEMO-LV-RC");
+  await fila(page, "DEMO-LV-RC").getByRole("link").first().click();
+  await page.getByRole("link", { name: "Editar" }).first().click();
+  await page.getByLabel("Tipo TOC").selectOption("Sobre Pedido");
+  await page.getByRole("button", { name: "Guardar" }).first().click();
+  await expect(page.getByText("Sobre Pedido", { exact: true }).first()).toBeVisible();
+  // Se deja como estaba para las demás pruebas.
+  await page.getByRole("link", { name: "Editar" }).first().click();
+  await page.getByLabel("Tipo TOC").selectOption("");
+  await page.getByRole("button", { name: "Guardar" }).first().click();
+  await expect(page).toHaveURL(/\/productos\/[0-9a-f-]{36}$/);
+});
+
 test("dejar presionado un producto muestra su disponible y sus precios sin entrar a la ficha", async ({ page }) => {
   await page.goto("/productos?q=DEMO-MB-060");
   const enlace = fila(page, "DEMO-MB-060").getByRole("link").first();

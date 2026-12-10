@@ -13,7 +13,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/productos/[
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Producto no válido" }, { status: 400 });
   const supabase = await createClient();
   const [{ data: product }, { data: territories }, { data: books }, { data: entries }] = await Promise.all([
-    supabase.from("products").select("id, name, product_code, unit, is_kit, available_qty, available_at").eq("id", id).maybeSingle(),
+    supabase.from("products").select("id, name, product_code, unit, is_kit, toc_type, available_qty, available_at").eq("id", id).maybeSingle(),
     supabase.from("territories").select("channels, market").eq("user_id", user.id),
     supabase.from("price_books").select("id, name, market, channel, currency").eq("is_active", true).eq("is_client_list", false).order("market").order("name"),
     supabase.from("price_book_entries").select("price_book_id, unit_price").eq("product_id", id).eq("is_active", true),
@@ -28,6 +28,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/productos/[
     code: product.product_code,
     unit: product.unit,
     isKit: product.is_kit,
+    tocType: product.toc_type,
     available: product.available_qty === null ? null : Number(product.available_qty),
     availableAt: product.available_at,
     ownChannels: mine.size > 0,

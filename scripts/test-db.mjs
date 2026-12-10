@@ -1160,6 +1160,14 @@ await check('product_parse y product_size_from_name: nombre en inglés, color y 
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.products_text_derived()', 'execute') p`))[0].p, false);
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.product_glossary_refresh()', 'execute') p`))[0].p, false);
 });
+await check('Tipo TOC del producto: solo «De Línea», «Sobre Pedido» o vacío', async () => {
+  const [p] = await as(admin, () => q(`insert into products (name, product_code, toc_type) values ('MUEBLE PRUEBA TOC', 'NP-TOC-1', 'De Línea') returning id, toc_type`));
+  assert.equal(p.toc_type, 'De Línea');
+  await as(admin, () => q(`update products set toc_type = 'Sobre Pedido' where id = $1`, [p.id]));
+  await as(admin, () => q(`update products set toc_type = null where id = $1`, [p.id]));
+  await assert.rejects(as(admin, () => q(`update products set toc_type = 'MTS' where id = $1`, [p.id])), /products_toc_type_check/);
+});
+
 await check('al guardar un producto se proponen nombre en inglés, color y medida; lo escrito a mano se respeta y el glosario rehace lo automático', async () => {
   const ver = async (id) => (await q(`select name_en, name_en_auto, color, size from products where id = $1`, [id]))[0];
   const [p] = await as(admin, () => q(`insert into products (name, product_code) values ('LAVAMANOS ZAFIRO 60X45 BLANCO', 'NP-GLOS-1') returning id`));
