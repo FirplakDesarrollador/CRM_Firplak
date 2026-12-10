@@ -6,6 +6,7 @@ import { formatCompactCurrency, formatCurrency, formatDate, formatMonth } from "
 import { useLocale, useT } from "@/lib/i18n/client";
 import { REAL_LAYERS, layerBackground, type RealDay } from "./real-layers";
 import { niceScale } from "./scale";
+import { AlVer } from "@/components/dashboard/AlVer";
 
 const PAD = { top: 30, right: 12, bottom: 44, left: 64 };
 // La línea del total: en la sala de mando, luz de hielo; fuera de ella, la tinta de la app.
@@ -101,6 +102,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
         ))}
         <li className="chart-pastilla"><span className="h-[3px] w-4 rounded-full" style={{ background: TOTAL }} />{t("Total proyectado")}</li>
       </ul>
+      <AlVer>
       <div className="relative" ref={box}>
         <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="group" tabIndex={0}
           aria-label={`${weeks ? t("Pronóstico acumulado por semana") : t("Pronóstico mes a mes")}. ${summary}`}
@@ -165,14 +167,14 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
             </g>
           ) : null}
           {buckets.length > 1 && (
-            <g className="chart-total">
+            <g className="chart-total sala-traza">
               {split > 0 && <polyline fill="none" stroke={TOTAL} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" points={buckets.slice(0, split + 1).map((_, i) => point(i)).join(" ")} />}
               {split < last && <polyline fill="none" stroke={TOTAL} strokeWidth={2.5} strokeDasharray="1 7" strokeLinejoin="round" strokeLinecap="round" points={buckets.slice(split).map((_, k) => point(split + k)).join(" ")} />}
             </g>
           )}
           {buckets.map((b, i) => (
             <g key={b.key}>
-              <circle cx={x(i)} cy={y(total(b))} r={hover === i ? 5.5 : 4.5} fill={TOTAL} stroke="var(--surface)" strokeWidth={2} />
+              <circle className="chart-punto" style={{ "--i": i } as React.CSSProperties} cx={x(i)} cy={y(total(b))} r={hover === i ? 5.5 : 4.5} fill={TOTAL} stroke="var(--surface)" strokeWidth={2} />
               {((showValues && total(b) > 0) || hover === i) && (
                 <text x={x(i)} y={y(total(b)) - 11} fontSize={11.5} fontWeight={600} textAnchor="middle" fill="var(--text)" stroke="var(--surface)" strokeWidth={3} strokeOpacity={0.7} paintOrder="stroke">{formatCompactCurrency(total(b))}</text>
               )}
@@ -199,6 +201,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
           </div>
         )}
       </div>
+      </AlVer>
       <details className="group/tabla mt-3 text-sm">
         <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-muted [&::-webkit-details-marker]:hidden">
           <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/tabla:rotate-90" />

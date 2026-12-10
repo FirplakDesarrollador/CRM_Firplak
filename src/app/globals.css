@@ -2019,6 +2019,11 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .sala-aro .valor { animation: sala-arco 1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   /* La línea de las fichas se descubre de izquierda a derecha con un recorte, no con guiones: así siempre queda continua. */
   .sala-traza { animation: sala-descubre 1.1s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+  /* Tableros de Pronóstico: las capas de cada fila avanzan desde la izquierda, una fila tras otra, y la rueda se
+     descubre girando desde las 12. En el celular entran todas a la vez, sin escalonar. */
+  .sala-avanza { transform-origin: left; animation: chart-avanza 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 45ms) backwards; }
+  .sala-barrido { stroke-dasharray: 1; animation: chart-dibuja 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+  @media (max-width: 640px) { .sala-avanza { animation-delay: 0s; } }
 }
 @keyframes sala-late { 50% { opacity: 0.35; } }
 @keyframes sala-descubre { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% 0 -10% 0); } }

@@ -1,10 +1,11 @@
 "use client";
 
-import { useTransition, type ReactNode } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
+import { AlVer } from "@/components/dashboard/AlVer";
 import { REAL_LAYERS, layerBackground } from "./real-layers";
 import { FILTER_KEYS, FILTER_PARAMS, cleanKey, type FilterKey, type ScreenFilters } from "./screen-filters";
 
@@ -44,9 +45,78 @@ const BOARDS: { dimension: string; filter: FilterKey; title: string; kind: Kind 
 const SLICES = 6;
 const CAT = (i: number) => (i < SLICES ? `var(--cat-${i + 1})` : "var(--cat-rest)");
 
-type BoardProps = { rows: Row[]; whole: number; picked: string | null | undefined; pick: (key: string) => void };
-const tip = (r: Row, t: (s: string) => string) =>
-  [`${cleanKey(r.key)}: ${formatCurrency(total(r))}`, ...REAL_LAYERS.filter((l) => r[l.key] > 0).map((l) => `${t(l.label)}: ${formatCurrency(r[l.key])}`)].join("\n");
+/** Lo que una fila o una tajada le pide al resumen flotante: mostrarse con el cursor encima y quitarse al salir. */
+type Hover = (r: Row) => {
+  onPointerEnter: (e: React.PointerEvent) => void; onPointerMove: (e: React.PointerEvent) => void; onPointerLeave: () => void;
+  onFocus: (e: React.FocusEvent) => void; onBlur: () => void;
+};
+type BoardProps = { rows: Row[]; whole: number; picked: string | null | undefined; pick: (key: string) => void; hover: Hover };
+/** Las capas de la fila en texto, para quien usa lector de pantalla (el resumen flotante es solo para la vista). */
+const layersText = (r: Row, t: (s: string) => string) =>
+  REAL_LAYERS.filter((l) => r[l.key] > 0).map((l) => `${t(l.label)}: ${formatCurrency(r[l.key])}`).join(". ");
+
+/**
+ * Resumen de una fila: cuánto es facturado, pedidos, oportunidades y proyección. Sale con el cursor en cualquier parte
+ * de la fila (nombre, cifra o barra) o de su tajada, y lo sigue; con el teclado, junto a la fila enfocada. No depende
+ * del aviso del navegador, que tarda y no siempre sale.
+ */
+function useRowSummary() {
+  const [row, setRow] = useState<Row | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const at = useRef({ x: 0, y: 0 });
+  const place = useCallback(() => {
+    const el = card.current;
+    if (!el) return;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const x = Math.max(8, Math.min(at.current.x + 16, window.innerWidth - w - 8));
+    const below = at.current.y + 18;
+    const y = Math.max(8, below + h > window.innerHeight - 8 ? at.current.y - h - 12 : below);
+    el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }, []);
+  useLayoutEffect(place, [row, place]);
+  const show = (r: Row) => setRow((old) => (old && old.dimension === r.dimension && old.key === r.key ? old : r));
+  const hover: Hover = (r) => {
+    const follow = (e: React.PointerEvent) => {
+      if (e.pointerType !== "mouse") return; // con el dedo no hay «pasar por encima»: el toque filtra
+      at.current = { x: e.clientX, y: e.clientY };
+      show(r);
+      place();
+    };
+    return {
+      onPointerEnter: follow, onPointerMove: follow, onPointerLeave: () => setRow(null),
+      onFocus: (e) => {
+        if (!e.currentTarget.matches(":focus-visible")) return;
+        const box = e.currentTarget.getBoundingClientRect();
+        at.current = { x: box.left + 24, y: box.bottom - 12 };
+        show(r);
+      },
+      onBlur: () => setRow(null),
+    };
+  };
+  return { row, card, hover };
+}
+
+function RowSummary({ row, card }: { row: Row | null; card: React.RefObject<HTMLDivElement | null> }) {
+  const t = useT();
+  if (!row) return null;
+  const sum = total(row);
+  return (
+    <div ref={card} role="tooltip" data-testid="resumen-de-fila"
+      className="pointer-events-none fixed left-0 top-0 z-50 w-max min-w-[15rem] max-w-[calc(100vw-1rem)] rounded-[10px] border border-line bg-surface px-3 py-2 text-xs shadow-lg">
+      <p className="mb-1 flex items-baseline justify-between gap-4 font-semibold text-ink">
+        <span className="min-w-0 truncate">{cleanKey(row.key)}</span>
+        <span className="num whitespace-nowrap">{formatCurrency(sum)}</span>
+      </p>
+      {REAL_LAYERS.filter((l) => row[l.key] > 0).map((l) => (
+        <p key={l.key} className="flex items-center justify-between gap-4 text-ink-2">
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: layerBackground(l) }} />{t(l.label)}</span>
+          <span className="num whitespace-nowrap font-medium text-ink">{formatCurrency(row[l.key])}
+            <span className="ml-1.5 inline-block w-9 text-right font-normal text-muted">{sum > 0 ? pct(row[l.key] / sum) : ""}</span></span>
+        </p>
+      ))}
+    </div>
+  );
+}
 
 /** Tajada de pastel (r0 = 0) o de anillo entre los ángulos a0 y a1, en radianes desde las 12 y en el sentido del reloj. */
 function slicePath(r0: number, r1: number, a0: number, a1: number) {
@@ -58,11 +128,15 @@ function slicePath(r0: number, r1: number, a0: number, a1: number) {
 }
 
 /** Pastel o anillo: las tajadas mayores con su color y el resto junto. El centro del anillo lleva el total. */
-function Wheel({ rows, whole, picked, pick, ring, label }: BoardProps & { ring: boolean; label: string }) {
+function Wheel({ rows, whole, picked, pick, hover, ring, label }: BoardProps & { ring: boolean; label: string }) {
   const t = useT();
+  const id = useId().replace(/:/g, "");
   const head = rows.slice(0, SLICES), tail = rows.slice(SLICES);
   const rest = tail.reduce((n, r) => n + total(r), 0);
-  const parts = [...head.map((r, i) => ({ key: r.key as string | null, value: total(r), color: CAT(i), dark: i >= 3 })), ...(rest > 0 ? [{ key: null, value: rest, color: CAT(SLICES), dark: true }] : [])];
+  // «Las demás» también dice de qué está hecha: la suma de las capas de las filas que junta.
+  const others: Row = { dimension: rows[0]?.dimension ?? "", key: t("Las demás"), invoiced: 0, backlog: 0, opportunities: 0, projected: 0 };
+  for (const r of tail) for (const l of REAL_LAYERS) others[l.key] += r[l.key];
+  const parts = [...head.map((r, i) => ({ key: r.key as string | null, row: r, value: total(r), color: CAT(i), dark: i >= 3 })), ...(rest > 0 ? [{ key: null, row: others, value: rest, color: CAT(SLICES), dark: true }] : [])];
   const r0 = ring ? 58 : 0, r1 = 100, gap = parts.length > 1 ? (ring ? 0.035 : 0.014) : 0;
   let a = 0;
   const drawn = parts.map((p) => {
@@ -76,17 +150,24 @@ function Wheel({ rows, whole, picked, pick, ring, label }: BoardProps & { ring: 
   });
   return (
     <svg viewBox="-112 -112 224 224" className="sala-rueda mx-auto block w-full max-w-[13.5rem] flex-none" role="img" aria-label={label}>
-      {drawn.map((p) => {
-        const on = picked === p.key, dim = Boolean(picked) && !on;
-        return (
-          <g key={p.key ?? "resto"} className={p.key ? "tajada" : undefined} opacity={dim ? 0.35 : 1} onClick={p.key ? () => pick(p.key!) : undefined}>
-            <path d={p.d} fill={p.color} fillRule="evenodd" />
-            {p.share >= 0.08 && parts.length > 1 && (
-              <text x={(ring ? (r0 + r1) / 2 : 62) * Math.sin(p.mid)} y={-(ring ? (r0 + r1) / 2 : 62) * Math.cos(p.mid) + 4} textAnchor="middle" className={p.dark ? "rotulo claro" : "rotulo"}>{pct(p.share)}</text>
-            )}
-          </g>
-        );
-      })}
+      {/* La rueda se descubre girando desde las 12, como la aguja de un reloj: un barrido sobre todas las tajadas. */}
+      <mask id={`${id}-barrido`} maskUnits="userSpaceOnUse" x={-112} y={-112} width={224} height={224}>
+        <circle r={56} fill="none" stroke="#fff" strokeWidth={112} pathLength={1} transform="rotate(-90)" className="sala-barrido" />
+      </mask>
+      <g mask={`url(#${id}-barrido)`}>
+        {drawn.map((p) => {
+          const on = picked === p.key, dim = Boolean(picked) && !on;
+          const { onFocus: _f, onBlur: _b, ...mouse } = hover(p.row);
+          return (
+            <g key={p.key ?? "resto"} className={p.key ? "tajada" : undefined} opacity={dim ? 0.35 : 1} onClick={p.key ? () => pick(p.key!) : undefined} {...mouse}>
+              <path d={p.d} fill={p.color} fillRule="evenodd" />
+              {p.share >= 0.08 && parts.length > 1 && (
+                <text x={(ring ? (r0 + r1) / 2 : 62) * Math.sin(p.mid)} y={-(ring ? (r0 + r1) / 2 : 62) * Math.cos(p.mid) + 4} textAnchor="middle" className={p.dark ? "rotulo claro" : "rotulo"}>{pct(p.share)}</text>
+              )}
+            </g>
+          );
+        })}
+      </g>
       {ring && (
         <>
           <circle r={r0 - 5} className="centro" />
@@ -100,27 +181,31 @@ function Wheel({ rows, whole, picked, pick, ring, label }: BoardProps & { ring: 
 }
 
 /** Fila de un tablero: nombre, cifra y participación, con la barra que elija el tablero. */
-function RowButton({ r, whole, picked, pick, lead, bar }: Omit<BoardProps, "rows"> & { r: Row; lead: ReactNode; bar: ReactNode }) {
+function RowButton({ r, whole, picked, pick, hover, lead, bar }: Omit<BoardProps, "rows"> & { r: Row; lead: ReactNode; bar: ReactNode }) {
   const t = useT();
   const on = picked === r.key, sum = total(r);
   return (
     <li>
-      <button type="button" aria-pressed={on} onClick={() => pick(r.key)} title={tip(r, t)}
+      <button type="button" aria-pressed={on} onClick={() => pick(r.key)} {...hover(r)}
         className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-lg px-2 py-1.5 text-left transition-opacity hover:bg-[color-mix(in_srgb,var(--brand)_8%,transparent)] ${picked && !on ? "opacity-45" : ""}`}>
         {lead}
         <span className="truncate text-sm">{cleanKey(r.key)}</span>
         <span className="num whitespace-nowrap text-sm font-medium">{formatCompactCurrency(sum)}
           <span className="ml-1.5 inline-block w-9 text-right text-xs font-normal text-muted">{whole > 0 ? pct(sum / whole) : ""}</span></span>
         <span className="col-span-2 col-start-2">{bar}</span>
+        <span className="sr-only">{layersText(r, t)}</span>
       </button>
     </li>
   );
 }
 
 /** Las capas de la fila (facturado, pedidos, oportunidades, proyección), a escala de la fila mayor. */
-const LayersBar = ({ r, max }: { r: Row; max: number }) => (
-  <span className="sala-capas relative flex h-2.5 gap-[2px] overflow-hidden rounded-full" style={{ background: "var(--pista, transparent)" }} aria-hidden>
-    {REAL_LAYERS.map((l) => (r[l.key] > 0 ? <span key={l.key} className="h-full" style={{ width: `${(r[l.key] / max) * 100}%`, background: layerBackground(l) }} /> : null))}
+const LayersBar = ({ r, max, i }: { r: Row; max: number; i: number }) => (
+  <span className="sala-capas relative block h-2.5 overflow-hidden rounded-full" style={{ background: "var(--pista, transparent)" }} aria-hidden>
+    {/* Las capas avanzan desde la izquierda, una fila tras otra (hasta la décima: de ahí en adelante, juntas). */}
+    <span className="sala-avanza flex h-full gap-[2px]" style={{ "--i": Math.min(i, 10) } as React.CSSProperties}>
+      {REAL_LAYERS.map((l) => (r[l.key] > 0 ? <span key={l.key} className="h-full" style={{ width: `${(r[l.key] / max) * 100}%`, background: layerBackground(l) }} /> : null))}
+    </span>
   </span>
 );
 
@@ -132,8 +217,8 @@ function WheelBoard(p: BoardProps & { ring: boolean; label: string }) {
       <Wheel {...p} />
       <ul className="scroll-lista -mx-2 max-h-60 min-w-0 flex-1 space-y-0.5 self-stretch overflow-y-auto" aria-label={p.label}>
         {p.rows.map((r, i) => (
-          <RowButton key={r.key} r={r} whole={p.whole} picked={p.picked} pick={p.pick}
-            lead={<span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: CAT(i) }} aria-hidden />} bar={<LayersBar r={r} max={max} />} />
+          <RowButton key={r.key} r={r} whole={p.whole} picked={p.picked} pick={p.pick} hover={p.hover}
+            lead={<span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: CAT(i) }} aria-hidden />} bar={<LayersBar r={r} max={max} i={i} />} />
         ))}
       </ul>
     </div>
@@ -141,13 +226,13 @@ function WheelBoard(p: BoardProps & { ring: boolean; label: string }) {
 }
 
 /** Clasificación: del mayor al menor, con su puesto y sus capas. */
-function RankBoard({ rows, whole, picked, pick, label }: BoardProps & { label: string }) {
+function RankBoard({ rows, whole, picked, pick, hover, label }: BoardProps & { label: string }) {
   const max = Math.max(1, ...rows.map(total));
   return (
     <ul className="scroll-lista -mx-2 max-h-72 space-y-0.5 overflow-y-auto" aria-label={label}>
       {rows.map((r, i) => (
-        <RowButton key={r.key} r={r} whole={whole} picked={picked} pick={pick}
-          lead={<span className="num w-5 text-right text-xs text-muted" aria-hidden>{i + 1}</span>} bar={<LayersBar r={r} max={max} />} />
+        <RowButton key={r.key} r={r} whole={whole} picked={picked} pick={pick} hover={hover}
+          lead={<span className="num w-5 text-right text-xs text-muted" aria-hidden>{i + 1}</span>} bar={<LayersBar r={r} max={max} i={i} />} />
       ))}
     </ul>
   );
@@ -193,6 +278,7 @@ export function ForecastBoards({ data, filters }: { data: Row[]; filters: Screen
   const t = useT();
   const { set, busy } = useFilterNav();
   const headline = useHeadline();
+  const summary = useRowSummary();
   const boards = BOARDS.map((b) => ({ ...b, rows: data.filter((r) => r.dimension === b.dimension && total(r) > 0).sort((a, c) => total(c) - total(a)) }))
     .filter((b) => b.rows.length > 0);
   if (!boards.length) return null;
@@ -207,7 +293,7 @@ export function ForecastBoards({ data, filters }: { data: Row[]; filters: Screen
       {boards.map((b) => {
         const picked = filters[b.filter];
         const whole = b.rows.reduce((n, r) => n + total(r), 0);
-        const props = { rows: b.rows, whole, picked, pick: (key: string) => set({ [b.filter]: picked === key ? null : key }), label: t(b.title) };
+        const props = { rows: b.rows, whole, picked, pick: (key: string) => set({ [b.filter]: picked === key ? null : key }), hover: summary.hover, label: t(b.title) };
         const say = headline(b.dimension, b.rows, whole);
         return (
           <section key={b.dimension} className={`glass min-w-0 p-5 ${span(b)}`} aria-label={t(b.title)} data-tablero={b.kind}>
@@ -216,11 +302,15 @@ export function ForecastBoards({ data, filters }: { data: Row[]; filters: Screen
               <p className="shrink-0 text-xs text-muted">{t("Toca para filtrar")}</p>
             </div>
             {say && <p className="sala-frase mb-3 mt-1.5 text-sm" data-testid="frase-del-tablero">{say}</p>}
-            {b.kind === "pie" || b.kind === "ring" ? <WheelBoard {...props} ring={b.kind === "ring"} />
-              : <RankBoard {...props} />}
+            {/* Cada tablero espera a entrar en pantalla para dibujarse. */}
+            <AlVer>
+              {b.kind === "pie" || b.kind === "ring" ? <WheelBoard {...props} ring={b.kind === "ring"} />
+                : <RankBoard {...props} />}
+            </AlVer>
           </section>
         );
       })}
+      <RowSummary row={summary.row} card={summary.card} />
     </div>
   );
 }

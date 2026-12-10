@@ -732,6 +732,7 @@ export const UI_EN: Record<string, string> = {
   "Frente al promedio de los días": "Versus the average of days",
   "Nuevo": "New",
   "Toca para quitar el filtro": "Tap to remove the filter",
+  "Las demás": "The rest",
   "Toca para filtrar": "Tap to filter",
   "Cliente en dólares en SAP: todo se muestra en USD. El saldo de cartera es lo pendiente de sus facturas abiertas; los pedidos y entregas abiertos, su saldo por entregar o facturar.": "Customer in dollars in SAP: everything is shown in USD. The receivables balance is what is pending on its open invoices; open orders and deliveries, their balance still to deliver or invoice.",
   "Hay documentos abiertos en pesos que no entran en estas cifras:": "There are open documents in pesos not included in these figures:",

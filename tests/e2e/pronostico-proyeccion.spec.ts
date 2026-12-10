@@ -80,7 +80,28 @@ test.describe("proyección estadística del pronóstico", () => {
     await expect(seccion.getByRole("columnheader", { name: "Proyección estadística" })).toBeVisible();
     // En el tablero por canal, Distribución trae la proyección; al tocar un vendedor, el detalle lo abre en sus clientes.
     const tableros = page.getByTestId("tableros-pronostico");
-    await expect(tableros.getByRole("region", { name: "Pronóstico por canal" }).getByRole("button", { name: /Canal Distribución/ })).toHaveAttribute("title", /Proyección estadística/);
+    // El resumen de la fila sale con el cursor en cualquier parte de ella (el nombre, la cifra o la barra de capas),
+    // pegado al cursor, y se quita al salir. También sale sobre la tajada del pastel.
+    const canal = tableros.getByRole("region", { name: "Pronóstico por canal" });
+    const fila = canal.getByRole("button", { name: /Canal Distribución/ });
+    const resumen = page.getByTestId("resumen-de-fila");
+    await fila.scrollIntoViewIfNeeded();
+    const caja = (await fila.boundingBox())!;
+    for (const [fx, fy] of [[0.15, 0.3], [0.9, 0.3], [0.5, 0.85]]) {
+      await page.mouse.move(caja.x + caja.width * fx, caja.y + caja.height * fy);
+      await expect(resumen).toBeVisible();
+      await expect(resumen).toContainText("Canal Distribución");
+      await expect(resumen).toContainText("Proyección estadística");
+      const tarjeta = (await resumen.boundingBox())!;
+      expect(Math.abs(tarjeta.y - (caja.y + caja.height * fy))).toBeLessThan(tarjeta.height + 40);
+    }
+    await page.mouse.move(2, 2);
+    await expect(resumen).toHaveCount(0);
+    await canal.locator("svg.sala-rueda .tajada").first().hover();
+    await expect(resumen).toContainText(/Canal \S+/);
+    await expect(resumen).toContainText(/Oportunidades|Pedidos y entregas abiertos|Facturado/);
+    await page.mouse.move(2, 2);
+    await expect(resumen).toHaveCount(0);
     await page.getByTestId("filtros-pronostico").getByLabel("Canal", { exact: true }).selectOption("Canal Distribución");
     await expect(page).toHaveURL(/canal=Canal/);
     await tableros.getByRole("region", { name: "Pronóstico por vendedor" }).getByRole("button", { name: /LUIS DEMO/ }).click();
