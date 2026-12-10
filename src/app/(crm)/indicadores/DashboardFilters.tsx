@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PERIODS } from "@/lib/periods";
 import { useT } from "@/lib/i18n/client";
@@ -20,6 +21,19 @@ export function DashboardFilters({ period, from, to, owner, market, currency, us
     Object.entries(patch).forEach(([k, v]) => (v ? qs.set(k, v) : qs.delete(k)));
     router.push(`${pathname}?${qs}`);
   };
+  // Fechas del periodo personalizado. Se guardan aquí mientras se escriben y solo se aplican cuando las dos forman un
+  // rango válido: si una fecha queda del otro lado de la otra (elegir «hasta» noviembre de 2025 con «desde» en enero de
+  // 2026), la otra se mueve con ella en vez de perderse el periodo. Un año a medio escribir (0002, 0020…) no se aplica.
+  const [range, setRange] = useState({ desde: from, hasta: to, key: `${from}|${to}` });
+  if (range.key !== `${from}|${to}`) setRange({ desde: from, hasta: to, key: `${from}|${to}` });
+  const pickDate = (which: "desde" | "hasta", value: string) => {
+    const next = { ...range, [which]: value };
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2000-01-01") {
+      if (next.desde > next.hasta) next[which === "desde" ? "hasta" : "desde"] = value;
+      setRange(next);
+      if (next.desde !== from || next.hasta !== to) set({ desde: next.desde, hasta: next.hasta });
+    } else setRange(next);
+  };
   const shown = useCurrency(currency);
   // Los tableros cambian de una vez, sin esperar al servidor, y la moneda se recuerda para la próxima visita.
   const pickCurrency = (next: Currency) => {
@@ -34,8 +48,8 @@ export function DashboardFilters({ period, from, to, owner, market, currency, us
       </select>
       {period === "custom" && (
         <>
-          <input type="date" aria-label="Desde" className="input w-auto" defaultValue={from} onChange={(e) => e.target.value && set({ desde: e.target.value })} />
-          <input type="date" aria-label="Hasta" className="input w-auto" defaultValue={to} onChange={(e) => e.target.value && set({ hasta: e.target.value })} />
+          <input type="date" aria-label="Desde" className="input w-auto" value={range.desde} min="2000-01-01" onChange={(e) => pickDate("desde", e.target.value)} />
+          <input type="date" aria-label="Hasta" className="input w-auto" value={range.hasta} min="2000-01-01" onChange={(e) => pickDate("hasta", e.target.value)} />
         </>
       )}
       {canPickOwner && (

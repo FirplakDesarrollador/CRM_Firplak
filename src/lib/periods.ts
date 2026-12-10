@@ -13,7 +13,8 @@ export const PERIODS: Record<string, string> = {
 export function resolvePeriod(period: string, from?: string, to?: string): { from: string; to: string; period: string } {
   const today = todayISO();
   const iso = /^\d{4}-\d{2}-\d{2}$/;
-  if (period === "custom" && from && to && iso.test(from) && iso.test(to) && from <= to) return { from, to, period };
+  // Un rango al revés se lee en orden, en vez de caer al año en curso y sacar a la persona del periodo personalizado.
+  if (period === "custom" && from && to && iso.test(from) && iso.test(to)) return from <= to ? { from, to, period } : { from: to, to: from, period };
   if (period === "last_month") {
     const [y, m] = today.split("-").map(Number);
     const start = new Date(Date.UTC(y, m - 2, 1));

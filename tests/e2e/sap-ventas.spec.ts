@@ -347,6 +347,27 @@ test.describe("ventas reales de SAP", () => {
     await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
   });
 
+  test("el periodo personalizado no se pierde al elegir primero una fecha final anterior al inicio", async ({ browser }) => {
+    subirVentas();
+    const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
+    await page.goto("/indicadores");
+    await page.getByLabel("Periodo", { exact: true }).selectOption("custom");
+    await expect(page.getByLabel("Desde")).toBeVisible();
+    // «Hasta» noviembre del año pasado, con «Desde» todavía en enero de este año: el inicio se mueve con ella.
+    const y = new Date().getFullYear() - 1;
+    await page.getByLabel("Hasta").fill(`${y}-11-30`);
+    await expect(page).toHaveURL(new RegExp(`desde=${y}-11-30&hasta=${y}-11-30`));
+    await expect(page.getByLabel("Periodo", { exact: true })).toHaveValue("custom");
+    await page.getByLabel("Desde").fill(`${y}-11-01`);
+    await expect(page).toHaveURL(new RegExp(`desde=${y}-11-01&hasta=${y}-11-30`));
+    await expect(page.getByLabel("Desde")).toHaveValue(`${y}-11-01`);
+    await expect(page.getByLabel("Hasta")).toHaveValue(`${y}-11-30`);
+    // Un enlace con las fechas al revés también se lee en orden.
+    await page.goto(`/indicadores?periodo=custom&desde=${y}-11-30&hasta=${y}-11-01`);
+    await expect(page.getByLabel("Periodo", { exact: true })).toHaveValue("custom");
+    await expect(page.getByLabel("Desde")).toHaveValue(`${y}-11-01`);
+  });
+
   test("en el celular, al filtrar o quitar un filtro el tablero que se toca no se mueve de su sitio", async ({ browser }) => {
     subirVentas();
     // Un teléfono: los tableros van uno debajo del otro, y al filtrar cambian de alto los de arriba.
