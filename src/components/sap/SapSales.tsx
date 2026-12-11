@@ -1,7 +1,8 @@
 import { ColumnChart } from "@/components/dashboard/Charts";
 import { Tr } from "@/components/ui/Tr";
 import { createClient } from "@/lib/supabase/server";
-import { formatCompactCurrency, formatCurrency, formatMonth } from "@/lib/format";
+import { TrendingDown, TrendingUp, Minus } from "lucide-react";
+import { formatCompactCurrency, formatCurrency, formatMonth, formatNumber } from "@/lib/format";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { loadCustomerHealth, loadSalesSummary, type SalesMarket } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
@@ -28,6 +29,10 @@ export async function SapAccountSales({ accountId }: { accountId: string }) {
   if (!rows.length) return null;
   const total = rows.reduce((sum, r) => sum + r.amount, 0);
   const branches = Math.max(...rows.map((r) => r.branches));
+  // El mes en curso va a medias: no entra en la tendencia.
+  const partialLast = rows[rows.length - 1].month.slice(0, 7) === new Date().toISOString().slice(0, 7);
+  const direction = salesDirection(rows.slice(0, partialLast ? -1 : undefined).map((r) => Math.max(0, r.amount)));
+  const DirIcon = direction === null ? null : direction.kind === "up" ? TrendingUp : direction.kind === "down" ? TrendingDown : Minus;
   return (
     <section className="card overflow-hidden">
       <div className="card-header flex-wrap gap-2">
@@ -35,8 +40,32 @@ export async function SapAccountSales({ accountId }: { accountId: string }) {
         <span className="text-sm"><span className="num font-medium">{formatCurrency(total)}</span>{branches > 1 && <span className="text-muted"> · {t("suma de")} {branches} {t("sucursales")}</span>}</span>
       </div>
       <div className="p-4">
-        <ColumnChart format={formatCompactCurrency} items={rows.map((r) => ({ key: r.month, label: formatMonth(r.month, locale), value: Math.max(0, r.amount) }))} />
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          {direction && DirIcon && (
+            <span className={`badge ${direction.kind === "up" ? "badge-success" : direction.kind === "down" ? "badge-danger" : ""} gap-1`} data-testid="tendencia-ventas"
+              title={t("Promedio de los últimos 3 meses completos frente a los 3 anteriores")}>
+              <DirIcon size={13} aria-hidden /> {t(direction.kind === "up" ? "Tendencia al alza" : direction.kind === "down" ? "Tendencia a la baja" : "Tendencia estable")}
+              {direction.kind !== "flat" && <span className="num">{direction.pct > 0 ? "+" : "−"}{formatNumber(Math.abs(Math.round(direction.pct)))} %</span>}
+            </span>
+          )}
+          <span><Tr>Cifras sobre cada mes en millones de pesos, sin IVA.</Tr></span>
+        </div>
+        <ColumnChart format={formatCompactCurrency} barLabel={(v) => formatNumber(Math.round(v / 1e6))}
+          trend={{ label: t("Media móvil de 3 meses"), average: t("Promedio del periodo"), skipLast: partialLast }} items={rows.map((r) => ({ key: r.month, label: formatMonth(r.month, locale), value: Math.max(0, r.amount) }))} />
       </div>
     </section>
   );
+}
+
+/**
+ * Hacia dónde van las ventas: promedio de los tres últimos meses completos frente al de los tres anteriores.
+ * Nulo con menos de seis meses o sin ventas en la base de comparación; dentro de ±5 % se considera estable.
+ */
+function salesDirection(values: number[]): { kind: "up" | "down" | "flat"; pct: number } | null {
+  if (values.length < 6) return null;
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  const before = mean(values.slice(-6, -3));
+  if (before <= 0) return null;
+  const pct = (mean(values.slice(-3)) / before - 1) * 100;
+  return { kind: pct > 5 ? "up" : pct < -5 ? "down" : "flat", pct };
 }

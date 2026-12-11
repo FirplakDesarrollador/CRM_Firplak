@@ -108,6 +108,12 @@ test.describe("SAP en dólares", () => {
       await page.getByRole("tab", { name: "SAP" }).click();
       await expect(page.getByTestId("sap-en-dolares")).toHaveCount(0);
       await expect(page.getByText("Saldo de cartera").locator("xpath=following-sibling::p")).toHaveText("$186,400,000");
+      // Cada documento dice su tipo de pedido y su persona de contacto (en constructores, el proyecto).
+      const entrega = page.getByRole("row").filter({ hasText: "52301" });
+      await expect(entrega.getByTestId("doc-tipo")).toHaveText("Reposición");
+      await expect(entrega.getByTestId("doc-contacto")).toHaveText("COMPRAS CASA VIVA");
+      await expect(page.getByRole("row").filter({ hasText: "41210" }).getByTestId("doc-tipo")).toHaveText("Normal");
+      await expect(page.getByRole("row").filter({ hasText: "87240" }).getByTestId("doc-contacto")).toHaveText("COMPRAS CASA VIVA");
     } finally {
       await elegirOrigen(page, /Consulta en vivo/).catch(() => {});
       await codigoSap(page, "").catch(() => {});

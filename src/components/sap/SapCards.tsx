@@ -88,7 +88,7 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
           <h3 className="mb-2 text-sm font-semibold"><Tr>Pedidos de venta abiertos</Tr> <span className="badge">{orders.length}</span></h3>
           {orders.length === 0 ? <p className="text-sm text-muted"><Tr>Sin pedidos abiertos.</Tr></p> : (
             <table className="table">
-              <thead><tr><th>N.º</th><th><Tr>Fecha</Tr></th><th><Tr>Próximo despacho</Tr></th><th><Tr>OC cliente</Tr></th><th className="text-right"><Tr>Total sin IVA</Tr></th><th className="text-right"><Tr>Total con IVA</Tr></th></tr></thead>
+              <thead><tr><th>N.º</th><th><Tr>Fecha</Tr></th><th><Tr>Próximo despacho</Tr></th><th><Tr>OC cliente</Tr></th><th><Tr>Tipo de pedido</Tr></th><th><Tr>Persona de contacto</Tr></th><th className="text-right"><Tr>Total sin IVA</Tr></th><th className="text-right"><Tr>Total con IVA</Tr></th></tr></thead>
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.DocEntry}>
@@ -96,6 +96,7 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
                     <td className="whitespace-nowrap"><Fmt date={o.DocDate.slice(0, 10)} /></td>
                     <td className="whitespace-nowrap"><Fmt date={(o.NextShipDate ?? o.DocDueDate).slice(0, 10)} /></td>
                     <td>{o.NumAtCard ?? "—"}</td>
+                    <DocContext doc={o} />
                     <Totals doc={o} currency={currency} />
                   </tr>
                 ))}
@@ -107,13 +108,14 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
           <h3 className="mb-2 text-sm font-semibold"><Tr>Entregas sin facturar</Tr> <span className="badge">{deliveries.length}</span></h3>
           {deliveries.length === 0 ? <p className="text-sm text-muted"><Tr>Sin entregas pendientes de facturar.</Tr></p> : (
             <table className="table">
-              <thead><tr><th>N.º</th><th><Tr>Fecha</Tr></th><th><Tr>OC cliente</Tr></th><th className="text-right"><Tr>Total sin IVA</Tr></th><th className="text-right"><Tr>Total con IVA</Tr></th></tr></thead>
+              <thead><tr><th>N.º</th><th><Tr>Fecha</Tr></th><th><Tr>OC cliente</Tr></th><th><Tr>Tipo de pedido</Tr></th><th><Tr>Persona de contacto</Tr></th><th className="text-right"><Tr>Total sin IVA</Tr></th><th className="text-right"><Tr>Total con IVA</Tr></th></tr></thead>
               <tbody>
                 {deliveries.map((d) => (
                   <tr key={d.DocEntry}>
                     <td className="num"><SapDocLines kind="delivery" docNum={d.DocNum} lines={d.Items ?? []} usd={currency === "USD" && d.DocCurrency === "USD"} /></td>
                     <td className="whitespace-nowrap"><Fmt date={d.DocDate.slice(0, 10)} /></td>
                     <td>{d.NumAtCard ?? "—"}</td>
+                    <DocContext doc={d} />
                     <Totals doc={d} currency={currency} />
                   </tr>
                 ))}
@@ -125,7 +127,7 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
           <h3 className="mb-2 text-sm font-semibold"><Tr>Facturas abiertas y recientes</Tr> <span className="badge">{invoices.length}</span></h3>
           {invoices.length === 0 ? <p className="text-sm text-muted"><Tr>Sin facturas.</Tr></p> : (
             <table className="table">
-              <thead><tr><th>N.º</th><th><Tr>Fecha</Tr></th><th><Tr>Vence</Tr></th><th className="text-right"><Tr>Total sin IVA</Tr></th><th className="text-right"><Tr>Total con IVA</Tr></th><th className="text-right"><Tr>Pendiente</Tr></th><th><Tr>Estado</Tr></th></tr></thead>
+              <thead><tr><th>N.º</th><th><Tr>Fecha</Tr></th><th><Tr>Vence</Tr></th><th><Tr>Tipo de pedido</Tr></th><th><Tr>Persona de contacto</Tr></th><th className="text-right"><Tr>Total sin IVA</Tr></th><th className="text-right"><Tr>Total con IVA</Tr></th><th className="text-right"><Tr>Pendiente</Tr></th><th><Tr>Estado</Tr></th></tr></thead>
               <tbody>
                 {invoices.map((i) => {
                   const s = invoiceStatus(i, undefined, currency);
@@ -135,6 +137,7 @@ export async function SapAccountCard({ cardCode }: { cardCode: string | null }) 
                       <td className="num"><SapDocLines kind="invoice" docNum={i.DocNum} lines={i.Items ?? []} usd={currency === "USD" && i.DocCurrency === "USD"} /></td>
                       <td className="whitespace-nowrap"><Fmt date={i.DocDate.slice(0, 10)} /></td>
                       <td className="whitespace-nowrap"><Fmt date={i.DocDueDate.slice(0, 10)} /></td>
+                      <DocContext doc={i} />
                       <Totals doc={i} currency={currency} />
                       <td className="num whitespace-nowrap text-right">{own ? money(s.pending) : `${formatCurrency(s.pending)} COP`}</td>
                       <td><span className={`badge ${s.overdue ? "badge-danger" : s.open ? "badge-warning" : "badge-success"}`}>{t(s.overdue ? "Vencida" : s.open ? "Pendiente" : "Pagada")}</span></td>
@@ -219,5 +222,15 @@ export async function SapProductCard({ itemCode }: { itemCode: string | null }) 
         </div>
       </div>
     </section>
+  );
+}
+
+/** Tipo de pedido y persona de contacto de un documento: en constructores, el contacto dice de qué proyecto es. */
+function DocContext({ doc }: { doc: SapDocument }) {
+  return (
+    <>
+      <td className="whitespace-nowrap" data-testid="doc-tipo">{doc.OrderType || "—"}</td>
+      <td className="min-w-40 max-w-64" data-testid="doc-contacto">{doc.ContactPerson || "—"}</td>
+    </>
   );
 }

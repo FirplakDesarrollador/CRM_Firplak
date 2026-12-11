@@ -137,7 +137,7 @@ const q = (path, params) => `${path}?${Object.entries(params).map(([k, v]) => `$
 const SOCIO = "CardCode,CardName,FederalTaxID,Phone1,EmailAddress,CurrentAccountBalance,OpenOrdersBalance,OpenDeliveryNotesBalance,CreditLimit,Currency";
 // «PaidToDate» solo existe en las facturas: SAP rechaza la consulta de pedidos si se le pide.
 // «DocTotalFc» y «VatSumFc» son el total y el IVA en la moneda del documento (los clientes del exterior, en dólares).
-const CAMPOS_DOC = "DocEntry,DocNum,DocDate,DocDueDate,DocTotal,DocTotalFc,VatSumFc,DocCurrency,DocumentStatus,Cancelled,NumAtCard";
+const CAMPOS_DOC = "DocEntry,DocNum,DocDate,DocDueDate,DocTotal,DocTotalFc,VatSumFc,DocCurrency,DocumentStatus,Cancelled,NumAtCard,U_TipoPedidos,ContactPersonCode";
 const MAX_DOCS = 500;
 const documento = (extra = "") => ({ $select: CAMPOS_DOC + extra, $orderby: "DocDate desc", $top: "10" });
 const ARTICULO = "ItemCode,ItemName,QuantityOnStock,QuantityOrderedByCustomers,QuantityOrderedFromVendors,SalesUnit,ItemPrices,ItemWarehouseInfoCollection";
@@ -237,10 +237,32 @@ const conLineas = (docs, conAbierto = false) => docs.map(({ DocumentLines, ...d 
   return i < MAX_DOCS_CON_LINEAS ? { ...doc, Items: lineasDeDocumento({ DocumentLines }) } : doc;
 });
 
+/**
+ * Nombres de los tipos de pedido (tabla de usuario de SAP a la que apunta «U_TipoPedidos»). Se lee una vez por
+ * sesión; si la tabla no se puede leer, los documentos quedan con el código.
+ */
+const TIPOS_DE_PEDIDO = new WeakMap();
+function tiposDePedido(sap) {
+  if (!TIPOS_DE_PEDIDO.has(sap)) {
+    TIPOS_DE_PEDIDO.set(sap, sap.lista("U_FIR_TIPOPEDIDOS").then((filas) => new Map(filas.map((r) => [String(r.Code), String(r.Name ?? r.Code).trim()])), () => new Map()));
+  }
+  return TIPOS_DE_PEDIDO.get(sap);
+}
+
 /** Cartera, pedidos abiertos con sus líneas, entregas sin facturar y facturas de un cliente. Nulo si el código no existe en SAP. */
 async function cliente(sap, codigo) {
-  const partner = await sap.get(`BusinessPartners(${encodeURIComponent(comillas(codigo))})?$select=${SOCIO}`);
-  if (!partner) return null;
+  const socio = await sap.get(`BusinessPartners(${encodeURIComponent(comillas(codigo))})?$select=${SOCIO},ContactEmployees`);
+  if (!socio) return null;
+  const { ContactEmployees, ...partner } = socio;
+  // Cada documento dice su tipo de pedido (normal, muestra, reposición…) y su persona de contacto, que en
+  // constructores suele ser el nombre del proyecto.
+  const tipos = await tiposDePedido(sap);
+  const contactos = new Map((ContactEmployees ?? []).map((p) => [p.InternalCode, String(p.Name ?? "").trim()]));
+  const etiquetar = ({ U_TipoPedidos, ContactPersonCode, ...d }) => ({
+    ...d,
+    OrderType: U_TipoPedidos == null || U_TipoPedidos === "" ? null : tipos.get(String(U_TipoPedidos)) ?? String(U_TipoPedidos),
+    ContactPerson: contactos.get(ContactPersonCode) || null,
+  });
   const c = comillas(codigo);
   const todos = { $select: `${CAMPOS_DOC},VatSum`, $orderby: "DocDate desc" };
   // Todos los pedidos abiertos, con sus líneas (cada pedido puede despacharse en varias fechas).
@@ -249,7 +271,7 @@ async function cliente(sap, codigo) {
   const orders = pedidos.map(({ DocumentLines, ...p }) => {
     const Lines = lineasDePedido({ ...p, DocumentLines }, terminado);
     const pendientes = Lines.filter((l) => l.Open && l.ShipDate).map((l) => l.ShipDate).sort();
-    return { ...enMonedaDelDocumento(p, DocumentLines, true), NextShipDate: pendientes[0] ?? null, Lines };
+    return { ...enMonedaDelDocumento(etiquetar(p), DocumentLines, true), NextShipDate: pendientes[0] ?? null, Lines };
   });
   // Entregas hechas que todavía no se facturan.
   const deliveries = await sap.lista(q("DeliveryNotes", { ...todos, $select: `${CAMPOS_DOC},VatSum,DocumentLines`, $filter: `CardCode eq ${c} and DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO'` }));
@@ -258,7 +280,7 @@ async function cliente(sap, codigo) {
   const recientes = await sap.get(q("Invoices", { $filter: `CardCode eq ${c} and Cancelled eq 'tNO'`, ...documento(",VatSum,PaidToDate,PaidToDateFC,DocumentLines") }));
   const porEntrada = new Map([...abiertas, ...(recientes?.value ?? [])].map((d) => [d.DocEntry, d]));
   const invoices = [...porEntrada.values()].sort((a, b) => String(b.DocDate).localeCompare(String(a.DocDate)));
-  return { partner, orders, deliveries: conLineas(deliveries.slice(0, MAX_DOCS), true), invoices: conLineas(invoices.slice(0, MAX_DOCS)) };
+  return { partner, orders, deliveries: conLineas(deliveries.slice(0, MAX_DOCS).map(etiquetar), true), invoices: conLineas(invoices.slice(0, MAX_DOCS).map(etiquetar)) };
 }
 
 /**
@@ -576,7 +598,7 @@ async function campos(palabras) {
       log(`${donde}: ${vistos.length} de ${filas.length} campos de usuario${texto ? ` con «${texto}»` : ""}`);
       for (const f of vistos) {
         const valores = (f.ValidValuesMD ?? []).map((v) => `${v.Value}=${v.Description}`).join(" | ");
-        log(`  U_${f.Name} · ${f.Description ?? ""}${valores ? ` · valores: ${valores}` : ""}`);
+        log(`  U_${f.Name} · ${f.Description ?? ""}${f.LinkedTable ? ` · tabla: @${f.LinkedTable}` : ""}${valores ? ` · valores: ${valores}` : ""}`);
       }
     }
   } finally {

@@ -21,6 +21,8 @@ export type SapDocument = {
   /** Solo documentos en moneda extranjera: total, IVA y pagado en la moneda del documento, y su saldo abierto (pedidos y entregas). */
   DocTotalFc?: number; VatSumFc?: number; PaidToDateFC?: number; OpenFc?: number;
   DocCurrency?: string; DocumentStatus: string; Cancelled?: string; NumAtCard?: string | null;
+  /** Traídos por el agente: tipo de pedido (normal, muestra, reposición…) y persona de contacto del documento (en constructores, el proyecto). */
+  OrderType?: string | null; ContactPerson?: string | null;
   /** Solo pedidos traídos por el agente: próxima fecha de despacho pendiente y líneas. */
   NextShipDate?: string | null; Lines?: SapOrderLine[];
   /** Solo entregas y facturas traídas por el agente (las más recientes de cada lista): sus líneas. */

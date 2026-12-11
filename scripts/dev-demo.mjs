@@ -479,8 +479,15 @@ const partners = {
   C20009: { CardCode: 'C20009', CardName: 'CARIBBEAN HOME SUPPLY DEMO INC', FederalTaxID: '444444999', Phone1: '18765550100', EmailAddress: 'ap@caribbeanhome.example',
     CurrentAccountBalance: 292000000, OpenOrdersBalance: 0, OpenDeliveryNotesBalance: 0, CreditLimit: 150000, Currency: 'USD' },
 };
+// Personas de contacto de cada socio de negocio (los documentos guardan su código interno).
+const sapContacts = {
+  C20001: [{ InternalCode: 2101, Name: 'COMPRAS CASA VIVA' }],
+  C20002: [{ InternalCode: 2201, Name: 'PROYECTO TORRE 1' }, { InternalCode: 2202, Name: 'PROYECTO TORRE 2' }],
+};
 const doc = (n, card, date, due, total, paid, status, oc) => ({ DocEntry: n, DocNum: n, CardCode: card, CardName: partners[card]?.CardName, SalesPersonCode: 7, U_TipoFacturacion: n % 2 ? 'POD Total' : 'Sin POD', U_Segmentacion: card === 'C20002' ? '0002' : '', DocDate: sapDay(date), DocDueDate: sapDay(due), DocTotal: total,
-  PaidToDate: paid, VatSum: Math.round(total - total / 1.19), DocCurrency: 'COP', DocumentStatus: status, Cancelled: 'tNO', NumAtCard: oc });
+  PaidToDate: paid, VatSum: Math.round(total - total / 1.19), DocCurrency: 'COP', DocumentStatus: status, Cancelled: 'tNO', NumAtCard: oc,
+  // Tipo de pedido (código de la tabla de usuario) y persona de contacto: en constructores, el proyecto.
+  U_TipoPedidos: n === 52301 ? '03' : '01', ContactPersonCode: card === 'C20002' ? (n % 2 ? 2201 : 2202) : card === 'C20001' ? 2101 : null });
 const sapOrders = [
   doc(41210, 'C20001', -12, 18, 245000000, 0, 'bost_Open', 'OC-CV-2231'),
   doc(41188, 'C20002', -20, 10, 120000000, 0, 'bost_Open', 'ADV-T2-07'),
@@ -609,7 +616,7 @@ const sapServer = http.createServer(async (req, res) => {
   const session = (req.headers.cookie ?? '').match(/B1SESSION=([^;]+)/)?.[1];
   if (!session || !sapSessions.has(session)) return sapError(res, 401, 'Invalid session or session already timeout.');
   const key = path.match(/^\/(\w+)\('([^']+)'\)$/);
-  if (key?.[1] === 'BusinessPartners') return partners[key[2]] ? json(res, 200, partners[key[2]]) : sapError(res, 404, 'No matching records found (ODBC -2028)');
+  if (key?.[1] === 'BusinessPartners') return partners[key[2]] ? json(res, 200, { ...partners[key[2]], ContactEmployees: sapContacts[key[2]] ?? [] }) : sapError(res, 404, 'No matching records found (ODBC -2028)');
   if (key?.[1] === 'Items') return sapItems[key[2]] ? json(res, 200, sapItems[key[2]]) : sapError(res, 404, 'No matching records found (ODBC -2028)');
   if (path === '/Items') {
     const select = (url.searchParams.get('$select') ?? 'ItemCode,ItemName').split(',');
@@ -664,6 +671,7 @@ const sapServer = http.createServer(async (req, res) => {
   if (path === '/BusinessPartnerGroups') return json(res, 200, { value: [{ Code: 100, Name: 'Canal Distribución' }, { Code: 101, Name: 'Canal Constructores' }] });
   if (path === '/Territories') return json(res, 200, { value: [{ TerritoryID: 1, Description: 'CENTRO DEL PAIS', Parent: -2 }, { TerritoryID: 2, Description: 'Bogotá, D.C.', Parent: 1 }, { TerritoryID: 3, Description: 'ANTIOQUIA', Parent: -2 }, { TerritoryID: 4, Description: 'Antioquia', Parent: 3 }] });
   if (path === '/UserTablesMD') return json(res, 200, { value: [{ TableName: 'SUBGRUPOS', TableDescription: 'Subgrupos de clientes' }, { TableName: 'SEGMENTOS', TableDescription: 'Segmentos de pedido' }] });
+  if (path === '/U_FIR_TIPOPEDIDOS') return json(res, 200, { value: [{ Code: '01', Name: 'Normal' }, { Code: '02', Name: 'Muestra' }, { Code: '03', Name: 'Reposición' }] });
   if (path === '/U_SEGMENTOS') return json(res, 200, { value: [{ Code: '0002', Name: 'Vivienda No VIS' }] });
   if (path === '/U_SUBGRUPOS') return json(res, 200, { value: [{ Code: '10', Name: 'Grandes superficies' }, { Code: '20', Name: 'Constructor mediano' }] });
   if (path === '/BusinessPartners') return json(res, 200, { value: [

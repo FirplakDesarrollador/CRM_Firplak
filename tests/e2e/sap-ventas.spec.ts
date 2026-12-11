@@ -92,6 +92,9 @@ test.describe("ventas reales de SAP", () => {
     await sucursales(ventas, /Almacenes Casa Viva/).click();
     await ventas.getByRole("link", { name: "ALMACENES CASA VIVA S.A." }).click();
     await expect(admin.getByRole("heading", { name: "Ventas facturadas, últimos 12 meses" })).toBeVisible();
+    // Cada mes con venta lleva su cifra encima de la columna.
+    const ventasCuenta = admin.locator("section", { has: admin.getByRole("heading", { name: "Ventas facturadas, últimos 12 meses" }) });
+    await expect(ventasCuenta.getByTestId("cifra-columna").first()).toBeVisible();
 
     // Crecimiento frente a las mismas fechas del año anterior: el grupo duplicó (4 → 8 millones) y Casa Viva es nuevo.
     await admin.goto("/indicadores");
