@@ -1033,6 +1033,10 @@ await check('normalize_name: mayúscula inicial, conectores, siglas y números r
     ['jean-pierre ÑÚÑEZ', 'Jean-Pierre Ñúñez'],
     ['cocinas 4x4 y baños', 'Cocinas 4x4 y Baños'],
     ['de la torre', 'De la Torre'],
+    ['A&B MUEBLES & DISEÑO SRL', 'A&B Muebles & Diseño SRL'],
+    ['maderas u.s. limited llc', 'Maderas U.S. Limited LLC'],
+    ['obras del caribe s.r.l.', 'Obras del Caribe S.R.L.'],
+    ['us lumber', 'Us Lumber'],
   ];
   for (const [entrada, esperado] of casos) {
     assert.equal((await q(`select normalize_name($1) n`, [entrada]))[0].n, esperado, entrada);
