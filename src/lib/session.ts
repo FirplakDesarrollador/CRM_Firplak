@@ -10,7 +10,8 @@ export type Preferences = {
   language: "es" | "en";
   home_page: string;
   density: "comfortable" | "compact";
-  glass: "clear" | "medium" | "solid";
+  /** Apariencia: «minimal» (fondo neutro, tarjetas lisas; por defecto) o el vidrio en tres niveles. «frosted» es el vidrio medio. */
+  glass: "minimal" | "clear" | "frosted" | "solid";
   /** Tamaño de toda la interfaz: compacta (más en pantalla), normal o cómoda (todo más grande). */
   view: "compact" | "normal" | "comfortable";
   page_size: number;
@@ -21,7 +22,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   language: "es",
   home_page: "/inicio",
   density: "comfortable",
-  glass: "medium",
+  glass: "minimal",
   view: "normal",
   page_size: 25,
 };
@@ -76,4 +77,10 @@ export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return user;
+}
+
+const GLASS_LEVELS = ["minimal", "clear", "frosted", "solid"] as const;
+/** Lo guardado antes de que existiera el estilo minimalista («medium», o nada) pasa al estilo por defecto. */
+export function glassLevel(value: unknown): Preferences["glass"] {
+  return GLASS_LEVELS.includes(value as Preferences["glass"]) ? (value as Preferences["glass"]) : "minimal";
 }

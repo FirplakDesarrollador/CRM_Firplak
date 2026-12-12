@@ -198,6 +198,9 @@ export const UI_EN: Record<string, string> = {
   "Deja ver más el logo detrás de las tarjetas de información. Tablas, gráficos y formularios no cambian.":
     "Shows more of the logo behind information cards. Tables, charts and forms don't change.",
   "Equilibrio entre el vidrio y la lectura.": "A balance between glass and readability.",
+  "Estilo de la app": "App style", Minimalista: "Minimal", "Vidrio medio": "Medium glass",
+  "Fondo neutro y tarjetas lisas, sin logo de fondo ni vidrio. Es el estilo de la app.": "Neutral background and flat cards, with no background logo or glass. This is the app's style.",
+  "Vidrio esmerilado con el logo de fondo: equilibrio entre el efecto y la lectura.": "Frosted glass with the logo in the background: a balance between the effect and readability.",
   "Tarjetas sin transparencia ni blur, y el logo quieto. Es la opción más liviana.": "Cards with no transparency or blur, and a still logo. This is the lightest option.",
   "Tu dispositivo pide menos transparencia, así que la app la desactiva sin importar este ajuste.":
     "Your device asks for less transparency, so the app turns it off regardless of this setting.",

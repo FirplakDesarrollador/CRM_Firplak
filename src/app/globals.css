@@ -2033,3 +2033,208 @@ tr[data-peek] > td { background: var(--brand-soft); }
 @keyframes sala-descubre { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% 0 -10% 0); } }
 @keyframes sala-arco { from { stroke-dasharray: 0 1000; } }
 
+/* ---------- Estilo minimalista (decisión de Luis sobre maqueta, 12 dic 2026) ----------
+   Es el estilo por defecto: fondo neutro y quieto, tarjetas lisas con una línea fina, sin logo ni manchas detrás, y la
+   barra superior clara (el desenfoque queda solo ahí y en el dock). Un solo color de acción: el navy. El vidrio sigue
+   disponible en Mis preferencias. La sala de mando (Indicadores y Pronóstico) no cambia: conserva su vidrio azul
+   noche, por eso todo va con `:not(:has(.sala))`. */
+:root[data-glass="minimal"]:not(:has(.sala)) {
+  --bg: #f5f6f7;
+  --barra-min: #ffffff;
+  --glass-hi: var(--surface);
+  --glass-lo: var(--surface);
+  --card-hi: var(--surface);
+  --card-lo: var(--surface);
+  --glass-sheen: transparent;
+  --glass-border: var(--border);
+  --glass-shadow: 0 1px 2px rgba(16, 38, 58, 0.04);
+  --radius: 16px;
+}
+:root[data-glass="minimal"]:not(:has(.sala))[data-theme="dark"] {
+  --bg: #000000;
+  --barra-min: #000000;
+  --glass-shadow: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-glass="minimal"]:not(:has(.sala)):not([data-theme="light"]) {
+    --bg: #000000;
+    --barra-min: #000000;
+    --glass-shadow: none;
+  }
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .brand-backdrop {
+  display: none;
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .card,
+:root[data-glass="minimal"]:not(:has(.sala)) .glass,
+:root[data-glass="minimal"]:not(:has(.sala)) .kanban-column {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .kanban-column {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+/* Sin la esquina que se deforma al pasar el cursor. */
+:root[data-glass="minimal"]:not(:has(.sala)) .glass:hover {
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shadow);
+}
+/* La barra y el dock dejan sus colores propios (navy) y toman los del tema. */
+:root[data-glass="minimal"]:not(:has(.sala)) header.shell-chrome,
+:root[data-glass="minimal"]:not(:has(.sala)) nav.shell-chrome,
+:root[data-glass="minimal"]:not(:has(.sala)) .dock.shell-chrome {
+  --bg: inherit;
+  --surface: inherit;
+  --surface-2: inherit;
+  --surface-3: inherit;
+  --border: inherit;
+  --border-strong: inherit;
+  --text: inherit;
+  --text-2: inherit;
+  --muted: inherit;
+  --heading: inherit;
+  --brand: inherit;
+  --brand-hover: inherit;
+  --brand-strong: inherit;
+  --brand-soft: inherit;
+  --brand-contrast: inherit;
+  --accent: inherit;
+  --accent-soft: inherit;
+  --success: inherit;
+  --success-soft: inherit;
+  --warning: inherit;
+  --warning-mark: inherit;
+  --warning-soft: inherit;
+  --danger: inherit;
+  --danger-soft: inherit;
+  --info: inherit;
+  --info-soft: inherit;
+  --chart-commit: inherit;
+  --chart-best: inherit;
+  --chart-projected: inherit;
+  --primary-a: inherit;
+  --primary-b: inherit;
+  --primary-text: inherit;
+  --control-bg: inherit;
+  --control-hover: inherit;
+  --field-bg: inherit;
+  --chevron: inherit;
+  --glass-hi: inherit;
+  --glass-lo: inherit;
+  --card-hi: inherit;
+  --card-lo: inherit;
+  --glass-border: inherit;
+  --glass-sheen: inherit;
+  --glass-shadow: inherit;
+  --logo-a: inherit;
+  --logo-b: inherit;
+  --logo-opacity: inherit;
+  --shadow: inherit;
+  --shadow-md: inherit;
+  --shadow-lg: inherit;
+  --ring: inherit;
+  color-scheme: inherit;
+  color: var(--text);
+}
+:root[data-glass="minimal"]:not(:has(.sala)) header.shell-chrome.shell-bar,
+:root[data-glass="minimal"]:not(:has(.sala)) nav.shell-chrome.shell-bar {
+  background: color-mix(in srgb, var(--barra-min) 82%, transparent);
+  border-bottom: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+/* La fila de módulos va dentro de la cabecera: no repite fondo ni desenfoque. */
+:root[data-glass="minimal"]:not(:has(.sala)) header nav.shell-chrome.shell-bar {
+  background: none;
+  border-bottom: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .shell-chrome .tab[aria-current="page"] {
+  color: var(--heading);
+  background: var(--surface-3);
+}
+:root[data-glass="minimal"]:not(:has(.sala)) header.shell-chrome .logo-on-light { display: block; }
+:root[data-glass="minimal"]:not(:has(.sala)) header.shell-chrome .logo-on-dark { display: none; }
+:root[data-glass="minimal"]:not(:has(.sala))[data-theme="dark"] header.shell-chrome .logo-on-light { display: none; }
+:root[data-glass="minimal"]:not(:has(.sala))[data-theme="dark"] header.shell-chrome .logo-on-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root[data-glass="minimal"]:not(:has(.sala)):not([data-theme="light"]) header.shell-chrome .logo-on-light { display: none; }
+  :root[data-glass="minimal"]:not(:has(.sala)):not([data-theme="light"]) header.shell-chrome .logo-on-dark { display: block; }
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .dock {
+  --dock-tinta: var(--text-2);
+  --dock-halo: none;
+  --dock-borde: var(--border);
+  background: color-mix(in srgb, var(--barra-min) 86%, transparent);
+  box-shadow: var(--shadow-md);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .dock li > .dock-active {
+  border-color: transparent;
+  border-radius: 14px;
+  background: var(--surface-3);
+  box-shadow: none;
+  color: var(--heading);
+}
+/* App instalada en iPhone: la franja de la hora toma el color de la barra clara. */
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    :root[data-glass="minimal"]:not(:has(.sala)):has(header.shell-bar) {
+      background-color: var(--barra-min);
+    }
+  }
+}
+/* Vista previa de Mis preferencias. */
+:root[data-glass="minimal"] .glass-preview-logo {
+  display: none;
+}
+:root[data-glass="minimal"] .glass-preview-card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+/* Inicio con el estilo minimalista: la meta del mes es la única cifra grande y las otras cuatro comparten un panel,
+   separadas por líneas finas en vez de cuatro cajas. */
+:root[data-glass="minimal"]:not(:has(.sala)) .inicio-meta .kpi-value {
+  font-size: clamp(3.25rem, 6vw, 5rem);
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .inicio-meta .kpi-value .kpi-unit {
+  display: block;
+  margin: 0.6rem 0 0;
+  font-size: 0.95rem;
+  letter-spacing: 0;
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .inicio-meta > .glass {
+  padding: 1.5rem 1.75rem 1.75rem;
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras {
+  gap: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shadow);
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border-left: 1px solid var(--border);
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:first-child {
+  border-left: 0;
+}
+@media (max-width: 1279px) {
+  :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:nth-child(odd) { border-left: 0; }
+  :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:nth-child(n + 3) { border-top: 1px solid var(--border); }
+}

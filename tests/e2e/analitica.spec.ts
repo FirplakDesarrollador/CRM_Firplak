@@ -114,8 +114,10 @@ test("los datos de los gráficos de Indicadores se pueden leer con teclado", asy
   await expect(etapa.getByRole("tooltip")).toBeVisible();
 });
 
-test("en modo claro las tarjetas y las columnas del Pipeline llevan el borde azul", async ({ page }) => {
+test("con el vidrio, en modo claro las tarjetas y las columnas del Pipeline llevan el borde azul", async ({ page, context }) => {
   const azul = "rgba(47, 110, 163, 0.26)";
+  // El borde azul es del vidrio; con el estilo minimalista (por defecto) la línea es gris y fina.
+  await context.addCookies([{ name: "fp-glass", value: "frosted", url: "http://localhost:3000" }]);
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/inicio");
   await expect.poll(() => page.locator("main .glass").first().evaluate((e) => getComputedStyle(e).borderTopColor)).toBe(azul);

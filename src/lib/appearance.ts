@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import type { createClient } from "@/lib/supabase/server";
-import { DEFAULT_PREFERENCES, type Preferences } from "@/lib/session";
+import { DEFAULT_PREFERENCES, glassLevel, type Preferences } from "@/lib/session";
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -22,7 +22,7 @@ export async function applyProfileAppearance(supabase: Awaited<ReturnType<typeof
   const { theme, glass, view } = { ...DEFAULT_PREFERENCES, ...((data?.preferences ?? {}) as Partial<Preferences>) };
   await setAppearanceCookies({
     theme: theme === "light" || theme === "dark" ? theme : "system",
-    glass: glass === "clear" || glass === "solid" ? glass : "medium",
+    glass: glassLevel(glass),
     view: view === "compact" || view === "comfortable" ? view : "normal",
   });
 }

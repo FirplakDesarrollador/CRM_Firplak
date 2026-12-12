@@ -266,6 +266,12 @@ components:
 
 ## Overview
 
+> **Estilo por defecto desde el 12 dic 2026: minimalista** (decisión de Luis sobre maqueta). Fondo neutro (`#f5f6f7` en claro,
+> negro en oscuro), tarjetas lisas con línea fina y sin sombra, sin logo ni manchas detrás, barra superior clara con
+> desenfoque y un solo color de acción (navy). Va en `:root[data-glass="minimal"]` al final de `globals.css`. El vidrio
+> descrito abajo sigue vivo como opción en Mis preferencias («Transparente», «Vidrio medio», «Sólido») y es el estilo fijo
+> de la sala de mando (Indicadores y Pronóstico), que no cambia. Pendiente por decidir: agrupar el menú de módulos.
+
 **Creative North Star: "Vidrio sobre la marca"**
 
 Paneles de vidrio con blur real flotan sobre un suelo blanco o negro, y detrás de todos pasan manchas de luz muy lentas y una sola marca azul de Firplak, grande y lenta. La persona entra, lee sus cifras sobre vidrio y encuentra módulos y controles donde los espera. El logo acompaña y nunca tapa un dato: cuando cruza detrás de una tarjeta se difumina, y ese paso del blur de una tarjeta a otra es el movimiento característico del sistema. El sistema rechaza el panel gris de tarjetas planas típico de un CRM.

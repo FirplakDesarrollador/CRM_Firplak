@@ -12,11 +12,11 @@ async function guardar(page: Page) {
 
 test("la barra de efecto de vidrio cambia el nivel, y solo queda al guardar", async ({ page }) => {
   await page.goto("/preferencias");
-  const barra = page.getByRole("slider", { name: "Efecto de vidrio" });
+  const barra = page.getByRole("slider", { name: "Estilo de la app" });
   await expect(barra).toBeVisible();
-  // Por defecto, el vidrio de siempre.
-  await expect(barra).toHaveAttribute("aria-valuetext", "Medio");
-  expect(await nivel(page)).toBeNull();
+  // Por defecto, el estilo minimalista.
+  await expect(barra).toHaveAttribute("aria-valuetext", "Minimalista");
+  expect(await nivel(page)).toBe("minimal");
 
   // Se ve al moverla, pero al irse sin guardar vuelve lo que había. Reintenta: el primer clic puede llegar antes de que cargue React.
   await expect(async () => {
@@ -25,7 +25,7 @@ test("la barra de efecto de vidrio cambia el nivel, y solo queda al guardar", as
   }).toPass();
   await page.getByRole("link", { name: "Indicadores" }).first().click();
   await page.waitForURL(/indicadores/);
-  await expect.poll(() => nivel(page)).toBeNull();
+  await expect.poll(() => nivel(page)).toBe("minimal");
 
   // Sólido guardado: sin blur en toda la app y con el logo quieto.
   await page.goto("/preferencias");
@@ -39,10 +39,15 @@ test("la barra de efecto de vidrio cambia el nivel, y solo queda al guardar", as
 
   // Con el teclado hasta Transparente: el logo se mueve de nuevo y el blur es menor.
   await page.goto("/preferencias");
-  await page.getByRole("slider", { name: "Efecto de vidrio" }).focus();
+  await page.getByRole("slider", { name: "Estilo de la app" }).focus();
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("slider", { name: "Efecto de vidrio" })).toHaveAttribute("aria-valuetext", "Transparente");
+  await expect(page.getByRole("slider", { name: "Estilo de la app" })).toHaveAttribute("aria-valuetext", "Transparente");
+  // Un paso más a la derecha, el vidrio medio: es el nivel sin atributo.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("slider", { name: "Estilo de la app" })).toHaveAttribute("aria-valuetext", "Vidrio medio");
+  expect(await nivel(page)).toBeNull();
+  await page.keyboard.press("ArrowLeft");
   await guardar(page);
   await page.goto("/indicadores");
   expect(await nivel(page)).toBe("clear");
@@ -52,10 +57,10 @@ test("la barra de efecto de vidrio cambia el nivel, y solo queda al guardar", as
 
   // Queda como estaba para las demás pruebas.
   await page.goto("/preferencias");
-  await page.getByRole("button", { name: "Medio" }).click();
+  await page.getByRole("button", { name: "Minimalista" }).click();
   await guardar(page);
   await page.reload();
-  expect(await nivel(page)).toBeNull();
+  expect(await nivel(page)).toBe("minimal");
 });
 
 // Tamaño de la vista: compacta, normal (la de siempre) y cómoda. Cambia la base de todo el CRM.
@@ -107,5 +112,5 @@ test("Indicadores es una sala de mando oscura aunque el tema sea claro, y al sal
   await expect.poll(() => page.locator(".sala").evaluate((e) => parseFloat(getComputedStyle(e).getPropertyValue("--sala-tope")))).toBeGreaterThan(40);
   await page.getByRole("link", { name: "Metas" }).first().click();
   await page.waitForURL(/metas/);
-  await expect.poll(fondo).toBe("rgb(255, 255, 255)");
+  await expect.poll(fondo).toBe("rgb(245, 246, 247)");
 });

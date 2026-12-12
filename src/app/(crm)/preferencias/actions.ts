@@ -20,7 +20,7 @@ export async function savePreferences(_prev: FormState, formData: FormData): Pro
     ...user.preferences,
     theme: pick("theme", ["light", "dark", "system"] as const, "system"),
     density: pick("density", ["comfortable", "compact"] as const, "comfortable"),
-    glass: pick("glass", ["clear", "medium", "solid"] as const, "medium"),
+    glass: pick("glass", ["minimal", "clear", "frosted", "solid"] as const, "minimal"),
     view: pick("view", ["compact", "normal", "comfortable"] as const, "normal"),
     language: pick("language", ["es", "en"] as const, "es"),
     home_page: pick("home_page", ["/inicio", "/oportunidades/pipeline", "/indicadores", "/actividades", "/cuentas", "/oportunidades"] as const, "/inicio"),

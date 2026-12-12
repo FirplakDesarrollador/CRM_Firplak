@@ -9,18 +9,19 @@ import type { Preferences } from "@/lib/session";
 type Glass = Preferences["glass"];
 
 const LEVELS: { value: Glass; label: string; help: string }[] = [
+  { value: "minimal", label: "Minimalista", help: "Fondo neutro y tarjetas lisas, sin logo de fondo ni vidrio. Es el estilo de la app." },
   { value: "clear", label: "Transparente", help: "Deja ver más el logo detrás de las tarjetas de información. Tablas, gráficos y formularios no cambian." },
-  { value: "medium", label: "Medio", help: "Equilibrio entre el vidrio y la lectura." },
+  { value: "frosted", label: "Vidrio medio", help: "Vidrio esmerilado con el logo de fondo: equilibrio entre el efecto y la lectura." },
   { value: "solid", label: "Sólido", help: "Tarjetas sin transparencia ni blur, y el logo quieto. Es la opción más liviana." },
 ];
 
 function applyGlass(value: Glass) {
   const root = document.documentElement;
-  if (value === "medium") root.removeAttribute("data-glass");
+  if (value === "frosted") root.removeAttribute("data-glass");
   else root.setAttribute("data-glass", value);
 }
 
-/** Barra de tres niveles. Al moverla, la pantalla cambia para ver el efecto; solo queda guardado con el botón del formulario. */
+/** Barra de cuatro niveles: el estilo minimalista y tres de vidrio. Al moverla, la pantalla cambia para ver el efecto; solo queda guardado con el botón del formulario. */
 export function GlassField({ saved }: { saved: Glass }) {
   const t = useT();
   const [index, setIndex] = useState(() => Math.max(0, LEVELS.findIndex((l) => l.value === saved)));
@@ -40,7 +41,7 @@ export function GlassField({ saved }: { saved: Glass }) {
 
   return (
     <fieldset>
-      <legend className="label"><Tr>Efecto de vidrio</Tr></legend>
+      <legend className="label"><Tr>Estilo de la app</Tr></legend>
       <input type="hidden" name="glass" value={level.value} />
       <div className="glass-preview" aria-hidden="true">
         <BrandMark gradientId="glass-preview-azul" className="glass-preview-logo" />
@@ -66,7 +67,7 @@ export function GlassField({ saved }: { saved: Glass }) {
           step={1}
           value={index}
           onChange={(e) => setIndex(Number(e.target.value))}
-          aria-label={t("Efecto de vidrio")}
+          aria-label={t("Estilo de la app")}
           aria-valuetext={t(level.label)}
           style={{ "--glass-fill": `${(index / (LEVELS.length - 1)) * 100}%` } as CSSProperties}
         />

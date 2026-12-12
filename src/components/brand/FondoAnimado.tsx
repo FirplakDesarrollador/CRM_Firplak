@@ -58,7 +58,9 @@ export function FondoAnimado() {
     };
     const decidir = () => {
       cancelAnimationFrame(cuadro);
-      const mover = medio.matches && raiz.dataset.glass !== "solid";
+      // Con el estilo minimalista el fondo no se pinta (salvo en la sala de mando): entonces tampoco se anima.
+      const visible = el.getClientRects().length > 0;
+      const mover = visible && medio.matches && raiz.dataset.glass !== "solid";
       el.dataset.movimiento = mover ? "si" : "no";
       if (mover) cuadro = requestAnimationFrame(avanzar);
     };
@@ -66,7 +68,11 @@ export function FondoAnimado() {
     medio.addEventListener("change", decidir);
     const vigia = new MutationObserver(decidir);
     vigia.observe(raiz, { attributes: true, attributeFilter: ["data-glass"] });
+    // Al entrar o salir de la sala de mando el fondo aparece o se oculta por CSS: el cambio de tamaño avisa.
+    const tamano = new ResizeObserver(decidir);
+    tamano.observe(el);
     return () => {
+      tamano.disconnect();
       cancelAnimationFrame(cuadro);
       medio.removeEventListener("change", decidir);
       vigia.disconnect();

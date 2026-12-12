@@ -91,14 +91,15 @@ export default async function HomePage() {
         </Link>
       )}
 
-      <div className="order-2 grid grid-cols-2 gap-3 xl:order-none xl:grid-cols-4">
+      {/* En computador la meta del mes va primero y grande; las cuatro cifras, debajo en una sola fila. */}
+      <div className="inicio-meta order-3 xl:order-none"><GoalSummary type="month" start={periodStart("month", today)} userId={user.id} /></div>
+
+      <div className="inicio-cifras order-2 grid grid-cols-2 gap-3 xl:order-none xl:grid-cols-4">
         <KpiTile label="Mis ventas del mes" {...formatMillions(k.won_amount ?? 0)} sub={`${k.won_count ?? 0} ${t(plural(k.won_count, "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />
         <KpiTile label="Mi pipeline abierto" {...formatMillions(k.open_amount ?? 0)} sub={`${k.open_count ?? 0} ${t(plural(k.open_count, "oportunidad · ponderado", "oportunidades · ponderado"))} ${formatCompactCurrency(k.weighted_amount ?? 0)}`} />
         <KpiTile label="Cierran este mes" value={String(k.closing_this_period ?? 0)} sub={k.overdue_close ? `${k.overdue_close} ${t("con cierre vencido")}` : t("Ninguna vencida")} tone={k.overdue_close ? "danger" : undefined} />
         <KpiTile label="Tareas vencidas" value={String(k.tasks_overdue ?? 0)} sub={k.tasks_overdue ? t("Requieren seguimiento") : t("Al día")} tone={k.tasks_overdue ? "warning" : "success"} />
       </div>
-
-      <div className="order-3 xl:order-none"><GoalSummary type="month" start={periodStart("month", today)} userId={user.id} /></div>
 
       <div className="contents xl:grid xl:grid-cols-3 xl:gap-4">
         <section className="card order-4 xl:order-none xl:col-span-2">
@@ -118,7 +119,7 @@ export default async function HomePage() {
                     <Link href={`/oportunidades/${o.id}`} className="link">{o.name}</Link>
                     <p className="text-xs text-muted">{o.account?.name}</p>
                   </div>
-                  <p className="num shrink-0 font-medium">{formatCurrency(o.amount)}</p>
+                  <p className="num shrink-0 font-medium" title={formatCurrency(o.amount)}>{formatCompactCurrency(o.amount)}</p>
                 </div>
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <StageBadge stage={o.stage as never} />
@@ -138,7 +139,7 @@ export default async function HomePage() {
                   <tr key={o.id}>
                     <td><Link href={`/oportunidades/${o.id}`} className="link">{o.name}</Link><p className="text-xs text-muted">{o.account?.name}</p></td>
                     <td><StageBadge stage={o.stage as never} /></td>
-                    <td className="num text-right">{formatCurrency(o.amount)}</td>
+                    <td className="num text-right" title={formatCurrency(o.amount)}>{formatCompactCurrency(o.amount)}</td>
                     <td className={o.close_date < today ? "font-semibold text-danger" : undefined}><Fmt date={o.close_date} /></td>
                   </tr>
                 ))}

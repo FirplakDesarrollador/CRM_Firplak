@@ -17,14 +17,19 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0a1826" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ],
-  // La app instalada usa toda la pantalla (incluida la zona de la muesca); el contenido respeta los márgenes seguros.
-  viewportFit: "cover",
-};
+/** El color de la barra del sistema sigue al estilo: clara con el minimalista, navy con el vidrio. */
+export async function generateViewport(): Promise<Viewport> {
+  const glass = (await cookies()).get("fp-glass")?.value;
+  const vidrio = glass === "clear" || glass === "solid" || glass === "frosted";
+  return {
+    themeColor: [
+      { media: "(prefers-color-scheme: light)", color: vidrio ? "#0a1826" : "#ffffff" },
+      { media: "(prefers-color-scheme: dark)", color: "#000000" },
+    ],
+    // La app instalada usa toda la pantalla (incluida la zona de la muesca); el contenido respeta los márgenes seguros.
+    viewportFit: "cover",
+  };
+}
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const store = await cookies();
@@ -40,7 +45,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       className={outfit.variable}
       data-theme={theme === "light" || theme === "dark" ? theme : undefined}
       data-density={density === "compact" ? "compact" : undefined}
-      data-glass={glass === "clear" || glass === "solid" ? glass : undefined}
+      // Sin cookie (o con el valor de antes) va el estilo minimalista; «frosted» es el vidrio medio, que no lleva atributo.
+      data-glass={glass === "clear" || glass === "solid" ? glass : glass === "frosted" ? undefined : "minimal"}
       data-view={view === "compact" || view === "comfortable" ? view : undefined}
     >
       <body>
