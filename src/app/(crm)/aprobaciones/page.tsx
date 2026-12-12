@@ -35,6 +35,11 @@ export default async function ApprovalsPage() {
   const managesCustomers = canSystem(user.access, "manage_customers");
   const { data: customerRows } = managesCustomers ? await supabase.rpc("customer_requests_pending") : { data: [] };
   const customerRequests = (customerRows ?? []).map((r) => ({ ...r, duplicates: (r.duplicates ?? []) as { id: string; name: string; type: string | null; sap: string | null; tax_id: string | null }[] }));
+  // Unidad de negocio que pidió el asesor para cada cuenta (Firplak o CEFI).
+  const { data: unitRows } = customerRequests.length
+    ? await supabase.from("accounts").select("id, business_unit").in("id", customerRequests.map((r) => r.account_id))
+    : { data: [] };
+  const unitOf = new Map((unitRows ?? []).map((a) => [a.id, a.business_unit]));
   const toDecide = (mine ?? []) as unknown as ApprovalRequest[];
   const mySent = (sent ?? []) as unknown as ApprovalRequest[];
   const adminQueue = (others ?? []) as unknown as ApprovalRequest[];
@@ -101,6 +106,10 @@ export default async function ApprovalsPage() {
                       {[r.tax_id ? `NIT ${r.tax_id}` : t("Sin NIT"), r.market, r.channel, r.city].filter(Boolean).join(" · ")}
                     </p>
                     <p className="text-xs text-muted"><Tr>Pedida por</Tr> {r.requested_by_name ?? "—"} · <Fmt datetime={r.requested_at} /> · <Tr>Propietario:</Tr> {r.owner_name ?? "—"}</p>
+                    <p className="text-xs" data-testid="unidad-pedida">
+                      <Tr>Unidad de negocio pedida:</Tr> <span className={`badge ${unitOf.get(r.account_id) === "CEFI" ? "badge-accent" : ""}`}>{unitOf.get(r.account_id) ?? "Firplak"}</span>
+                      {unitOf.get(r.account_id) === "CEFI" && <span className="text-muted"> · <Tr>enlázala con la sucursal de centro de costos GV-CEFI1</Tr></span>}
+                    </p>
                     {r.note && <p className="text-sm">“{r.note}”</p>}
                     {r.duplicates.length > 0 && (
                       <p className="text-sm text-danger" data-testid="posibles-duplicados">
@@ -114,6 +123,10 @@ export default async function ApprovalsPage() {
                   <ActionForm action={resolveCustomerRequest.bind(null, r.id)} className="grid gap-2 sm:grid-cols-2">
                     <input name="sap_card_code" className="input" defaultValue={r.sap_card_code ?? ""} aria-label={`${t("Código SAP")} · ${r.account_name}`} placeholder={t("Código SAP (para aprobar)")} />
                     <input name="note" className="input" aria-label={`${t("Comentario")} · ${r.account_name}`} placeholder={t("Motivo (para rechazar)")} />
+                    <label className="flex items-center gap-2 text-xs text-muted sm:col-span-2">
+                      <input type="checkbox" name="confirm_unit" className="accent-[var(--brand)]" />
+                      <Tr>Confirmo el cambio de unidad si la sucursal de SAP es de otra (queda la de SAP)</Tr>
+                    </label>
                     <SubmitButton name="decision" value="approve" className="btn btn-primary btn-sm"><CheckCircle2 size={14} /> <Tr>Pasar a Cliente</Tr></SubmitButton>
                     <SubmitButton name="decision" value="reject" className="btn btn-danger btn-sm"><XCircle size={14} /> <Tr>Rechazar</Tr></SubmitButton>
                   </ActionForm>

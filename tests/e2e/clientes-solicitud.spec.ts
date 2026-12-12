@@ -25,6 +25,9 @@ test("el asesor solicita la creación como cliente y quien coordina la aprueba c
   await expect(asesora.locator('#f-account_type option[value="Prospecto"]')).toHaveCount(1);
   await expect(asesora.locator('#f-account_type option[value="Cliente"]')).toHaveCount(0);
   await expect(asesora.locator("#f-sap_card_code")).toHaveCount(0);
+  // El prospecto nace en la unidad Firplak; el asesor puede elegir CEFI desde aquí.
+  await expect(asesora.locator("#f-business_unit")).toHaveValue("Firplak");
+  await expect(asesora.locator('#f-business_unit option[value="CEFI"]')).toHaveCount(1);
   const cuenta = await cuentaDeAsesora(asesora, nombre);
 
   // Pide la creación como cliente, con una nota.
@@ -40,6 +43,7 @@ test("el asesor solicita la creación como cliente y quien coordina la aprueba c
   const lista = admin.getByRole("region", { name: "Solicitudes de creación de cliente" });
   const fila = lista.getByTestId("solicitud-de-cliente").filter({ hasText: nombre });
   await expect(fila).toContainText("Ya confirmó el primer pedido");
+  await expect(fila.getByTestId("unidad-pedida")).toContainText("Firplak");
   await fila.getByRole("button", { name: "Pasar a Cliente" }).click();
   await expect(fila).toContainText("Escribe el Código SAP del cliente");
   const codigo = `CN${Date.now().toString().slice(-9)}`;

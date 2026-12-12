@@ -47,7 +47,7 @@ test.describe("SAP por agente", () => {
       // También trae todo lo pendiente por facturar de la compañía: 7 líneas de pedido abiertas y 1 entrega.
       expect(salida).toMatch(/Pendiente por facturar: 8 líneas/);
       // Y el maestro de clientes de SAP, con los nombres de los subgrupos de su tabla.
-      expect(salida).toMatch(/Maestro de clientes: 3 clientes; subgrupos: tabla SUBGRUPOS, 2 nombres/);
+      expect(salida).toMatch(/Maestro de clientes: 5 clientes; subgrupos: tabla SUBGRUPOS, 2 nombres/);
       expect(salida).toMatch(/Segmentos de pedido: tabla SEGMENTOS, 1 nombres/);
 
       await page.reload();

@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 
   const db = await untypedClient();
   const subtitle: Record<string, string> = {
-    accounts: "account_type, billing_city",
+    accounts: "account_type, billing_city, sap_card_code",
     contacts: "title, email",
     opportunities: "close_date, amount",
     activities: "activity_type, due_date",
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     campaigns: "campaign_type, status",
   };
   // Lo que el formulario necesita de lo elegido: el Mercado y el Canal de una cuenta; la cuenta de una oportunidad.
-  const extra = object === "accounts" ? ", market, industry"
+  const extra = object === "accounts" ? ", market, industry, business_unit"
     : object === "opportunities" ? ", account:accounts!opportunities_account_id_fkey(id, name, market, industry)" : "";
   let query = db.from(def.table).select(`id, ${def.nameField}, ${subtitle[object]}${extra}`).limit(10).order(def.nameField);
   // Por todas las columnas de búsqueda del objeto: p. ej. un producto por su referencia o una cuenta por su NIT.
@@ -49,7 +49,8 @@ export async function GET(request: NextRequest) {
   const results = ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
     id: String(r.id),
     label: String(r[def.nameField] ?? ""),
-    sub: subtitle[object].split(", ").map((k) => r[k]).filter(Boolean).join(" · "),
+    // Una cuenta de CEFI lo dice primero: el mismo cliente puede tener otra sucursal con el mismo nombre.
+    sub: [object === "accounts" && r.business_unit === "CEFI" ? "CEFI" : null, ...subtitle[object].split(", ").map((k) => r[k])].filter(Boolean).join(" · "),
     ...(object === "accounts" ? { market: (r.market as string | null) ?? null, channel: (r.industry as string | null) ?? null } : {}),
     ...(object === "opportunities" && r.account
       ? { account: accountOf(r.account as { id: string; name: string; market: string | null; industry: string | null }) } : {}),

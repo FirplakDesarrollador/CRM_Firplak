@@ -479,8 +479,23 @@ const partners = {
   C20009: { CardCode: 'C20009', CardName: 'CARIBBEAN HOME SUPPLY DEMO INC', FederalTaxID: '444444999', Phone1: '18765550100', EmailAddress: 'ap@caribbeanhome.example',
     CurrentAccountBalance: 292000000, OpenOrdersBalance: 0, OpenDeliveryNotesBalance: 0, CreditLimit: 150000, Currency: 'USD' },
 };
+// Un mismo cliente con dos sucursales en SAP: la de Firplak y la de la planta CEFI (centro de costos GV-CEFI1).
+// Todavía no son cuentas del CRM: se importan desde Cuentas → Importar desde SAP.
+const sucursalDemo = (n, centro) => ({
+  CardCode: `CN900777888-0${n}`, CardName: 'JIMENEZ DEMO CONSTRUCTORES S.A.S.', FederalTaxID: '900777888-5', Phone1: '6053004455', EmailAddress: 'Compras@JimenezDemo.example',
+  GroupCode: 101, Territory: 4, PayTermsGrpCode: 3, SalesPersonCode: 7, U_CentrodeCtos: centro, BilltoDefault: 'PRINCIPAL', ShipToDefault: 'OBRA',
+  CurrentAccountBalance: 0, OpenOrdersBalance: 0, OpenDeliveryNotesBalance: 0, CreditLimit: 0,
+  BPAddresses: [
+    { AddressName: 'PRINCIPAL', AddressType: 'bo_BillTo', Street: 'CL 72 54 10', City: 'BARRANQUILLA', State: '08', Country: 'CO' },
+    { AddressName: 'OBRA', AddressType: 'bo_ShipTo', Street: 'KM 5 VIA AL MAR', City: 'PUERTO COLOMBIA', State: '08', Country: 'CO' },
+  ],
+});
+partners['CN900777888-01'] = sucursalDemo(1, 'GV-CAOBR');
+partners['CN900777888-02'] = sucursalDemo(2, 'GV-CEFI1');
 // Personas de contacto de cada socio de negocio (los documentos guardan su código interno).
 const sapContacts = {
+  'CN900777888-01': [{ InternalCode: 3101, Name: 'PROYECTO BRISAS DEL MAR', Phone1: '3005550101', Active: 'tYES' }],
+  'CN900777888-02': [{ InternalCode: 3201, Name: 'PROYECTO BRISAS DEL MAR', Active: 'tYES' }, { InternalCode: 3202, Name: 'CARPINTERIA TORRE 2', E_Mail: 'Obra2@JimenezDemo.example', Active: 'tYES' }],
   C20001: [{ InternalCode: 2101, Name: 'COMPRAS CASA VIVA' }],
   C20002: [{ InternalCode: 2201, Name: 'PROYECTO TORRE 1' }, { InternalCode: 2202, Name: 'PROYECTO TORRE 2' }],
 };
@@ -678,7 +693,12 @@ const sapServer = http.createServer(async (req, res) => {
     { CardCode: 'C20001', CardName: partners.C20001.CardName, GroupCode: 100, Territory: 2, U_SubGroupCode: '10' },
     { CardCode: 'C20002', CardName: partners.C20002.CardName, GroupCode: 101, Territory: 4, U_SubGroupCode: '20' },
     { CardCode: 'C20003', CardName: 'OBRAS DEL SUR S.A.S.', GroupCode: 101, Territory: 4, U_SubGroupCode: null },
+    { CardCode: 'CN900777888-01', CardName: partners['CN900777888-01'].CardName, GroupCode: 101, Territory: 4, U_SubGroupCode: '20', U_CentrodeCtos: 'GV-CAOBR' },
+    { CardCode: 'CN900777888-02', CardName: partners['CN900777888-02'].CardName, GroupCode: 101, Territory: 4, U_SubGroupCode: '20', U_CentrodeCtos: 'GV-CEFI1' },
   ] });
+  if (path === '/PaymentTermsTypes') return json(res, 200, { value: [{ GroupNumber: 3, PaymentTermsGroupName: '30 días' }] });
+  if (path === '/States') return json(res, 200, { value: [{ Code: '08', Country: 'CO', Name: 'Atlántico' }] });
+  if (path === '/Countries') return json(res, 200, { value: [{ Code: 'CO', Name: 'Colombia' }] });
   if (path === '/SalesPersons') return json(res, 200, { value: [{ SalesEmployeeCode: -1, SalesEmployeeName: '-Ningún empleado del departamento de ventas-' }, { SalesEmployeeCode: 7, SalesEmployeeName: 'VENDEDOR DEMO' }] });
   if (path === '/ProductionOrders') {
     const origins = [...(url.searchParams.get('$filter') ?? '').matchAll(/ProductionOrderOriginNumber eq (\d+)/g)].map((m) => Number(m[1]));

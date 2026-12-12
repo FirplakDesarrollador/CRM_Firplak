@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { ACCOUNT_TYPES, INCOTERMS, INDUSTRIES, LOADING_PORTS, MARKETS, PAYMENT_TERMS, RATINGS, SEGMENTS, TRANSPORT_TYPES, ZONES } from "./picklists";
+import { ACCOUNT_TYPES, INCOTERMS, INDUSTRIES, LOADING_PORTS, MARKETS, PAYMENT_TERMS, RATINGS, SEGMENTS, TRANSPORT_TYPES, ZONES, BUSINESS_UNITS } from "./picklists";
 
 export const accounts: ObjectDef = {
   key: "accounts",
@@ -14,7 +14,7 @@ export const accounts: ObjectDef = {
   searchColumns: ["name", "account_number", "tax_id", "sap_card_code", "billing_city", "email"],
   defaultColumns: ["name", "account_type", "billing_city", "shipping_city", "phone", "owner_id"],
   defaultSort: { field: "name", dir: "asc" },
-  highlightFields: ["account_type", "industry", "zone", "phone", "billing_city", "shipping_city", "owner_id"],
+  highlightFields: ["account_type", "business_unit", "industry", "zone", "phone", "billing_city", "shipping_city", "owner_id"],
   sections: [
     { key: "info", label: "Información de la cuenta" },
     { key: "address", label: "Direcciones" },
@@ -37,6 +37,11 @@ export const accounts: ObjectDef = {
       name: "zone", label: "Zona", type: "select", options: ZONES, section: "info",
       help: "Si la dejas vacía, el CRM la pone según el departamento y la ciudad. En clientes del exterior la zona es el país.",
     },
+    {
+      name: "business_unit", label: "Unidad de negocio", type: "select", options: BUSINESS_UNITS, section: "info",
+      help: "Firplak o CEFI (planta de carpintería). En un prospecto la eliges tú; cuando la cuenta se enlaza con SAP, la define el centro de costos de su sucursal.",
+    },
+    { name: "sap_cost_center", label: "Centro de costos SAP", type: "text", readOnly: true, formHidden: true, hideEmpty: true, section: "info" },
     { name: "rating", label: "Calificación", type: "select", options: RATINGS, section: "info" },
     { name: "tax_id", label: "NIT", type: "text", section: "info" },
     {

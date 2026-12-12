@@ -35,6 +35,7 @@ export async function resolveCustomerRequest(requestId: string, _prev: FormState
   const supabase = await createClient();
   const { error } = await supabase.rpc("resolve_customer_request", {
     p_request: requestId, p_approve: approve, p_sap_card_code: str(fd, "sap_card_code") || undefined, p_note: str(fd, "note") || undefined,
+    p_confirm_unit: fd.get("confirm_unit") === "on",
   });
   if (error) return { message: friendly(error.message) };
   revalidatePath("/", "layout");

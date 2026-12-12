@@ -3,6 +3,8 @@
 
 export const ACCOUNT_TYPES = ["Prospecto", "Cliente", "Distribuidor", "Partner", "Competidor", "Otro"];
 export const MARKETS = ["Nacional", "Internacional"];
+/** Unidad de negocio: CEFI es la planta de carpintería del grupo; sus negocios se facturan a otra sucursal del cliente en SAP. La base valida estos dos valores. */
+export const BUSINESS_UNITS = ["Firplak", "CEFI"];
 /** Zonas comerciales del mercado Nacional (en el exterior la zona es el país). Editables en Configuración → Listas de valores. */
 export const ZONES = ["Antioquia", "Centro del País", "Costa Atlántica", "Sur Occidente", "Tolima Grande", "Eje Cafetero", "Santanderes", "Córdoba, Sucre y Urabá"];
 /** Incoterms 2020: condiciones de entrega en exportación. */

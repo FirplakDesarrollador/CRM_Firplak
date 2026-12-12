@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { INDUSTRIES, LEAD_SOURCES, LEAD_STATUSES, MARKETS, RATINGS, SALUTATIONS, SEGMENTS, ZONES } from "./picklists";
+import { INDUSTRIES, LEAD_SOURCES, LEAD_STATUSES, MARKETS, RATINGS, SALUTATIONS, SEGMENTS, ZONES, BUSINESS_UNITS } from "./picklists";
 
 export const leads: ObjectDef = {
   key: "leads",
@@ -46,6 +46,10 @@ export const leads: ObjectDef = {
     { name: "company", label: "Empresa", type: "text", required: true, section: "company" },
     // Mercado, Canal y Segmento usan las listas de Cuentas (SHARED_PICKLISTS): al convertir pasan tal cual.
     { name: "market", label: "Mercado", type: "select", options: MARKETS, section: "company" },
+    {
+      name: "business_unit", label: "Unidad de negocio", type: "select", options: BUSINESS_UNITS, section: "company",
+      help: "Elige CEFI si el negocio es para la planta de carpintería; la cuenta que nace al convertirlo queda con esa unidad.",
+    },
     { name: "industry", label: "Canal", type: "select", options: INDUSTRIES, required: true, section: "company" },
     { name: "segment", label: "Segmento", type: "select", options: SEGMENTS, section: "company" },
     { name: "zone", label: "Zona", type: "select", options: ZONES, section: "company", help: "Si la dejas vacía, el CRM la pone según el departamento y la ciudad." },

@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { CONSTRUCTION_CHANNEL, FORECAST_CATEGORIES, LEAD_SOURCES, LOSS_REASONS, OPPORTUNITY_TYPES, PROJECT_SEGMENTS, SALE_TYPES } from "./picklists";
+import { CONSTRUCTION_CHANNEL, FORECAST_CATEGORIES, LEAD_SOURCES, LOSS_REASONS, OPPORTUNITY_TYPES, PROJECT_SEGMENTS, SALE_TYPES, BUSINESS_UNITS } from "./picklists";
 
 export const opportunities: ObjectDef = {
   key: "opportunities",
@@ -50,6 +50,7 @@ export const opportunities: ObjectDef = {
     { name: "campaign_id", label: "Campaña de origen", type: "lookup", lookup: "campaigns", relation: "campaign", section: "info" },
     { name: "next_step", label: "Siguiente paso", type: "text", section: "info" },
     { name: "loss_reason", label: "Motivo de pérdida", type: "select", options: LOSS_REASONS, section: "info", hideEmpty: true, createHidden: true },
+    { name: "business_unit", label: "Unidad de negocio", type: "select", options: BUSINESS_UNITS, readOnly: true, formHidden: true, section: "info", help: "La de la cuenta de la oportunidad." },
     { name: "owner_id", label: "Propietario", type: "user", relation: "owner", section: "info" },
     {
       name: "parent_opportunity_id", label: "Parte ganada de", type: "lookup", lookup: "opportunities", relation: "parent", readOnly: true, formHidden: true,

@@ -4132,7 +4132,7 @@ await check('permisos: solo quien tiene «activar pedidos» cambia su estado, y 
   for (const f of ['order_activation_guard()', 'account_customer_guard()', 'customer_request_notify()']) {
     assert.equal((await q(`select has_function_privilege('authenticated', 'public.${f}', 'execute') ok`))[0].ok, false);
   }
-  for (const f of ['customer_requests_pending()', 'resolve_customer_request(uuid, boolean, text, text)']) {
+  for (const f of ['customer_requests_pending()', 'resolve_customer_request(uuid, boolean, text, text, boolean)']) {
     assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
   }
   await q(`update permission_profiles set permissions = jsonb_set(jsonb_set(permissions, '{system}', $1::jsonb), '{orders}', $2::jsonb) where name = 'Asesor comercial'`, [JSON.stringify(antes.s), JSON.stringify(antes.o)]);
@@ -4266,6 +4266,88 @@ await check('contactos, oportunidades, cotizaciones, pedidos, prospectos y produ
   for (const f of ['team_readable_account_ids(text)', 'readable_team_opportunity_ids(text)']) {
     assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
   }
+});
+
+await check('la unidad de negocio sale del centro de costos de SAP y el agente importa clientes sin pisar lo que ya estaba', async () => {
+  const [agente] = await q(`insert into auth.users (email) values ('agente.clientes@firplak.com') returning id`);
+  await q(`update profiles set permission_profile_id = (select id from permission_profiles where name = 'Integración SAP') where id = $1`, [agente.id]);
+  assert.deepEqual((await q(`select business_unit_of('gv-cefi1') a, business_unit_of('GV-CAOBR') b, business_unit_of('  ') c`))[0], { a: 'CEFI', b: 'Firplak', c: null });
+
+  // Un prospecto nace con la unidad que elige el asesor y se la deja a su oportunidad.
+  const [pros] = await as(rep, () => q(`insert into accounts (name, account_type, industry, business_unit) values ('Obra CEFI Prueba', 'Prospecto', 'Canal Constructores', 'CEFI') returning id, business_unit`));
+  assert.equal(pros.business_unit, 'CEFI');
+  await assert.rejects(q(`update accounts set business_unit = 'Otra' where id = $1`, [pros.id]), /accounts_business_unit_check/);
+  const [opp] = await as(rep, () => q(`insert into opportunities (name, account_id, close_date) values ('Carpintería torre', $1, current_date + 30) returning id, business_unit`, [pros.id]));
+  assert.equal(opp.business_unit, 'CEFI');
+  await q(`update accounts set business_unit = 'Firplak' where id = $1`, [pros.id]);
+  assert.equal((await q(`select business_unit from opportunities where id = $1`, [opp.id]))[0].business_unit, 'Firplak');
+
+  // El maestro del agente trae el centro de costos; al enlazar la cuenta con la sucursal, manda SAP.
+  const lote = (await q(`select gen_random_uuid() id`))[0].id;
+  await as(agente, () => q(`select sap_agent_customers_load($1, $2::jsonb, true)`, [lote, JSON.stringify([
+    ['CN900111222-01', 'OBRAS PRUEBA SAS', 'Canal Constructores', 'COSTA ATLÁNTICA', 'Atlántico', '', '', 'GV-CAOBR'],
+    ['CN900111222-02', 'OBRAS PRUEBA SAS', 'Canal Constructores', 'COSTA ATLÁNTICA', 'Atlántico', '', '', 'gv-cefi1'],
+  ])]));
+  await q(`update accounts set account_type = 'Cliente', sap_card_code = 'cn900111222-02' where id = $1`, [pros.id]);
+  assert.deepEqual((await q(`select sap_cost_center c, business_unit u from accounts where id = $1`, [pros.id]))[0], { c: 'GV-CEFI1', u: 'CEFI' });
+  assert.equal((await q(`select business_unit from opportunities where id = $1`, [opp.id]))[0].business_unit, 'CEFI');
+  // Con centro de costos, la unidad no se cambia a mano.
+  await q(`update accounts set business_unit = 'Firplak' where id = $1`, [pros.id]);
+  assert.equal((await q(`select business_unit from accounts where id = $1`, [pros.id]))[0].business_unit, 'CEFI');
+
+  // Solicitudes de clientes: las pide quien maneja clientes; un asesor no.
+  await assert.rejects(as(rep, () => q(`insert into sap_requests (kind) values ('customer_preview')`)));
+  const [req] = await as(admin, () => q(`insert into sap_requests (kind, params) values ('customer_import', '{}') returning id`));
+  await assert.rejects(as(admin, () => q(`select sap_agent_import_customers('[]')`)), /Solo el agente de SAP/);
+
+  const filas = [
+    { code: 'CN900111222-01', name: 'OBRAS PRUEBA SAS', tax_id: '900111222-1', channel: 'Canal Constructores', zone: 'COSTA ATLANTICA', phone: '6053001122',
+      email: 'Compras@Obras.Example', payment_terms: '30 días', cost_center: 'GV-CAOBR', billing: { street: 'CL 1 2 3', city: 'BARRANQUILLA', state: 'ATLANTICO', country: 'Colombia' },
+      contacts: [{ name: 'PROYECTO MIRADOR', phone: '3001112233' }] },
+    { code: 'CN900111222-02', name: 'OBRAS PRUEBA SAS', tax_id: '900111222-1', phone: '6059999999', cost_center: 'GV-CEFI1', contacts: [{ name: 'PROYECTO MIRADOR' }, { name: 'PROYECTO CEFI' }] },
+  ];
+  const [{ r }] = await as(agente, () => q(`select sap_agent_import_customers($1::jsonb, $2, '{"with_contacts": true}') r`, [JSON.stringify(filas), req.id]));
+  assert.deepEqual(r, { created: 1, updated: 1, contacts: 3, linked: 0, errors: [] });
+  const [nueva] = await q(`select id, account_type, market, industry, zone, tax_id, email, business_unit, sap_cost_center, owner_id, billing_city from accounts where sap_card_code = 'CN900111222-01'`);
+  assert.deepEqual([nueva.account_type, nueva.market, nueva.industry, nueva.zone, nueva.email, nueva.business_unit, nueva.sap_cost_center],
+    ['Cliente', 'Nacional', 'Canal Constructores', 'Costa Atlántica', 'compras@obras.example', 'Firplak', 'GV-CAOBR']);
+  // Sin asesor de SAP enlazado, la cuenta queda de quien pidió la importación.
+  assert.equal(nueva.owner_id, admin.id);
+  // La que ya existía conserva su nombre y solo recibe lo que tenía vacío.
+  const [vieja] = await q(`select name, phone, tax_id, business_unit from accounts where id = $1`, [pros.id]);
+  assert.deepEqual([vieja.name, vieja.phone, vieja.tax_id, vieja.business_unit], ['Obra Cefi Prueba', '6059999999', '900111222-1', 'CEFI']);
+  // Repetir no duplica contactos; una sucursal nueva del mismo NIT cuelga de la «-01».
+  const [{ r2 }] = await as(agente, () => q(`select sap_agent_import_customers($1::jsonb, $2, '{"with_contacts": true}') r2`,
+    [JSON.stringify([...filas, { code: 'CN900111222-03', name: 'OBRAS PRUEBA SAS BOGOTA', cost_center: 'GV-COBR1' }]), req.id]));
+  assert.deepEqual(r2, { created: 1, updated: 2, contacts: 0, linked: 1, errors: [] });
+  assert.equal((await q(`select parent_account_id p from accounts where sap_card_code = 'CN900111222-03'`))[0].p, nueva.id);
+
+  // Al pasar un prospecto a Cliente: si la sucursal de SAP es de otra unidad, quien aprueba lo confirma; queda la de SAP
+  // y la cuenta cuelga de la principal del mismo NIT.
+  await as(agente, () => q(`select sap_agent_customers_load($1, $2::jsonb, false)`, [lote, JSON.stringify([['CN900111222-04', 'OBRAS PRUEBA SAS', 'Canal Constructores', '', '', '', '', 'GV-CEFI1']])]));
+  const [p4] = await as(rep, () => q(`insert into accounts (name, account_type, industry) values ('Obras Prueba Carpintería', 'Prospecto', 'Canal Constructores') returning id`));
+  const [sol] = await as(rep, () => q(`insert into customer_requests (account_id) values ($1) returning id`, [p4.id]));
+  await assert.rejects(as(admin, () => q(`select resolve_customer_request($1, true, 'CN900111222-04')`, [sol.id])), /se pidió para Firplak pero el Código SAP CN900111222-04 tiene el centro de costos GV-CEFI1 \(CEFI\)/);
+  await as(admin, () => q(`select resolve_customer_request($1, true, 'CN900111222-04', null, true)`, [sol.id]));
+  assert.deepEqual((await q(`select account_type t, business_unit u, parent_account_id p from accounts where id = $1`, [p4.id]))[0], { t: 'Cliente', u: 'CEFI', p: nueva.id });
+
+  // El prospecto (lead) lleva su unidad a la cuenta al convertirlo.
+  const [lead] = await as(rep, () => q(`insert into leads (last_name, company, industry, business_unit) values ('Pérez', 'Constructora Lead CEFI', 'Canal Constructores', 'CEFI') returning id`));
+  await as(rep, () => q(`select convert_lead($1, null, null, false, null)`, [lead.id]));
+  assert.equal((await q(`select a.business_unit from leads l join accounts a on a.id = l.converted_account_id where l.id = $1`, [lead.id]))[0].business_unit, 'CEFI');
+
+  // Buscar en el maestro de SAP: solo quien maneja clientes; dice cuál ya es cuenta.
+  assert.equal((await as(rep, () => q(`select * from sap_search_customers('obras prueba')`))).length, 0);
+  const hallados = await as(admin, () => q(`select card_code, cost_center, account_id from sap_search_customers('obras prueba') order by card_code`));
+  assert.deepEqual(hallados.map((h) => [h.card_code, h.cost_center, Boolean(h.account_id)]), [['CN900111222-01', 'GV-CAOBR', true], ['CN900111222-02', 'GV-CEFI1', true], ['CN900111222-04', 'GV-CEFI1', true]]);
+
+  for (const f of ['sap_agent_import_customers(jsonb, uuid, jsonb)', 'sap_search_customers(text, int)', 'resolve_customer_request(uuid, boolean, text, text, boolean)']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+  await db.exec(`delete from opportunities where name = 'Carpintería torre'; delete from contacts where last_name like 'PROYECTO %';
+    delete from accounts where sap_card_code like 'CN900111222-%' or name = 'Constructora Lead CEFI'; delete from leads where company = 'Constructora Lead CEFI';
+    delete from sap_customers; delete from sap_requests; delete from notifications where title = 'Cliente creado' and body like '%Obras Prueba%';`);
+  await q(`delete from auth.users where id = $1`, [agente.id]);
 });
 
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

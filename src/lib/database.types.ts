@@ -151,6 +151,7 @@ export type Database = {
           billing_cutoff_day: number | null
           billing_state: string | null
           billing_street: string | null
+          business_unit: string
           created_at: string
           created_by: string | null
           custom_fields: Json
@@ -173,6 +174,7 @@ export type Database = {
           price_book_id: string | null
           rating: string | null
           sap_card_code: string | null
+          sap_cost_center: string | null
           segment: string | null
           shipping_city: string | null
           shipping_country: string | null
@@ -193,6 +195,7 @@ export type Database = {
           billing_cutoff_day?: number | null
           billing_state?: string | null
           billing_street?: string | null
+          business_unit?: string
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
@@ -215,6 +218,7 @@ export type Database = {
           price_book_id?: string | null
           rating?: string | null
           sap_card_code?: string | null
+          sap_cost_center?: string | null
           segment?: string | null
           shipping_city?: string | null
           shipping_country?: string | null
@@ -235,6 +239,7 @@ export type Database = {
           billing_cutoff_day?: number | null
           billing_state?: string | null
           billing_street?: string | null
+          business_unit?: string
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
@@ -257,6 +262,7 @@ export type Database = {
           price_book_id?: string | null
           rating?: string | null
           sap_card_code?: string | null
+          sap_cost_center?: string | null
           segment?: string | null
           shipping_city?: string | null
           shipping_country?: string | null
@@ -1938,6 +1944,7 @@ export type Database = {
       leads: {
         Row: {
           annual_revenue: number | null
+          business_unit: string
           campaign_id: string | null
           city: string | null
           company: string
@@ -1977,6 +1984,7 @@ export type Database = {
         }
         Insert: {
           annual_revenue?: number | null
+          business_unit?: string
           campaign_id?: string | null
           city?: string | null
           company: string
@@ -2016,6 +2024,7 @@ export type Database = {
         }
         Update: {
           annual_revenue?: number | null
+          business_unit?: string
           campaign_id?: string | null
           city?: string | null
           company?: string
@@ -2562,6 +2571,7 @@ export type Database = {
         Row: {
           account_id: string | null
           amount: number
+          business_unit: string
           campaign_id: string | null
           close_date: string
           closed_at: string | null
@@ -2600,6 +2610,7 @@ export type Database = {
         Insert: {
           account_id?: string | null
           amount?: number
+          business_unit?: string
           campaign_id?: string | null
           close_date?: string
           closed_at?: string | null
@@ -2638,6 +2649,7 @@ export type Database = {
         Update: {
           account_id?: string | null
           amount?: number
+          business_unit?: string
           campaign_id?: string | null
           close_date?: string
           closed_at?: string | null
@@ -4528,6 +4540,7 @@ export type Database = {
           batch: string
           card_code: string
           channel: string | null
+          cost_center: string | null
           name: string | null
           subgroup: string | null
           subgroup_code: string | null
@@ -4539,6 +4552,7 @@ export type Database = {
           batch: string
           card_code: string
           channel?: string | null
+          cost_center?: string | null
           name?: string | null
           subgroup?: string | null
           subgroup_code?: string | null
@@ -4550,6 +4564,7 @@ export type Database = {
           batch?: string
           card_code?: string
           channel?: string | null
+          cost_center?: string | null
           name?: string | null
           subgroup?: string | null
           subgroup_code?: string | null
@@ -5062,6 +5077,12 @@ export type Database = {
           p_to: string
         }
         Returns: number
+      }
+      business_unit_of: {
+        Args: {
+          p_cost_center: string
+        }
+        Returns: string
       }
       can_access_owner: {
         Args: {
@@ -6162,6 +6183,7 @@ export type Database = {
           p_approve: boolean
           p_sap_card_code?: string
           p_note?: string
+          p_confirm_unit?: boolean
         }
         Returns: undefined
       }
@@ -6217,6 +6239,14 @@ export type Database = {
           p_error: string
         }
         Returns: undefined
+      }
+      sap_agent_import_customers: {
+        Args: {
+          p_rows: Json
+          p_request?: string
+          p_options?: Json
+        }
+        Returns: Json
       }
       sap_agent_import_products: {
         Args: {
@@ -6499,6 +6529,22 @@ export type Database = {
           p_market?: string
         }
         Returns: Json
+      }
+      sap_search_customers: {
+        Args: {
+          p_text: string
+          p_limit?: number
+        }
+        Returns: {
+          card_code: string
+          name: string
+          channel: string
+          zone: string
+          territory: string
+          cost_center: string
+          account_id: string
+          account_name: string
+        }[]
       }
       sap_stale_days: {
         Args: never

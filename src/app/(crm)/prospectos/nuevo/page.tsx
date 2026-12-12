@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Nuevo prospecto" };
 
 export default async function NewLeadPage({ searchParams }: PageProps<"/prospectos/nuevo">) {
   const [user, sp] = await Promise.all([requireUser(), searchParams]);
-  const defaults: Record<string, unknown> = { status: "Nuevo", country: "Colombia" };
+  const defaults: Record<string, unknown> = { status: "Nuevo", country: "Colombia", business_unit: "Firplak" };
   if (typeof sp.campaign === "string") {
     const supabase = await createClient();
     const { data } = await supabase.from("campaigns").select("id, name").eq("id", sp.campaign).maybeSingle();

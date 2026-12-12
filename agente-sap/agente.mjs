@@ -334,7 +334,8 @@ async function facturasRecientes(sap, vendedor, desde) {
 
 /**
  * Maestro de clientes de SAP para clasificar ventas y pedidos: canal (grupo de cliente), territorio con su zona (el
- * territorio padre) y subgrupo. Filas: [CardCode, nombre, canal, zona, territorio, código de subgrupo, subgrupo].
+ * territorio padre), subgrupo y centro de costos. Filas: [CardCode, nombre, canal, zona, territorio, código de subgrupo,
+ * subgrupo, centro de costos].
  */
 async function maestroDeClientes(sap) {
   const grupos = new Map((await sap.lista(q("BusinessPartnerGroups", { $select: "Code,Name" }))).map((g) => [g.Code, g.Name]));
@@ -349,12 +350,12 @@ async function maestroDeClientes(sap) {
       subgrupos = new Map((await sap.lista(`U_${tabla.TableName}`)).map((r) => [String(r.Code), r.Name]));
     }
   } catch (e) { log("AVISO nombres de subgrupo:", e?.message ?? e); }
-  const clientes = await sap.lista(q("BusinessPartners", { $select: "CardCode,CardName,GroupCode,Territory,U_SubGroupCode", $filter: "CardType eq 'cCustomer'", $orderby: "CardCode" }));
+  const clientes = await sap.lista(q("BusinessPartners", { $select: "CardCode,CardName,GroupCode,Territory,U_SubGroupCode,U_CentrodeCtos", $filter: "CardType eq 'cCustomer'", $orderby: "CardCode" }));
   const filas = clientes.map((c) => {
     const t = territorios.get(c.Territory);
     const padre = t && t.Parent > 0 ? territorios.get(t.Parent) : null;
     const sub = c.U_SubGroupCode === null || c.U_SubGroupCode === undefined ? "" : String(c.U_SubGroupCode);
-    return [c.CardCode, c.CardName ?? "", grupos.get(c.GroupCode) ?? "", (padre ?? t)?.Description ?? "", t?.Description ?? "", sub, subgrupos.get(sub) ?? sub];
+    return [c.CardCode, c.CardName ?? "", grupos.get(c.GroupCode) ?? "", (padre ?? t)?.Description ?? "", t?.Description ?? "", sub, subgrupos.get(sub) ?? sub, c.U_CentrodeCtos ?? ""];
   });
   return { filas, tablaSubgrupos, nombres: subgrupos.size };
 }
@@ -600,6 +601,37 @@ async function campos(palabras) {
         const valores = (f.ValidValuesMD ?? []).map((v) => `${v.Value}=${v.Description}`).join(" | ");
         log(`  U_${f.Name} · ${f.Description ?? ""}${f.LinkedTable ? ` · tabla: @${f.LinkedTable}` : ""}${valores ? ` · valores: ${valores}` : ""}`);
       }
+    }
+  } finally {
+    await sap.logout();
+  }
+  return 0;
+}
+
+/**
+ * Centros de costos de los clientes en SAP: cuántos clientes hay en cada uno, y los nombres de los campos del socio de
+ * negocio (para saber qué se puede traer a la cuenta). Solo lee; no muestra nombres ni datos de ningún cliente.
+ * Con «--archivo <ruta>» guarda además, en ese archivo, el centro de costos de cada código de cliente.
+ */
+async function centros(args = []) {
+  const sap = new Sap(leerConfig());
+  await sap.login();
+  try {
+    const clientes = await sap.lista(q("BusinessPartners", { $select: "CardCode,U_CentrodeCtos", $filter: "CardType eq 'cCustomer'", $orderby: "CardCode" }));
+    const cuenta = new Map();
+    for (const c of clientes) cuenta.set(c.U_CentrodeCtos ?? "(vacío)", (cuenta.get(c.U_CentrodeCtos ?? "(vacío)") ?? 0) + 1);
+    log(`Centros de costos en ${clientes.length} clientes:`);
+    for (const [centro, n] of [...cuenta].sort((a, b) => b[1] - a[1])) log(`  ${centro}: ${n}`);
+    // Con «--archivo <ruta>» deja en ese archivo el centro de costos de cada código (para revisar sucursales en una hoja).
+    const archivo = args[args.indexOf("--archivo") + 1];
+    if (args.includes("--archivo") && archivo) {
+      writeFileSync(archivo, JSON.stringify(Object.fromEntries(clientes.map((c) => [c.CardCode, c.U_CentrodeCtos ?? null]))));
+      log(`Centro de costos por código: ${archivo}`);
+    }
+    const uno = (await sap.get("BusinessPartners?$filter=CardType eq 'cCustomer'&$top=1"))?.value?.[0];
+    if (uno) {
+      const hijos = (k) => (Array.isArray(uno[k]) && uno[k][0] ? ` [${Object.keys(uno[k][0]).join(", ")}]` : "");
+      log(`Campos del socio de negocio: ${Object.keys(uno).filter((k) => !k.startsWith("U_") || /centro|sub|zona|canal/i.test(k)).map((k) => k + (["BPAddresses", "ContactEmployees"].includes(k) ? hijos(k) : "")).join(", ")}`);
     }
   } finally {
     await sap.logout();
@@ -869,10 +901,70 @@ async function atenderUna(sap, destino, solicitud) {
     }
     return { total: todas.length, created, updated, groups_created, kits: kits_linked, components: sueltos.size, errors: errors.slice(0, 10) };
   }
+  if (kind === "customer_import") {
+    const codigos = [...new Set((Array.isArray(params.codes) ? params.codes : []).map((c) => String(c).trim()).filter(Boolean))].slice(0, MAX_CLIENTES);
+    const filas = await clientesParaImportar(sap, codigos);
+    let created = 0, updated = 0, contacts = 0, linked = 0;
+    const errors = codigos.filter((c) => !filas.some((f) => f.code === c)).map((c) => `${c}: no existe en SAP`);
+    for (const lote of lotes(filas, 100)) {
+      try {
+        const r = await destino.rpc("sap_agent_import_customers", { p_rows: lote, p_request: solicitud.id, p_options: { with_contacts: Boolean(params.with_contacts) } });
+        created += r.created; updated += r.updated; contacts += r.contacts ?? 0; linked += r.linked ?? 0;
+        errors.push(...(r.errors ?? []));
+      } catch (e) { errors.push(`${lote[0].code}…: ${String(e.message).replace(/^CRM \(sap_agent_import_customers\): /, "").slice(0, 200)}`); }
+    }
+    return { total: filas.length, created, updated, contacts, linked, errors: errors.slice(0, 10) };
+  }
   throw new Error(`Solicitud desconocida: ${kind}`);
 }
 
-/** Atiende las solicitudes pendientes del CRM (vista previa e importación de productos) y termina. */
+const MAX_CLIENTES = 200;
+const CLIENTE_COMPLETO = "CardCode,CardName,FederalTaxID,GroupCode,Territory,Phone1,Cellular,EmailAddress,Website,PayTermsGrpCode,SalesPersonCode,Currency,U_CentrodeCtos,BilltoDefault,ShipToDefault,BPAddresses,ContactEmployees";
+
+/**
+ * Clientes de SAP listos para ser cuentas del CRM: datos del socio de negocio con los nombres de su canal, zona,
+ * condición de pago y asesor, sus direcciones de facturación y de entrega por defecto y sus personas de contacto.
+ */
+async function clientesParaImportar(sap, codigos) {
+  if (!codigos.length) return [];
+  const opcional = async (ruta, clave, valor) => {
+    try { return new Map((await sap.lista(ruta)).map((r) => [clave(r), valor(r)])); } catch (e) { log(`AVISO ${ruta.split("?")[0]}:`, e?.message ?? e); return new Map(); }
+  };
+  const grupos = await opcional(q("BusinessPartnerGroups", { $select: "Code,Name" }), (g) => g.Code, (g) => g.Name);
+  const territorios = await opcional(q("Territories", { $select: "TerritoryID,Description,Parent" }), (t) => t.TerritoryID, (t) => t);
+  const pagos = await opcional(q("PaymentTermsTypes", { $select: "GroupNumber,PaymentTermsGroupName" }), (t) => t.GroupNumber, (t) => t.PaymentTermsGroupName);
+  const vendedores = await opcional(q("SalesPersons", { $select: "SalesEmployeeCode,SalesEmployeeName" }), (v) => v.SalesEmployeeCode, (v) => v.SalesEmployeeName);
+  const estados = await opcional(q("States", { $select: "Code,Country,Name" }), (e) => `${e.Country}|${e.Code}`, (e) => e.Name);
+  const paises = await opcional(q("Countries", { $select: "Code,Name" }), (p) => p.Code, (p) => p.Name);
+  const texto = (v) => (v === null || v === undefined ? "" : String(v).trim());
+  const direccion = (lista, tipo, porDefecto) => {
+    const propias = (lista ?? []).filter((d) => d.AddressType === tipo);
+    const d = propias.find((x) => x.AddressName === porDefecto) ?? propias[0];
+    if (!d) return null;
+    return { street: [texto(d.Street), texto(d.Block)].filter(Boolean).join(" "), city: texto(d.City), state: estados.get(`${d.Country}|${d.State}`) ?? texto(d.County),
+      country: d.Country === "CO" ? "Colombia" : paises.get(d.Country) ?? texto(d.Country) };
+  };
+  const filas = [];
+  for (const codigo of codigos) {
+    let bp;
+    try { bp = await sap.get(`BusinessPartners(${encodeURIComponent(comillas(codigo))})?$select=${CLIENTE_COMPLETO}`); } catch (e) { log(`AVISO cliente ${codigo}:`, e?.message ?? e); continue; }
+    if (!bp) continue;
+    const t = territorios.get(bp.Territory);
+    const padre = t && t.Parent > 0 ? territorios.get(t.Parent) : null;
+    const vendedor = bp.SalesPersonCode > 0 ? texto(vendedores.get(bp.SalesPersonCode)) : "";
+    filas.push({
+      code: bp.CardCode, name: texto(bp.CardName), tax_id: texto(bp.FederalTaxID), channel: texto(grupos.get(bp.GroupCode)), zone: texto((padre ?? t)?.Description),
+      phone: texto(bp.Phone1) || texto(bp.Cellular), email: texto(bp.EmailAddress), website: texto(bp.Website), payment_terms: texto(pagos.get(bp.PayTermsGrpCode)),
+      cost_center: texto(bp.U_CentrodeCtos), seller: vendedor, currency: texto(bp.Currency) === "USD" ? "USD" : "",
+      billing: direccion(bp.BPAddresses, "bo_BillTo", bp.BilltoDefault), shipping: direccion(bp.BPAddresses, "bo_ShipTo", bp.ShipToDefault),
+      contacts: (bp.ContactEmployees ?? []).filter((p) => p.Active !== "tNO" && texto(p.Name)).map((p) => ({
+        name: texto(p.Name), position: texto(p.Position), phone: texto(p.Phone1), mobile: texto(p.MobilePhone), email: texto(p.E_Mail) })),
+    });
+  }
+  return filas;
+}
+
+/** Atiende las solicitudes pendientes del CRM (vista previa e importación de productos, importación de clientes) y termina. */
 async function atender() {
   const cfg = leerConfig();
   const destino = await crm(cfg);
@@ -980,7 +1072,7 @@ function estado() {
 }
 
 const [comando = "", ...resto] = process.argv.slice(2);
-const comandos = { correr: () => correr({ ahora: resto.includes("--ahora") }), probar, muestra: () => muestra(resto), buscar: () => buscar(resto), campos: () => campos(resto), monedas: () => monedas(resto), destino: () => destino(resto), atender, ventas, instalar, desinstalar, estado };
+const comandos = { correr: () => correr({ ahora: resto.includes("--ahora") }), probar, muestra: () => muestra(resto), buscar: () => buscar(resto), campos: () => campos(resto), centros: () => centros(resto), monedas: () => monedas(resto), destino: () => destino(resto), atender, ventas, instalar, desinstalar, estado };
 if (!comandos[comando]) {
   console.log("Uso: node agente-sap/agente.mjs <correr|atender|ventas|probar|muestra|buscar|campos|monedas|destino|instalar|desinstalar|estado> [--ahora]");
   process.exit(2);
