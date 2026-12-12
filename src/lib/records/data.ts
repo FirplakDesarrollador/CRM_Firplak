@@ -172,6 +172,7 @@ export async function listRecords(def: ObjectDef, params: ListParams, userId: st
   const build = () => {
     let query = db.from(def.table).select(def.select, { count: "exact" });
     if (params.scope === "mine" && def.hasOwner !== false) query = query.eq("owner_id", userId);
+    if (params.unit) query = query.eq("business_unit", params.unit);
     if (creditIds) query = query.in("id", creditIds.length ? creditIds : [none]);
     if (params.scope === "team") {
       if (def.key === "accounts") {

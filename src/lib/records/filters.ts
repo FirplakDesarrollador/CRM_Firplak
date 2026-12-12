@@ -165,6 +165,8 @@ export type ListParams = {
   columns: string[];
   sort: { field: string; dir: "asc" | "desc" };
   scope: "mine" | "team" | "all";
+  /** Unidad de negocio (Firplak o CEFI) en los objetos que la tienen; null = todas. */
+  unit?: string | null;
   /** Oportunidades donde este usuario tiene parte del valor (reparto de ingresos o propietario). */
   credit: string | null;
   page: number;
@@ -205,6 +207,10 @@ export function parseListParams(def: ObjectDef & { listCustom?: string[] }, sp: 
   const rawScope = one(sp.scope) || view?.scope || "all";
   // «Equipo»: registros donde el usuario está en el equipo (solo cuentas y oportunidades).
   const scope = rawScope === "mine" ? "mine" : rawScope === "team" && TEAM_OBJECTS.includes(def.key as TeamObject) ? "team" : "all";
+  // Unidad de negocio: «todas» en la URL quita la de la vista guardada.
+  const units = def.fields.find((f) => f.name === "business_unit")?.options ?? [];
+  const rawUnit = one(sp.unidad) || view?.unit || "";
+  const unit = units.includes(rawUnit) ? rawUnit : null;
   const page = Math.max(1, Number(one(sp.page)) || 1);
 
   return {
@@ -214,6 +220,7 @@ export function parseListParams(def: ObjectDef & { listCustom?: string[] }, sp: 
     columns,
     sort: { field: sortField, dir },
     scope,
+    unit,
     credit: def.key === "opportunities" && /^[0-9a-f-]{36}$/i.test(one(sp.credito)) ? one(sp.credito) : null,
     page,
     pageSize,

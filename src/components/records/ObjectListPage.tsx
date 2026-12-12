@@ -95,6 +95,8 @@ export async function ObjectListPage({
         pipelines={pipelines}
         defaultViewName={defaultViewName ?? `Todas las ${def.plural.toLowerCase()}`}
         hasOwner={def.hasOwner}
+        units={def.fields.find((f) => f.name === "business_unit")?.options}
+        unit={params.unit}
         exportHref={`/api/export/${object}${exportQs ? `?${exportQs}` : ""}`}
       />
       {error && <Alert tone="error">No se pudo cargar la lista: {error}</Alert>}

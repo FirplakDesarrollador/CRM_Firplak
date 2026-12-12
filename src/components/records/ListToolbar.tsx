@@ -37,6 +37,9 @@ type Props = {
   pipelines: PipelineWithStages[];
   defaultViewName: string;
   hasOwner?: boolean;
+  /** Unidades de negocio del objeto (Firplak, CEFI) y la elegida; sin unidades no se muestra el selector. */
+  units?: string[];
+  unit?: string | null;
   exportHref: string;
 };
 
@@ -62,7 +65,7 @@ export function ListToolbar(props: Props) {
   };
 
   const filterable = useMemo(() => props.fields.filter((f) => f.type !== "textarea"), [props.fields]);
-  const definition: ListDefinition = { filters: props.filters, columns: props.columns, sort: props.sort, scope: props.scope };
+  const definition: ListDefinition = { filters: props.filters, columns: props.columns, sort: props.sort, scope: props.scope, ...(props.unit ? { unit: props.unit } : {}) };
 
   return (
     <div className="space-y-3">
@@ -103,6 +106,16 @@ export function ListToolbar(props: Props) {
               title={s === "team" ? t("Registros en los que estás en el equipo") : undefined}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold ${props.scope === s ? "bg-brand text-[var(--brand-contrast)]" : "text-muted hover:text-ink"}`}>
               {s === "all" ? t("Todos") : s === "mine" ? t("Míos") : t("Mi equipo")}
+            </button>
+          ))}
+        </div>}
+
+        {props.units && props.units.length > 0 && <div className="segmented" role="group" aria-label={t("Unidad de negocio")}>
+          {["", ...props.units].map((u) => (
+            <button key={u || "todas"} type="button" aria-pressed={(props.unit ?? "") === u}
+              onClick={() => push({ unidad: u || (currentView?.definition?.unit ? "todas" : null) })}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${(props.unit ?? "") === u ? "bg-brand text-[var(--brand-contrast)]" : "text-muted hover:text-ink"}`}>
+              {u || t("Todas las unidades")}
             </button>
           ))}
         </div>}

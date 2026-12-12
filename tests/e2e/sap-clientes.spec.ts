@@ -62,6 +62,20 @@ test.describe("clientes desde SAP", () => {
       await expect(detalle).toContainText("Barranquilla");
       await expect(detalle).toContainText("30 días");
 
+      // En la lista de cuentas la unidad se elige arriba, sin armar un filtro.
+      await page.goto("/cuentas?q=jimenez%20demo");
+      const unidad = page.getByRole("group", { name: "Unidad de negocio" });
+      await expect(unidad.getByRole("button", { name: "Todas las unidades" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("link", { name: /Jimenez Demo/ })).toHaveCount(2);
+      await unidad.getByRole("button", { name: "CEFI" }).click();
+      await expect(page).toHaveURL(/unidad=CEFI/);
+      await expect(page.getByRole("link", { name: /Jimenez Demo/ })).toHaveCount(1);
+      await unidad.getByRole("button", { name: "Firplak" }).click();
+      await expect(page.getByRole("link", { name: /Jimenez Demo/ })).toHaveCount(1);
+      await unidad.getByRole("button", { name: "Todas las unidades" }).click();
+      await expect(page).not.toHaveURL(/unidad=/);
+      await expect(page.getByRole("link", { name: /Jimenez Demo/ })).toHaveCount(2);
+
       // Al elegir la cuenta en una oportunidad, la sucursal de CEFI se distingue de la de Firplak.
       const hallazgos = await page.request.get("/api/lookup?object=accounts&q=jimenez%20demo");
       const { results } = (await hallazgos.json()) as { results: { label: string; sub: string }[] };

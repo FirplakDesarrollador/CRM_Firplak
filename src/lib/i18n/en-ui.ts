@@ -861,6 +861,7 @@ export const UI_EN: Record<string, string> = {
   "Traer también las personas de contacto de SAP": "Also bring SAP contact persons",
   "Una cuenta nueva nace como Cliente con los datos de SAP. En una que ya existe solo se llena lo que esté vacío; el centro de costos siempre es el de SAP.": "A new account is created as Customer with SAP data. An existing one only gets its empty fields filled; the cost center is always SAP's.",
   "Unidad de negocio": "Business unit",
+  "Todas las unidades": "All units",
   "Centro de costos SAP": "SAP cost center",
   "Unidad de negocio: CEFI": "Business unit: CEFI",
   "Unidad de negocio pedida:": "Requested business unit:",

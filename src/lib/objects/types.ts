@@ -126,6 +126,8 @@ export type ListDefinition = {
   columns?: string[];
   sort?: { field: string; dir: "asc" | "desc" };
   scope?: "mine" | "team" | "all";
+  /** Unidad de negocio elegida arriba de la lista (Firplak o CEFI); sin ella, todas. */
+  unit?: string;
 };
 
 export type CustomFieldRow = {
