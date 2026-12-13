@@ -3465,6 +3465,26 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
                  delete from exchange_rates where source = 'Prueba';`);
 });
 
+await check('ventas: las familias de apoyo se leen como OTROS y los hidromasajes como HIDROTERAPIA; la original se conserva', async () => {
+  const y = new Date().getFullYear();
+  const fams = ['FINANZAS', 'EXHIBICN', 'MEMPAQUE', 'INDIPROD', 'PROTYMUEST', 'OTRASMP', 'PRODUCCN', 'SOLCIVIL', 'MPDIRECT', 'HIDROPOR', 'HIDROEMP', 'BAÑO', 'BAÑERA'];
+  for (const [i, f] of fams.entries()) {
+    await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+      ('${y}-04-04', $1, 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN710-01', 'FAMILIAS UNO', 100, $2, 'Detallistas', 'N/A')`, [`FG${i}`, f]);
+  }
+  const filas = await q(`select family, count(*)::int n, array_agg(distinct family_source order by family_source) src from sap_sales where invoice like 'FG%' group by 1 order by 1`);
+  assert.deepEqual(filas.map((f) => [f.family, f.n]), [['BAÑERA', 1], ['BAÑO', 1], ['HIDROTERAPIA', 2], ['OTROS', 9]]);
+  assert.deepEqual(filas.find((f) => f.family === 'HIDROTERAPIA').src, ['HIDROEMP', 'HIDROPOR']);
+  // El tablero ya sale agrupado, y cambiar la familia de una línea la vuelve a agrupar.
+  const [{ r }] = await as(admin, () => q(`select sap_sales_dashboard('${y}-04-04', '${y}-04-04') r`));
+  const porFamilia = Object.fromEntries(r.by_family.map((v) => [v.key, Number(v.amount)]));
+  assert.equal(porFamilia.OTROS, 900);
+  assert.equal(porFamilia.HIDROTERAPIA, 200);
+  await q(`update sap_sales set family = 'HIDROEMP' where invoice = 'FG11'`);
+  assert.deepEqual(await q(`select family, family_source from sap_sales where invoice = 'FG11'`), [{ family: 'HIDROTERAPIA', family_source: 'HIDROEMP' }]);
+  await q(`delete from sap_sales where invoice like 'FG%'`);
+});
+
 await check('indicadores: el resultado ya calculado se guarda, se descarta cuando cambian los datos y nadie lo lee directo', async () => {
   const y = new Date().getFullYear();
   const linea = (factura, valor) => q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values

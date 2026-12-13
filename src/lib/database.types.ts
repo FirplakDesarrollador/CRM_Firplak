@@ -4668,6 +4668,7 @@ export type Database = {
           customer_name: string | null
           customer_root: string | null
           family: string | null
+          family_source: string | null
           id: number
           invoice: string | null
           item_group: string | null
@@ -4687,6 +4688,7 @@ export type Database = {
           customer_name?: string | null
           customer_root?: never
           family?: string | null
+          family_source?: string | null
           id?: number
           invoice?: string | null
           item_group?: string | null
@@ -4706,6 +4708,7 @@ export type Database = {
           customer_name?: string | null
           customer_root?: never
           family?: string | null
+          family_source?: string | null
           id?: number
           invoice?: string | null
           item_group?: string | null
@@ -6465,6 +6468,12 @@ export type Database = {
           p_filters?: Json
         }
         Returns: Json
+      }
+      sap_sales_family_group: {
+        Args: {
+          p_family: string
+        }
+        Returns: string
       }
       sap_sales_group: {
         Args: {
