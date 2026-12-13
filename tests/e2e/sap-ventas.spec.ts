@@ -350,6 +350,46 @@ test.describe("ventas reales de SAP", () => {
     await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
   });
 
+  // En pantallas anchas, al elegir un país (o una zona de Colombia) el globo queda en el centro y las cifras en dos
+  // fichas a los lados: la de la derecha trae la tendencia de 12 meses y el ranking de familias.
+  test("al elegir un país o una zona, el globo queda entre dos fichas con la tendencia y las familias (solo en pantallas anchas)", async ({ browser }) => {
+    subirVentas();
+    const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce", viewport: { width: 1440, height: 900 } })).newPage();
+    await admin.goto("/indicadores");
+    const mapa = admin.locator(".mapa-hud");
+    const cifras = mapa.getByTestId("mapa-ficha-cifras"), tendencia = mapa.getByTestId("mapa-ficha-tendencia");
+    await expect(tendencia).toHaveCount(0);
+    await expect(async () => {
+      await mapa.getByTestId("mapa-pais").filter({ hasText: "Panamá" }).click();
+      await expect(tendencia).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    // Las familias del país: solo cocinas. La tendencia tiene sus 12 meses.
+    await expect(tendencia.getByTestId("mapa-familia")).toHaveCount(1);
+    await expect(tendencia.getByTestId("mapa-familia")).toContainText("COCINAS");
+    await expect(tendencia.getByTestId("mapa-familia")).toContainText("100 %");
+    await expect(tendencia.getByTestId("mapa-tendencia-mes")).toHaveCount(12);
+    await expect(cifras.getByTestId("mapa-pais-venta")).toBeVisible();
+    // El globo queda en el centro: la ficha de cifras a su izquierda y la de tendencia a su derecha.
+    const caja = async (l: Locator) => (await l.boundingBox())!;
+    const [izq, globo, der] = [await caja(cifras), await caja(mapa.locator("[data-zoom]")), await caja(tendencia)];
+    expect(izq.x + izq.width).toBeLessThanOrEqual(globo.x + 1);
+    expect(globo.x + globo.width).toBeLessThanOrEqual(der.x + 1);
+    // Con una zona de Colombia, lo mismo: Tolima Grande solo vendió cocinas.
+    await admin.goto("/indicadores");
+    await expect(async () => {
+      await mapa.getByTestId("mapa-colombia").click();
+      await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await mapa.getByTestId("mapa-zona").filter({ hasText: "TOLIMA GRANDE" }).click();
+    await expect(tendencia.getByTestId("mapa-familia")).toHaveCount(1);
+    await expect(tendencia.getByTestId("mapa-familia")).toContainText("COCINAS");
+    await expect(tendencia.getByTestId("mapa-tendencia-total")).toHaveText("$3 M");
+    // En pantallas más angostas todo sigue como antes: sin la ficha de la derecha.
+    await admin.setViewportSize({ width: 1100, height: 800 });
+    await expect(tendencia).toBeHidden();
+    await expect(mapa.getByTestId("mapa-zona-participacion")).toBeVisible();
+  });
+
   test("el periodo personalizado no se pierde al elegir primero una fecha final anterior al inicio", async ({ browser }) => {
     subirVentas();
     const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();

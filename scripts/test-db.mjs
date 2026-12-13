@@ -3394,6 +3394,31 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   assert.deepEqual(sucursales.map((b) => [b.card_code, b.a]), [['CE900-02', 1000]]);
   const delPais = await as(admin, () => q(`select key, amount::float a, usd::float u, branches::int b from sap_sales_country_detail('Panamá', '${y}-02-01', '${y}-02-28')`));
   assert.deepEqual(delPais.map((c) => [c.key, c.a, c.u, c.b]), [['CE900', 5000, 1.25, 2]]);
+  // Ficha del país para el mapa: ranking de familias del periodo y 12 meses frente a los mismos del año anterior.
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+    ('${y - 1}-02-05', 'P1', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-01', 'ISTMO UNO', 800, 'COCINAS', 'Mayorista Exterior', null),
+    ('${y - 1}-02-20', 'P2', 'Exterior', 'EXTERIOR', 'Panamá', 'Canal Distribución', 'VENDEDOR DOS', 'CE900-01', 'ISTMO UNO', 300, 'COCINAS', 'Mayorista Exterior', null)`);
+  const ficha = async (pais, zona, hasta, filtros = {}) => (await as(admin, () => q(`select sap_sales_place_profile($1, $2, '${y}-02-01', $3, null, $4::jsonb) r`, [pais, zona, hasta, JSON.stringify(filtros)])))[0].r;
+  const fichaPanama = await ficha('Panamá', null, `${y}-02-28`);
+  assert.deepEqual(fichaPanama.families.map((f) => [f.key, Number(f.amount), Number(f.usd)]), [['COCINAS', 4000, 1], ['ROPAS', 1000, 0.25]]);
+  assert.equal(fichaPanama.months.length, 12);
+  assert.deepEqual([fichaPanama.months[0].month, fichaPanama.months[11].month], [`${y - 1}-03`, `${y}-02`]);
+  assert.deepEqual([Number(fichaPanama.months[11].amount), Number(fichaPanama.months[11].prev)], [5000, 1100]);
+  // El año anterior llega hasta el mismo día: al 10 de febrero solo cuenta la factura del 5.
+  assert.equal(Number((await ficha('Panamá', null, `${y}-02-10`)).months[11].prev), 800);
+  // La selección de familia filtra la tendencia, no el ranking (es su propio tablero).
+  const soloRopas = await ficha('Panamá', null, `${y}-02-28`, { families: ['ROPAS'] });
+  assert.deepEqual([soloRopas.families.length, Number(soloRopas.months[11].amount), Number(soloRopas.months[11].prev)], [2, 1000, 0]);
+  // Por zona, para el mercado nacional: suma lo mismo que las ventas de la zona.
+  const zonaTotal = Number((await q(`select coalesce(sum(amount), 0) t from sap_sales where zone = 'ANTIOQUIA' and sale_date between '${y}-02-01' and '${y}-02-28'`))[0].t);
+  const fichaAntioquia = await ficha(null, 'ANTIOQUIA', `${y}-02-28`);
+  assert.ok(zonaTotal > 0);
+  assert.equal(fichaAntioquia.families.reduce((n, f) => n + Number(f.amount), 0), zonaTotal);
+  assert.equal(Number(fichaAntioquia.months[11].amount), zonaTotal);
+  // Un asesor sin vendedor relacionado no ve nada; nadie sin sesión llama la función.
+  assert.deepEqual((await as(rep, () => q(`select sap_sales_place_profile('Panamá', null, '${y}-02-01', '${y}-02-28') r`)))[0].r.families, []);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.sap_sales_place_profile(text, text, date, date, uuid, jsonb)', 'execute') ok`))[0].ok, false);
+  await db.exec(`delete from sap_sales where invoice in ('P1', 'P2')`);
   // Un asesor sin vendedor relacionado no ve nada; nadie sin sesión llama estas funciones.
   assert.equal(Number((await as(rep, () => q(`select sap_sales_dashboard('${y}-02-01', '${y}-02-28') r`)))[0].r.total), 0);
   for (const f of ['sap_sales_dashboard(date, date, int, uuid, text, jsonb)', 'sap_sales_branches(text, date, date, uuid, text, jsonb)',

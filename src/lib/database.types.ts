@@ -6504,6 +6504,17 @@ export type Database = {
         }
         Returns: string
       }
+      sap_sales_place_profile: {
+        Args: {
+          p_country: string
+          p_zone: string
+          p_from: string
+          p_to: string
+          p_owner?: string
+          p_filters?: Json
+        }
+        Returns: Json
+      }
       sap_sales_reference: {
         Args: {
           p_from: string

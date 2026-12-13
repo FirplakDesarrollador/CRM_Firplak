@@ -1701,6 +1701,33 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .mapa-cargando { animation: none; background-size: 100% 100%; opacity: 0.6; }
 }
 
+/* Fichas a los lados del globo cuando hay un país o una zona elegidos (solo en pantallas anchas): vidrio oscuro con
+   las cuatro esquinas marcadas en luz. */
+@media (min-width: 1280px) {
+  .mapa-ficha {
+    --esq: #7fd0ff;
+    align-self: stretch;
+    padding: 1.1rem 1.15rem 1rem;
+    border: 1px solid rgba(111, 180, 224, 0.2);
+    border-radius: 6px;
+    background:
+      linear-gradient(var(--esq), var(--esq)) top left / 18px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) top left / 2px 18px no-repeat,
+      linear-gradient(var(--esq), var(--esq)) top right / 18px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) top right / 2px 18px no-repeat,
+      linear-gradient(var(--esq), var(--esq)) bottom left / 18px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) bottom left / 2px 18px no-repeat,
+      linear-gradient(var(--esq), var(--esq)) bottom right / 18px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) bottom right / 2px 18px no-repeat,
+      linear-gradient(160deg, rgba(14, 40, 64, 0.62), rgba(5, 16, 28, 0.74));
+    box-shadow: inset 0 0 50px rgba(127, 208, 255, 0.04);
+    animation: mapa-ficha-entra 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .mapa-ficha-oliva { --esq: #c5d59a; border-color: rgba(197, 213, 154, 0.24); }
+  aside.mapa-ficha { animation-name: mapa-ficha-entra-der; }
+}
+@keyframes mapa-ficha-entra { from { opacity: 0; transform: translateX(-24px); } }
+@keyframes mapa-ficha-entra-der { from { opacity: 0; transform: translateX(24px); } }
+@media (prefers-reduced-motion: reduce) {
+  .mapa-ficha { animation: none; }
+}
+
 /* Solo brillo, sin cambiar de tamaño: el punto es un botón y su borde no debe moverse. */
 @keyframes mapa-pulso {
   0%, 100% { opacity: 0.45; }

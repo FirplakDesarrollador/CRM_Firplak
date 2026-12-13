@@ -94,6 +94,27 @@ export async function loadSalesCountry(country: string, from: string, to: string
   return (data ?? []).map((r) => ({ key: r.key, names: r.names, amount: Number(r.amount), usd: r.usd === null ? null : Number(r.usd), branches: Number(r.branches) }));
 }
 
+/** Ficha de un país o una zona para el mapa: familias del periodo y 12 meses frente a los mismos del año anterior. */
+export type SalesPlaceProfile = {
+  families: { key: string; amount: number; usd: number | null }[];
+  months: { month: string; amount: number; usd: number; prev: number; prev_usd: number }[];
+};
+
+/** Ranking de familias y tendencia de 12 meses de un país (mercado internacional) o de una zona (nacional). */
+export async function loadSalesPlace(place: { country?: string; zone?: string }, from: string, to: string, owner: string | null, filters: SalesFilters): Promise<SalesPlaceProfile> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("sap_sales_place_profile", {
+    // La función recibe uno de los dos; el otro va nulo.
+    p_country: (place.country ?? null) as unknown as string, p_zone: (place.zone ?? null) as unknown as string,
+    p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined, p_filters: filters,
+  });
+  const raw = (data ?? {}) as { families?: { key: string; amount: number; usd: number | null }[]; months?: SalesPlaceProfile["months"] };
+  return {
+    families: (raw.families ?? []).map((f) => ({ key: f.key, amount: Number(f.amount), usd: f.usd === null ? null : Number(f.usd) })),
+    months: (raw.months ?? []).map((m) => ({ month: m.month, amount: Number(m.amount), usd: Number(m.usd), prev: Number(m.prev), prev_usd: Number(m.prev_usd) })),
+  };
+}
+
 export type HealthStatus = "active" | "risk" | "inactive" | "lost" | "occasional";
 /**
  * Salud de la base de clientes por la frecuencia de compra de cada uno, en los 12 meses completos antes de `ref`

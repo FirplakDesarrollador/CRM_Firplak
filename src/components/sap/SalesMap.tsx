@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCompactUsd, formatCurrency, formatDate } from "@/lib/format";
-import { loadSalesCountry, loadZoneDepartments, type SalesCountryCustomer, type SalesFilters, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
+import { loadSalesCountry, loadSalesPlace, loadZoneDepartments, type SalesCountryCustomer, type SalesPlaceProfile, type SalesFilters, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { COUNTRY_ALIASES, COUNTRY_LL } from "./globe-countries";
 import { placeKey, SalesGlobe, type GlobeRegion } from "./SalesGlobe";
 import { groupName } from "./SapSalesExplorer";
@@ -133,19 +133,39 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
     onEnter: () => onHome(true), onSelect: onZone,
   } : undefined;
   const label = "text-[10px] uppercase tracking-[0.18em]";
+  // Con un país o una zona elegidos, en pantallas anchas el globo queda en el centro y las cifras en dos fichas a
+  // los lados: a la izquierda la venta y los clientes, a la derecha la tendencia y las familias. En pantallas
+  // angostas todo sigue como antes (la ficha de la derecha no se muestra).
+  const place = home ? (currentZone ? { zone: currentZone.key } : null) : current ? { country: current.key } : null;
+  const focus = place !== null;
+  const placeKeyNow = place ? `${place.country ?? ""}/${place.zone ?? ""}|${from}|${to}|${owner}|${JSON.stringify({ ...filters, countries: [], customers: [], zones: place.zone ? [] : filters.zones })}` : null;
+  const [profile, setProfile] = useState<{ key: string; data: SalesPlaceProfile } | null>(null);
+  useEffect(() => {
+    if (!place || !placeKeyNow) return;
+    let alive = true;
+    start(async () => {
+      const data = await loadSalesPlace(place, from, to, owner, filters).catch(() => ({ families: [], months: [] }));
+      if (alive) setProfile({ key: placeKeyNow, data });
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- el lugar y los filtros entran por su texto
+  }, [placeKeyNow]);
+  const profileNow = profile && profile.key === placeKeyNow ? profile.data : null;
   const globePoints = useMemo(() => points.map((c) => ({ key: c.key, norm: c.norm, rank: c.rank, value: c.value, share: pct(c.value, total), lon: c.lon, lat: c.lat, span: c.span })), [points, total]);
 
   return (
-    <div className="mapa-hud relative grid gap-x-5 gap-y-3 overflow-hidden rounded-2xl p-5 shadow-lg lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"
+    <div className={`mapa-hud relative grid gap-x-5 gap-y-3 overflow-hidden rounded-2xl p-5 shadow-lg lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] ${focus ? "mapa-foco xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] xl:items-start" : ""}`}
       style={{ background: "radial-gradient(120% 90% at 30% 20%, #0f2a42 0%, #081420 55%, #04090f 100%)", color: "#d5e3ed" }}>
       {loading && <span className="mapa-cargando absolute inset-x-0 top-0 h-[2px]" aria-hidden />}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2">
+      <div className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2 ${focus ? "xl:col-span-3" : ""}`}>
         <h3 className="text-base font-medium" style={{ color: C.text }}>{home ? <Tr>Ventas facturadas por zona</Tr> : <Tr>Ventas facturadas por país</Tr>}</h3>
         <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: home ? C.home : C.line }}>{home ? <Tr>Mercado nacional</Tr> : <Tr>Mercado internacional</Tr>}</span>
       </div>
-      <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} />
+      <div className={`grid min-w-0 ${focus ? "xl:order-2" : ""}`}>
+        <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} />
+      </div>
 
-      <div className="min-w-0 px-1 pt-1">
+      <div className={`min-w-0 px-1 pt-1 ${focus ? `mapa-ficha xl:order-1 ${home ? "mapa-ficha-oliva" : ""}` : ""}`} data-testid={focus ? "mapa-ficha-cifras" : undefined}>
         {home ? (
           <>
             <button type="button" onClick={() => (currentZone ? onZone(null) : onHome(false))} className="inline-flex items-center gap-1 rounded text-xs tracking-wide hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]" style={{ color: C.glow }}>
@@ -188,11 +208,11 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               </>
             ) : (
               <>
-                <div className="mt-3 rounded-xl border p-4" style={{ background: "rgba(197,213,154,.07)", borderColor: "rgba(197,213,154,.26)" }} aria-live="polite">
+                <div className="mt-3 rounded-xl border p-4 xl:border-0! xl:bg-transparent! xl:p-0!" style={{ background: "rgba(197,213,154,.07)", borderColor: "rgba(197,213,154,.26)" }} aria-live="polite">
                   <p className={label} style={{ color: C.home }}><Tr>Zona seleccionada</Tr></p>
                   <h4 className="text-2xl" style={{ color: C.text }}>{currentZone.key}</h4>
                   <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
-                    <div><dd className="num text-xl" style={{ color: C.text }}>{formatCurrency(Math.round(currentZone.amount))}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt></div>
+                    <div className="xl:w-full"><dd className="num text-xl xl:text-[2.1rem] xl:font-light xl:leading-tight" style={{ color: C.text }}>{formatCurrency(Math.round(currentZone.amount))}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt></div>
                     <div><dd className="num text-xl" style={{ color: C.text }} data-testid="mapa-zona-participacion">{pct(currentZone.amount, nationalTotal)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>De la venta nacional</Tr></dt></div>
                     <div><dd className="num text-xl" style={{ color: C.text }}>{currentZone.customers}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{t(currentZone.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
                     {zoneGrowth && <div title={basis}><dd className="num text-xl" style={{ color: zoneGrowth.up ? C.up : C.down }}>{zoneGrowth.text}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>}
@@ -283,12 +303,12 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
             <button type="button" onClick={() => pick(null)} className="inline-flex items-center gap-1 rounded text-xs tracking-wide hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]" style={{ color: C.glow }}>
               <ChevronLeft size={14} aria-hidden /> <Tr>Volver a América</Tr>
             </button>
-            <div className="mt-3 rounded-xl border p-4" style={{ background: "rgba(111,180,224,.07)", borderColor: "rgba(111,180,224,.22)" }} aria-live="polite">
+            <div className="mt-3 rounded-xl border p-4 xl:border-0! xl:bg-transparent! xl:p-0!" style={{ background: "rgba(111,180,224,.07)", borderColor: "rgba(111,180,224,.22)" }} aria-live="polite">
               <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>País seleccionado</Tr></p>
               <h4 className="text-2xl" style={{ color: C.text }}>{current.key}</h4>
               <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
-                <div><dd className="num text-xl" style={{ color: C.text }} title={formatCurrency(current.amount)}>{exact(current.value)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt>
-                  {inUsd && <dd className="num text-[11px]" style={{ color: C.dim }}>{formatCompactCurrency(current.amount)} COP</dd>}</div>
+                <div className="xl:w-full"><dd className="num text-xl xl:text-[2.1rem] xl:font-light xl:leading-tight" style={{ color: C.text }} title={formatCurrency(current.amount)} data-testid="mapa-pais-venta">{exact(current.value)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt>
+                  {inUsd && <dd className="num text-[11px] xl:text-xs" style={{ color: C.dim }}>{formatCompactCurrency(current.amount)} COP</dd>}</div>
                 <div><dd className="num text-xl" style={{ color: C.text }}>{pct(current.value, total)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Participación</Tr></dt></div>
                 <div><dd className="num text-xl" style={{ color: C.text }}>{current.customers}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{t(current.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
                 {(() => { const g = growth(current.growthNow, current.growthPrev); return g ? (
@@ -314,6 +334,87 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
           </>
         )}
       </div>
+      {focus && (
+        <aside className={`mapa-ficha hidden min-w-0 xl:order-3 xl:block ${home ? "mapa-ficha-oliva" : ""}`} data-testid="mapa-ficha-tendencia"
+          aria-label={`${t("Tendencia y familias")} · ${place?.country ?? place?.zone ?? ""}`}>
+          <PlaceProfile data={profileNow} usd={!home && inUsd} olive={home} />
+        </aside>
+      )}
     </div>
+  );
+}
+
+/** Ficha derecha del mapa: venta de los últimos 12 meses frente al año anterior y ranking de familias del periodo. */
+function PlaceProfile({ data, usd, olive }: { data: SalesPlaceProfile | null; usd: boolean; olive: boolean }) {
+  const t = useT();
+  const locale = useLocale();
+  const tone = olive ? C.home : C.glow;
+  const money = usd ? formatCompactUsd : formatCompactCurrency;
+  const label = "text-[10px] uppercase tracking-[0.18em]";
+  if (!data) return <p className="py-3 text-xs" style={{ color: C.dim }}><Tr>Cargando…</Tr></p>;
+  // La tendencia va en dólares solo si cada mes con venta tiene TRM (en estos 12 meses y en los del año anterior); si no, en pesos.
+  const trendUsd = usd && data.months.every((m) => (m.amount <= 0 || m.usd > 0) && (m.prev <= 0 || m.prev_usd > 0));
+  const trendMoney = trendUsd ? formatCompactUsd : formatCompactCurrency;
+  const months = data.months.map((m) => ({ month: m.month, now: trendUsd ? m.usd : m.amount, prev: trendUsd ? m.prev_usd : m.prev }));
+  const sumNow = months.reduce((n, m) => n + m.now, 0), sumPrev = months.reduce((n, m) => n + m.prev, 0);
+  const g = growth(sumNow, sumPrev);
+  const top = Math.max(1, ...months.map((m) => Math.max(m.now, m.prev)));
+  const W = 240, H = 96, x = (i: number) => (months.length > 1 ? (i / (months.length - 1)) * W : W / 2), y = (v: number) => H - 6 - (Math.max(0, v) / top) * (H - 14);
+  const path = (pick: (m: (typeof months)[number]) => number) => months.map((m, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(pick(m)).toFixed(1)}`).join(" ");
+  const monthName = (key: string, long = false) => new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-CO", { month: long ? "long" : "short", year: long ? "numeric" : undefined, timeZone: "UTC" }).format(new Date(`${key}-01T00:00:00Z`)).replace(".", "");
+  const families = data.families.map((f) => ({ key: f.key, value: usd ? Number(f.usd ?? 0) : f.amount })).filter((f) => f.value > 0).sort((a, b) => b.value - a.value);
+  const famTotal = families.reduce((n, f) => n + f.value, 0), famMax = Math.max(1, ...families.map((f) => f.value));
+  const line = olive ? "rgba(197,213,154,.1)" : "rgba(111,180,224,.08)";
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className={label} style={{ color: tone }}><Tr>Tendencia</Tr></p>
+        <p className="text-[11px]" style={{ color: C.dim }}><Tr>Últimos 12 meses</Tr></p>
+      </div>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="num text-2xl font-light" style={{ color: C.text }} data-testid="mapa-tendencia-total">{trendMoney(sumNow)}</span>
+        {g && <span className="num text-sm" style={{ color: g.up ? C.up : C.down }}>{g.text}</span>}
+        {g && <span className="text-[11px]" style={{ color: C.dim }}><Tr>frente a los 12 meses anteriores</Tr></span>}
+        {usd && !trendUsd && <span className="text-[11px]" style={{ color: C.dim }} data-testid="mapa-tendencia-cop"><Tr>En pesos: falta TRM en algún mes.</Tr></span>}
+      </p>
+      {sumNow <= 0 && sumPrev <= 0 ? <p className="py-3 text-xs" style={{ color: C.dim }}><Tr>Sin ventas en los últimos 12 meses.</Tr></p> : (
+        <>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="mt-2 block h-32 w-full overflow-visible" role="img"
+            aria-label={`${t("Venta mes a mes de los últimos 12 meses frente al año anterior")}: ${trendMoney(sumNow)}${g ? `, ${g.text}` : ""}`}>
+            <defs><linearGradient id={`mapa-tend-${olive ? "o" : "a"}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={tone} stopOpacity="0.32" /><stop offset="1" stopColor={tone} stopOpacity="0" /></linearGradient></defs>
+            <line x1="0" x2={W} y1={H - 6} y2={H - 6} stroke={C.soft} strokeOpacity="0.25" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <path d={path((m) => m.prev)} fill="none" stroke={C.soft} strokeOpacity="0.7" strokeWidth="1.2" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+            <path d={`${path((m) => m.now)} L${W},${H - 6} L0,${H - 6} Z`} fill={`url(#mapa-tend-${olive ? "o" : "a"})`} />
+            <path d={path((m) => m.now)} fill="none" stroke={tone} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            {/* Una franja por mes: al pasar el cursor dice el mes y sus dos valores. */}
+            {months.map((m, i) => (
+              <rect key={m.month} x={x(i) - W / months.length / 2} y="0" width={W / months.length} height={H} fill="transparent" data-testid="mapa-tendencia-mes">
+                <title>{`${monthName(m.month, true)}: ${trendMoney(m.now)} · ${t("Año anterior")}: ${trendMoney(m.prev)}`}</title>
+              </rect>
+            ))}
+          </svg>
+          <div className="mt-1 flex justify-between text-[11px]" style={{ color: C.dim }} aria-hidden>
+            {[0, Math.floor((months.length - 1) / 2), months.length - 1].filter((i, n, all) => i >= 0 && all.indexOf(i) === n).map((i) => <span key={i}>{monthName(months[i].month)}</span>)}
+          </div>
+          <p className="mt-1.5 flex flex-wrap gap-x-4 text-[11px]" style={{ color: C.soft }}>
+            <span><span className="mr-1.5 inline-block w-4 border-t-2 align-middle" style={{ borderColor: tone }} aria-hidden /><Tr>Últimos 12 meses</Tr></span>
+            <span><span className="mr-1.5 inline-block w-4 border-t border-dashed align-middle" style={{ borderColor: C.soft }} aria-hidden /><Tr>Año anterior</Tr></span>
+          </p>
+        </>
+      )}
+      <p className={`mt-5 ${label}`} style={{ color: tone }}><Tr>Familias de productos</Tr></p>
+      <ul aria-label={t("Familias de productos")}>
+        {families.length === 0 && <li className="py-3 text-xs" style={{ color: C.dim }}><Tr>Sin ventas en el periodo.</Tr></li>}
+        {families.slice(0, 7).map((f, i) => (
+          <li key={f.key} className="relative grid grid-cols-[1.4rem_minmax(0,1fr)_auto_3.2rem] items-baseline gap-2.5 border-b px-1 pb-2.5 pt-2 text-[13px]" style={{ borderColor: line }} data-testid="mapa-familia">
+            <span className="num text-[10px] opacity-70" style={{ color: tone }}>{String(i + 1).padStart(2, "0")}</span>
+            <span className="truncate" style={{ color: "#d5e3ed" }}>{f.key}</span>
+            <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{money(f.value)}</span>
+            <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(f.value, famTotal)}</span>
+            <span className="chart-crece-x absolute bottom-[3px] left-[2.3rem] h-[2px] rounded-full" style={{ width: `calc(${Math.max(2, (f.value / famMax) * 100)}% - 2.6rem)`, background: tone, "--i": i } as React.CSSProperties} aria-hidden />
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
