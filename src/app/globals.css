@@ -1706,8 +1706,12 @@ tr[data-peek] > td { background: var(--brand-soft); }
 @media (min-width: 1280px) {
   .mapa-ficha {
     --esq: #7fd0ff;
-    align-self: stretch;
+    align-self: start;
+    max-height: 36rem;
+    overflow-y: auto;
     padding: 1.1rem 1.15rem 1rem;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     border: 1px solid rgba(111, 180, 224, 0.2);
     border-radius: 6px;
     background:

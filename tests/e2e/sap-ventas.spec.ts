@@ -269,7 +269,8 @@ test.describe("ventas reales de SAP", () => {
     await globo.scrollIntoViewIfNeeded();
     await expect(globo).toHaveAttribute("data-zoom", "1.00");
     const caja = (await globo.boundingBox())!;
-    await admin.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+    // En pantallas anchas el globo llena todo el panel y la esfera queda a la izquierda, bajo la primera columna.
+    await admin.mouse.move(caja.x + caja.width * 0.27, caja.y + caja.height / 2);
     const arriba = await admin.evaluate(() => window.scrollY);
     // La rueda hacia arriba acerca el globo y la página no se mueve.
     await expect(async () => {
@@ -369,11 +370,17 @@ test.describe("ventas reales de SAP", () => {
     await expect(tendencia.getByTestId("mapa-familia")).toContainText("100 %");
     await expect(tendencia.getByTestId("mapa-tendencia-mes")).toHaveCount(12);
     await expect(cifras.getByTestId("mapa-pais-venta")).toBeVisible();
-    // El globo queda en el centro: la ficha de cifras a su izquierda y la de tendencia a su derecha.
+    // El globo llena todo el panel y se acerca al país, que queda en el centro, entre las dos fichas.
     const caja = async (l: Locator) => (await l.boundingBox())!;
-    const [izq, globo, der] = [await caja(cifras), await caja(mapa.locator("[data-zoom]")), await caja(tendencia)];
-    expect(izq.x + izq.width).toBeLessThanOrEqual(globo.x + 1);
-    expect(globo.x + globo.width).toBeLessThanOrEqual(der.x + 1);
+    const [panel, izq, globo, der] = [await caja(mapa), await caja(cifras), await caja(mapa.locator("[data-zoom]")), await caja(tendencia)];
+    expect(Math.round(globo.width)).toBe(Math.round(panel.width));
+    await expect.poll(async () => Number(await mapa.locator("[data-zoom]").getAttribute("data-zoom"))).toBeGreaterThan(1.8);
+    const punto = await caja(mapa.getByRole("button", { name: /^Panamá,/ }));
+    const centro = panel.x + panel.width / 2;
+    await expect.poll(async () => { const b = await caja(mapa.getByRole("button", { name: /^Panamá,/ })); return Math.abs(b.x + b.width / 2 - centro); }).toBeLessThan(12);
+    expect(punto.width).toBeGreaterThan(0);
+    expect(izq.x + izq.width).toBeLessThan(centro - 60);
+    expect(der.x).toBeGreaterThan(centro + 60);
     // Con una zona de Colombia, lo mismo: Tolima Grande solo vendió cocinas.
     await admin.goto("/indicadores");
     await expect(async () => {

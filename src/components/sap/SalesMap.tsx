@@ -154,18 +154,20 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
   const globePoints = useMemo(() => points.map((c) => ({ key: c.key, norm: c.norm, rank: c.rank, value: c.value, share: pct(c.value, total), lon: c.lon, lat: c.lat, span: c.span })), [points, total]);
 
   return (
-    <div className={`mapa-hud relative grid gap-x-5 gap-y-3 overflow-hidden rounded-2xl p-5 shadow-lg lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] ${focus ? "mapa-foco xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] xl:items-start" : ""}`}
+    <div className={`mapa-hud relative grid gap-x-5 gap-y-3 overflow-hidden rounded-2xl p-5 shadow-lg lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] ${focus ? "mapa-foco xl:grid-cols-[22rem_minmax(0,1fr)_22rem] xl:items-start" : ""}`}
       style={{ background: "radial-gradient(120% 90% at 30% 20%, #0f2a42 0%, #081420 55%, #04090f 100%)", color: "#d5e3ed" }}>
       {loading && <span className="mapa-cargando absolute inset-x-0 top-0 h-[2px]" aria-hidden />}
-      <div className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2 ${focus ? "xl:col-span-3" : ""}`}>
+      <div className={`pointer-events-none relative z-10 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2 ${focus ? "xl:col-span-3" : ""}`}>
         <h3 className="text-base font-medium" style={{ color: C.text }}>{home ? <Tr>Ventas facturadas por zona</Tr> : <Tr>Ventas facturadas por país</Tr>}</h3>
         <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: home ? C.home : C.line }}>{home ? <Tr>Mercado nacional</Tr> : <Tr>Mercado internacional</Tr>}</span>
       </div>
-      <div className={`grid min-w-0 ${focus ? "xl:order-2" : ""}`}>
-        <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} />
+      {/* En pantallas anchas el globo llena todo el panel (va detrás, a todo el ancho) y este hueco le guarda el sitio:
+          a la izquierda en la vista general y en el centro, entre las dos fichas, cuando hay un país o una zona elegidos. */}
+      <div className={`grid min-w-0 xl:h-[36rem] ${focus ? "xl:order-2" : ""}`}>
+        <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} focus={focus} />
       </div>
 
-      <div className={`min-w-0 px-1 pt-1 ${focus ? `mapa-ficha xl:order-1 ${home ? "mapa-ficha-oliva" : ""}` : ""}`} data-testid={focus ? "mapa-ficha-cifras" : undefined}>
+      <div className={`relative z-10 min-w-0 px-1 pt-1 ${focus ? `mapa-ficha xl:order-1 ${home ? "mapa-ficha-oliva" : ""}` : ""}`} data-testid={focus ? "mapa-ficha-cifras" : undefined}>
         {home ? (
           <>
             <button type="button" onClick={() => (currentZone ? onZone(null) : onHome(false))} className="inline-flex items-center gap-1 rounded text-xs tracking-wide hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]" style={{ color: C.glow }}>
@@ -335,7 +337,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
         )}
       </div>
       {focus && (
-        <aside className={`mapa-ficha hidden min-w-0 xl:order-3 xl:block ${home ? "mapa-ficha-oliva" : ""}`} data-testid="mapa-ficha-tendencia"
+        <aside className={`mapa-ficha relative z-10 hidden min-w-0 xl:order-3 xl:block ${home ? "mapa-ficha-oliva" : ""}`} data-testid="mapa-ficha-tendencia"
           aria-label={`${t("Tendencia y familias")} · ${place?.country ?? place?.zone ?? ""}`}>
           <PlaceProfile data={profileNow} usd={!home && inUsd} olive={home} />
         </aside>

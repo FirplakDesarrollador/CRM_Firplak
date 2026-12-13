@@ -41,8 +41,38 @@ const LABEL_OFFSET: Record<string, [number, number]> = {
 };
 
 type Vecs = Float32Array;
-type Geo = { coasts: Vecs[]; home: Vecs[] };
-type View = { lon: number; lat: number; k: number };
+type Geo = { coasts: Vecs[]; home: Vecs[]; raw: number[][]; dots: Vecs; dotsLL: number[] };
+/** `f`: cuánto se ha corrido el globo hacia el centro del panel ancho (0 a la izquierda, 1 al centro). */
+type View = { lon: number; lat: number; k: number; f?: number };
+/** El lienzo: su ancho y alto, y dónde queda el centro de la esfera. En el panel ancho no es cuadrado. */
+type Frame = { w: number; h: number; cx: number; cy: number; wide: boolean };
+/** El país elegido, encendido: su contorno, los puntos de tierra que caen dentro y cuánto se ha encendido (0 a 1). */
+type Lit = { ring: Vecs; dots: { x: number; y: number; z: number; w: number }[]; mix: number };
+/** En el panel ancho la esfera va a la izquierda (sobre la primera columna) y se corre al centro al elegir un país. */
+const frameOf = (w: number, h: number, f: number): Frame => {
+  const wide = w > h * 1.25;
+  return { w, h, wide, cx: wide ? w * (0.27 + 0.23 * f) : w / 2, cy: wide ? h / 2 + 12 : h / 2 };
+};
+/** ¿El punto (lon, lat) cae dentro del contorno? Contorno en décimas de grado: [lon, lat, lon, lat, …]. */
+const inRing = (ring: number[], lon: number, lat: number) => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const xi = ring[i] / 10, yi = ring[i + 1] / 10, xj = ring[j] / 10, yj = ring[j + 1] / 10;
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+/** El contorno más pequeño que contiene al punto: el del país. */
+const ringAt = (rings: number[][], lon: number, lat: number) => {
+  let best: number[] | null = null, area = Infinity;
+  for (const ring of rings) {
+    if (!inRing(ring, lon, lat)) continue;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); y0 = Math.min(y0, ring[i + 1]); y1 = Math.max(y1, ring[i + 1]); }
+    if ((x1 - x0) * (y1 - y0) < area) { best = ring; area = (x1 - x0) * (y1 - y0); }
+  }
+  return best;
+};
 
 /** Vector unitario de una longitud y latitud (x hacia el este, y hacia el norte, z hacia quien mira). */
 const unit = (lon: number, lat: number): [number, number, number] => {
@@ -58,13 +88,13 @@ const toVecs = (flat: number[], per = 10): Vecs => {
   return out;
 };
 /** Proyección ortográfica con el globo girado a `view`: devuelve una función de vector a pantalla. */
-function projector(view: View, size: number) {
+function projector(view: View, size: number, cx = size / 2, cy = size / 2) {
   const sl = Math.sin(view.lon * RAD), cl = Math.cos(view.lon * RAD), sp = Math.sin(view.lat * RAD), cp = Math.cos(view.lat * RAD);
-  const r = size * 0.44 * view.k, c = size / 2;
+  const r = size * 0.44 * view.k;
   return (x: number, y: number, z: number, lift = 1): [number, number, number] => {
     const x1 = x * cl - z * sl, z1 = x * sl + z * cl;
     const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
-    return [c + r * lift * x1, c - r * lift * y2, z2];
+    return [cx + r * lift * x1, cy - r * lift * y2, z2];
   };
 }
 
@@ -100,20 +130,20 @@ function sampleParts(list: Vecs[], n: number, olive: boolean): Part[] {
   return out;
 }
 
-function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][], homeDot = true, intro?: Intro) {
-  const c = size / 2, r = size * 0.44 * view.k;
-  const P = projector(view, size);
-  ctx.clearRect(0, 0, size, size);
+function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo: Geo | null, arcs: [number, number, number][], homeDot = true, intro?: Intro, frame: Frame = frameOf(size, size, 0), lit: Lit | null = null) {
+  const { w, h: tall0, cx, cy } = frame, r = size * 0.44 * view.k;
+  const P = projector(view, size, cx, cy);
+  ctx.clearRect(0, 0, w, tall0);
   // Atmósfera y esfera.
   if (view.k < 1.5) {
-    const atm = ctx.createRadialGradient(c, c, r * 0.9, c, c, r * 1.12);
+    const atm = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.12);
     atm.addColorStop(0, `rgba(${C.glow},0)`); atm.addColorStop(0.5, `rgba(${C.glow},0.2)`); atm.addColorStop(1, `rgba(${C.glow},0)`);
-    ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(c, c, r * 1.12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2); ctx.fill();
   }
-  const body = ctx.createRadialGradient(c - r * 0.3, c - r * 0.4, r * 0.05, c, c, r);
+  const body = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.05, cx, cy, r);
   body.addColorStop(0, "#1b4466"); body.addColorStop(0.55, "#0c2238"); body.addColorStop(1, "#050d16");
-  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
   const lines = (list: Vecs[], color: string, width: number) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = "round"; ctx.beginPath();
     for (const v of list) {
@@ -132,17 +162,48 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     lines(geo.home, `rgba(${C.home},0.85)`, 0.9);
     ctx.globalAlpha = 1;
   }
+  // En el panel ancho, la tierra lleva una malla de puntos; el país elegido se enciende: contorno, relleno tenue y
+  // columnas de luz sobre su malla.
+  if (frame.wide && geo && (!intro || intro.coast > 0)) {
+    const px = Math.max(1.1, Math.min(2.4, Math.sqrt(view.k)));
+    ctx.globalAlpha = intro ? intro.coast : 1;
+    ctx.fillStyle = "rgba(150,205,240,0.34)";
+    for (let i = 0; i < geo.dots.length; i += 3) {
+      const [x, y, z] = P(geo.dots[i], geo.dots[i + 1], geo.dots[i + 2]);
+      if (z > 0.02 && x > -4 && x < w + 4 && y > -4 && y < tall0 + 4) ctx.fillRect(x - px / 2, y - px / 2, px, px);
+    }
+    ctx.globalAlpha = 1;
+    if (lit && lit.mix > 0.01) {
+      const v = lit.ring;
+      ctx.beginPath();
+      for (let i = 0; i < v.length; i += 3) { const [x, y] = P(v[i], v[i + 1], v[i + 2]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${C.glow},${0.1 * lit.mix})`; ctx.fill();
+      ctx.shadowColor = `rgba(${C.glow},0.9)`; ctx.shadowBlur = 16 * lit.mix;
+      ctx.strokeStyle = `rgba(190,232,255,${0.95 * lit.mix})`; ctx.lineWidth = 1.5; ctx.lineJoin = "round"; ctx.stroke(); ctx.shadowBlur = 0;
+      const tall = Math.min(24, 5 * view.k) * lit.mix;
+      for (const d of lit.dots) {
+        const [x, y, z] = P(d.x, d.y, d.z);
+        if (z <= 0.02) continue;
+        const up = tall * (0.35 + 0.65 * d.w);
+        const beam = ctx.createLinearGradient(x, y, x, y - up);
+        beam.addColorStop(0, `rgba(${C.glow},0.12)`); beam.addColorStop(1, "rgba(200,238,255,0.95)");
+        ctx.strokeStyle = beam; ctx.lineWidth = Math.max(1.3, px * 0.9); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - up); ctx.stroke();
+        ctx.fillStyle = "rgba(225,245,255,0.95)"; ctx.fillRect(x - px * 0.6, y - up - px * 0.6, px * 1.2, px * 1.2);
+      }
+    }
+  }
   // Sombra del lado opuesto a la luz, para que se lea como esfera.
   if (view.k < 1.8) {
-    const shade = ctx.createRadialGradient(c + r * 0.4, c + r * 0.45, r * 0.3, c + r * 0.2, c + r * 0.25, r * 1.25);
+    const shade = ctx.createRadialGradient(cx + r * 0.4, cy + r * 0.45, r * 0.3, cx + r * 0.2, cy + r * 0.25, r * 1.25);
     shade.addColorStop(0.55, "rgba(0,0,0,0)"); shade.addColorStop(1, "rgba(0,0,0,0.55)");
-    ctx.fillStyle = shade; ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, w, tall0);
   }
   ctx.restore();
-  ctx.strokeStyle = `rgba(${C.glow},0.45)`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = `rgba(${C.glow},0.45)`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
   if (view.k < 1.3) {
-    ctx.setLineDash([2, 5]); ctx.strokeStyle = `rgba(${C.glow},0.16)`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(c, c, r * 1.05, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([14, 40]); ctx.strokeStyle = `rgba(${C.glow},0.1)`; ctx.beginPath(); ctx.arc(c, c, r * 1.085, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([2, 5]); ctx.strokeStyle = `rgba(${C.glow},0.16)`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(cx, cy, r * 1.05, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([14, 40]); ctx.strokeStyle = `rgba(${C.glow},0.1)`; ctx.beginPath(); ctx.arc(cx, cy, r * 1.085, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   }
   // Entrada: las partículas llegan dispersas y se acomodan sobre los contornos; al final se funden con ellos.
@@ -196,8 +257,10 @@ const shortest = (from: number, to: number) => from + ((((to - from) % 360) + 54
  * mece apenas; se detiene al acercar el cursor, y no se mueve si la persona pidió menos movimiento.
  * Con `home`, Colombia también se puede tocar: el globo se acerca y la muestra por zonas comerciales.
  */
-export function SalesGlobe({ points, total, selected, onSelect, home }: {
+export function SalesGlobe({ points, total, selected, onSelect, home, focus = false }: {
   points: GlobePoint[]; total: number; selected: string | null; onSelect: (key: string | null) => void; home?: GlobeHome;
+  /** En pantallas anchas el globo llena todo el panel; con `focus` (hay un país o una zona elegidos) se corre al centro. */
+  focus?: boolean;
 }) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
@@ -213,8 +276,13 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   const [handZoom, setHandZoom] = useState<string | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; k: number } | null>(null);
-  const [size, setSize] = useState(660);
-  const [shown, setShown] = useState<View>({ lon: DEFAULT_VIEW[0], lat: DEFAULT_VIEW[1], k: 1 });
+  const [box, setBox] = useState({ w: 660, h: 660 });
+  // En el panel ancho el lienzo no es cuadrado: la esfera se mide por el alto (o por media anchura, si es menos).
+  const wide = box.w > box.h * 1.25;
+  const size = wide ? Math.round(Math.min(box.h - 30, box.w * 0.5)) : box.w;
+  const [shown, setShown] = useState<View>({ lon: DEFAULT_VIEW[0], lat: DEFAULT_VIEW[1], k: 1, f: 0 });
+  const lit = useRef<{ key: string; ring: Vecs; dots: Lit["dots"] } | null>(null);
+  const glow = useRef(0);
   const [hover, setHover] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   // Entrada (solo la primera vez que el globo entra en pantalla, nunca al filtrar): llega girando hacia América mientras
@@ -235,8 +303,8 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   const inHome = Boolean(home?.active);
   const scene = `${selected ?? ""}/${inHome ? 1 : 0}`;
   const zoomedByHand = handZoom === scene;
-  const live = useRef({ points, total, selected, size, inHome, scene });
-  useEffect(() => { live.current = { points, total, selected, size, inHome, scene }; });
+  const live = useRef({ points, total, selected, size, inHome, scene, box, focus });
+  useEffect(() => { live.current = { points, total, selected, size, inHome, scene, box, focus }; });
   const zoomTo = (k: number) => {
     const next = Math.max(1, Math.min(8, k));
     view.current.k = next;
@@ -279,7 +347,10 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setSize(Math.max(240, Math.round(entry.contentRect.width))));
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.max(240, Math.round(entry.contentRect.width)), h = Math.max(240, Math.round(entry.contentRect.height));
+      setBox((old) => (old.w === w && old.h === h ? old : { w, h }));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -290,7 +361,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
     import("./globe-data").then((d) => {
       if (!alive) return;
       geo.current = { // Ojo: `map(toVecs)` le pasaría el índice como escala y deformaría cada contorno.
-      coasts: d.COASTS.map((c) => toVecs(c)), home: d.HOME_COASTS.map((c) => toVecs(c)) };
+      coasts: d.COASTS.map((c) => toVecs(c)), home: d.HOME_COASTS.map((c) => toVecs(c)), raw: d.COASTS, dots: toVecs(d.LAND_DOTS), dotsLL: d.LAND_DOTS };
       lastTouch.current = -1e9;
     });
     return () => { alive = false; };
@@ -300,8 +371,9 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0, drawn = "";
     const tick = (now: number) => {
-      const { points: pts, selected: sel, size: px, inHome: atColombia, scene: now_scene } = live.current;
+      const { points: pts, selected: sel, size: px, inHome: atColombia, scene: now_scene, box: bx, focus: centred } = live.current;
       const v = view.current;
+      const isWide = bx.w > bx.h * 1.25;
       const target = sel ? pts.find((p) => p.key === sel) : null;
       const it = intro.current;
       let fx: Intro | undefined;
@@ -328,7 +400,8 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
         let goal: View | null = null;
         if (manual.current === now_scene) goal = null;
         else if (atColombia) goal = HOME_VIEW;
-        else if (target && target.lon !== null && target.lat !== null) goal = { lon: target.lon, lat: target.lat, k: Math.max(1.3, Math.min(3.6, 56 / target.span)) };
+        // En el panel ancho el país elegido es el protagonista: se acerca bastante más.
+        else if (target && target.lon !== null && target.lat !== null) goal = { lon: target.lon, lat: target.lat, k: isWide ? Math.max(1.9, Math.min(6.5, 104 / target.span)) : Math.max(1.3, Math.min(3.6, 56 / target.span)) };
         else if (now - lastTouch.current > 2600) {
           // En reposo: América al frente, meciéndose apenas (si no se pidió menos movimiento ni está el cursor encima).
           const sway = reduce || hovered.current ? 0 : 5 * Math.sin((now / 18000) * Math.PI * 2);
@@ -341,17 +414,37 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
           v.k += (goal.k - v.k) * ease;
         }
       }
-      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${px}/${geo.current ? 1 : 0}/${pts.length}/${atColombia ? 1 : 0}/${fx ? fx.t.toFixed(3) : ""}`;
+      // El corrimiento al centro y el encendido del país siguen a la selección, aunque la persona haya acercado a mano.
+      {
+        const ease = reduce ? 1 : 0.075;
+        const f = v.f ?? 0, toF = isWide && centred ? 1 : 0;
+        v.f = Math.abs(toF - f) < 0.002 ? toF : f + (toF - f) * ease;
+        const want = isWide && !atColombia && target && target.lon !== null && target.lat !== null ? target : null;
+        if (want && geo.current && lit.current?.key !== want.key) {
+          const ring = ringAt(geo.current.raw, want.lon!, want.lat!);
+          const dots: Lit["dots"] = [];
+          if (ring) for (let i = 0; i < geo.current.dotsLL.length; i += 2) {
+            const lo = geo.current.dotsLL[i] / 10, la = geo.current.dotsLL[i + 1] / 10;
+            if (inRing(ring, lo, la)) { const u = unit(lo, la); dots.push({ x: u[0], y: u[1], z: u[2], w: noise(i) }); }
+          }
+          lit.current = ring ? { key: want.key, ring: toVecs(ring), dots } : null;
+          glow.current = 0;
+        }
+        const toG = want && lit.current?.key === want.key ? 1 : 0;
+        glow.current = Math.abs(toG - glow.current) < 0.004 ? toG : glow.current + (toG - glow.current) * (reduce ? 1 : 0.06);
+        if (!want && glow.current === 0) lit.current = null;
+      }
+      const key = `${v.lon.toFixed(2)}/${v.lat.toFixed(2)}/${v.k.toFixed(3)}/${(v.f ?? 0).toFixed(3)}/${glow.current.toFixed(2)}/${bx.w}x${bx.h}/${geo.current ? 1 : 0}/${pts.length}/${atColombia ? 1 : 0}/${fx ? fx.t.toFixed(3) : ""}`;
       if (key !== drawn) {
         drawn = key;
         const el = canvas.current;
         const ctx = el?.getContext("2d");
         if (el && ctx) {
           const dpr = Math.min(2, window.devicePixelRatio || 1);
-          if (el.width !== Math.round(px * dpr)) { el.width = Math.round(px * dpr); el.height = Math.round(px * dpr); }
+          if (el.width !== Math.round(bx.w * dpr) || el.height !== Math.round(bx.h * dpr)) { el.width = Math.round(bx.w * dpr); el.height = Math.round(bx.h * dpr); }
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const arcs = atColombia ? [] : pts.filter((p) => p.lon !== null).slice(0, 7).map((p) => unit(p.lon!, p.lat!));
-          drawGlobe(ctx, px, v, geo.current, arcs, !atColombia, fx);
+          drawGlobe(ctx, px, v, geo.current, arcs, !atColombia, fx, frameOf(bx.w, bx.h, v.f ?? 0), lit.current ? { ...lit.current, mix: glow.current } : null);
         }
         setShown({ ...v });
       }
@@ -362,7 +455,8 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
   }, []);
 
   const s = size / 660;
-  const P = projector(shown, size);
+  const frame = frameOf(box.w, box.h, shown.f ?? 0);
+  const P = projector(shown, size, frame.cx, frame.cy);
   const zoomed = shown.k > 1.25;
   const atHome = Math.abs(shortest(DEFAULT_VIEW[0], shown.lon) - DEFAULT_VIEW[0]) < 9 && Math.abs(shown.lat - DEFAULT_VIEW[1]) < 8;
   const located = inHome ? [] : points.filter((p) => p.lon !== null);
@@ -407,7 +501,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
 
   return (
     <div ref={wrap} role="group" aria-label={t("Mapa de ventas por país")} tabIndex={0} data-zoom={shown.k.toFixed(2)} data-entrada={entered ? "lista" : "en-curso"}
-      className={`relative aspect-square w-full max-w-[42rem] touch-none select-none justify-self-center overflow-hidden rounded-2xl outline-none focus-visible:ring-1 focus-visible:ring-[#7fd0ff] ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+      className={`relative aspect-square w-full max-w-[42rem] touch-none select-none justify-self-center overflow-hidden rounded-2xl outline-none focus-visible:ring-1 focus-visible:ring-[#7fd0ff] xl:absolute xl:inset-0 xl:aspect-auto xl:max-w-none ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
       title={t("Arrastra para girar el globo; usa la rueda o pellizca para acercarte")}
       onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; }}
       onPointerDown={(e) => {
@@ -459,8 +553,8 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
         else if (e.key === "Escape" && inHome && home?.selected) home.onSelect(null);
         else if (e.key === "Escape" && selected) onSelect(null);
       }}>
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={{ width: size, height: size }} aria-hidden />
-      <svg viewBox={`0 0 ${size} ${size}`} className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${entered ? "opacity-100" : "opacity-0"}`}>
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={{ width: box.w, height: box.h }} aria-hidden />
+      <svg viewBox={`0 0 ${box.w} ${box.h}`} className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${entered ? "opacity-100" : "opacity-0"}`}>
         {/* Colombia por zonas: el relleno de cada zona es más intenso cuanto más pesa en la venta nacional. */}
         {zones.map(({ region, d }) => {
           const on = home?.selected === region.key, lit = on || hoverRegion === region.key;
@@ -520,7 +614,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
         {located.map((c) => {
           const [ux, uy, uz] = unit(c.lon!, c.lat!);
           const [x, y, z] = P(ux, uy, uz);
-          if (z <= 0.04 || x < -30 || y < -30 || x > size + 30 || y > size + 30) return null;
+          if (z <= 0.04 || x < -30 || y < -30 || x > box.w + 30 || y > box.h + 30) return null;
           const r = (2.6 + Math.sqrt(Math.max(0, c.value) / Math.max(1, total)) * 9) * Math.max(0.8, s) * Math.min(1.5, shown.k ** 0.3);
           const on = selected === c.key;
           const [ox, oy] = (LABEL_OFFSET[c.norm] ?? [44, -26]).map((v) => v * Math.max(0.62, s));
@@ -559,7 +653,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home }: {
       </svg>
       {zoomedByHand && (
         <button type="button" data-punto data-vista-general onClick={resetZoom}
-          className="absolute bottom-3 left-3 rounded-full border border-[#7fd0ff]/40 bg-[#06101a]/70 px-3 py-1.5 text-[11px] tracking-[0.08em] text-[#f2f9ff] backdrop-blur-sm transition-colors hover:border-[#7fd0ff] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#7fd0ff]">
+          className="absolute bottom-3 left-3 z-20 rounded-full xl:bottom-4 xl:left-1/2 xl:-translate-x-1/2 border border-[#7fd0ff]/40 bg-[#06101a]/70 px-3 py-1.5 text-[11px] tracking-[0.08em] text-[#f2f9ff] backdrop-blur-sm transition-colors hover:border-[#7fd0ff] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#7fd0ff]">
           {t("Vista general")}
         </button>
       )}
