@@ -797,25 +797,35 @@ svg.lucide {
     border-radius: 999px;
     box-shadow: 0 1px 2px rgba(10, 24, 38, 0.3), 0 4px 12px rgba(10, 24, 38, 0.22);
   }
+  /* Cada nombre va centrado bajo el punto donde se detiene la perilla (46 px de ancho: su centro recorre de 23 px
+     a 100% − 23 px). El primero y el último se alinean con los bordes para no salirse. */
   .glass-stops {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    position: relative;
+    height: 1.75rem;
     margin-top: 0.3rem;
   }
   .glass-stop {
+    position: absolute;
+    top: 0;
+    left: calc(23px + (100% - 46px) * var(--pos));
+    transform: translateX(-50%);
     min-height: 1.75rem;
     font-size: 0.78rem;
     font-weight: 500;
+    white-space: nowrap;
     color: var(--muted);
     background: none;
     border: 0;
     cursor: pointer;
   }
   .glass-stop:first-child {
-    text-align: left;
+    left: 0;
+    transform: none;
   }
   .glass-stop:last-child {
-    text-align: right;
+    left: auto;
+    right: 0;
+    transform: none;
   }
   .glass-stop[aria-current="true"] {
     font-weight: 600;
@@ -2251,17 +2261,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
 }
 
 /* ---------- Inicio: meta del mes con su ritmo día a día (decisión de Luis sobre maqueta, 13 dic 2026) ----------
-   Las cifras grandes y los ejes van en letra de máquina (la de la sala de mando) y el resto en Outfit. El panel de la meta tiene dos
+   Toda la letra es Outfit, la misma del vidrio (Luis descartó la letra de máquina para las cifras, 13 dic 2026). El panel de la meta tiene dos
    mitades: el cumplimiento a la izquierda y, a la derecha, la gráfica de lo facturado contra el ritmo esperado y la
    proyección de cierre. Vale para todos los estilos; el minimalista solo le quita el relleno al panel. */
-.inicio .kpi-value,
-.inicio-ritmo-cifra {
-  font-family: var(--font-sala-mono), ui-monospace, "SF Mono", Menlo, monospace;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-}
-.inicio .kpi-value { font-size: 1.75rem; font-weight: 400; }
-.inicio .kpi-unit { font-family: var(--font-sans); letter-spacing: 0; }
+.inicio .kpi-value { font-size: 1.9rem; }
 .inicio .eyebrow { letter-spacing: 0.02em; text-transform: none; font-size: 0.82rem; font-weight: 400; color: var(--muted); }
 .inicio-ritmo {
   display: grid;
@@ -2286,18 +2289,19 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .inicio-ritmo-cifra {
   margin-top: 1rem;
   font-size: clamp(3.5rem, 6.2vw, 5.25rem);
-  font-weight: 400;
+  font-weight: 300;
   line-height: 1;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
   color: var(--heading);
 }
 .inicio-ritmo-svg { width: 100%; height: auto; margin-top: 0.5rem; overflow: visible; }
 .inicio-ritmo-svg text {
-  font-family: var(--font-sala-mono), ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   fill: var(--muted);
 }
-.inicio-ritmo-svg .rotulo { font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; fill: var(--heading); }
+.inicio-ritmo-svg .rotulo { font-size: 12.5px; font-weight: 500; fill: var(--heading); }
 .inicio-ritmo-svg .rejilla { stroke: var(--border); stroke-width: 1; }
 .inicio-ritmo-svg .meta { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
 .inicio-ritmo-svg .esperado { fill: none; stroke: var(--muted); stroke-width: 1.5; }
@@ -2335,3 +2339,25 @@ tr[data-peek] > td { background: var(--brand-soft); }
   border-radius: 2px;
   background: linear-gradient(90deg, var(--brand) var(--p), color-mix(in srgb, var(--brand) 16%, transparent) var(--p));
 }
+
+/* Barra de módulos en computador: seis entradas (Inicio · Clientes · Ventas · Actividades · Indicadores · Más). Las
+   que agrupan varios módulos abren una lista; la del módulo abierto queda marcada y dice cuál es. */
+.nav-grupos { gap: 0.15rem; }
+.nav-grupos .tab { font-size: 0.88rem; cursor: pointer; }
+.nav-grupos .tab svg { opacity: 0.6; }
+.nav-grupos .tab-dentro { font-weight: 400; opacity: 0.75; }
+.nav-grupos .tab.tab-activa {
+  color: var(--text);
+  background: var(--accent-soft);
+  box-shadow: inset 0 1px 0 var(--glass-sheen), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.shell-chrome .nav-grupos .tab.tab-activa {
+  color: var(--cream-50);
+  background: linear-gradient(160deg, rgba(164, 182, 90, 0.5), rgba(95, 114, 41, 0.42));
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .shell-chrome .nav-grupos .tab.tab-activa {
+  color: var(--heading);
+  background: var(--surface-3);
+  box-shadow: none;
+}
+.nav-grupos [role="menu"] a[aria-current="page"] { background: var(--surface-3); }

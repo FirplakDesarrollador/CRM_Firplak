@@ -60,9 +60,9 @@ test.describe("administrador", () => {
     };
     await idioma("en");
     await page.goto("/inicio");
-    await expect(page.getByRole("link", { name: "Accounts" }).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("button", { name: "Customers" })).toBeVisible();
     await idioma("es");
     await page.goto("/inicio");
-    await expect(page.getByRole("link", { name: "Cuentas" }).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("button", { name: "Clientes" })).toBeVisible();
   });
 });

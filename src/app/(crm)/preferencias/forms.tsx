@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { savePreferences, saveProfile } from "./actions";
@@ -13,6 +13,16 @@ import { Tr } from "@/components/ui/Tr";
 import { Opt } from "@/components/ui/Opt";
 export function PreferencesForm({ prefs }: { prefs: Preferences }) {
   const [state, action] = useActionState(savePreferences, {});
+  // Al elegir un tema la pantalla cambia de una vez, para verlo antes de guardar (como la barra de estilo). Si la
+  // persona se va sin guardar, vuelve el que tenía.
+  const showTheme = (theme: string) => {
+    const root = document.documentElement;
+    if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
+    else root.removeAttribute("data-theme");
+  };
+  const savedTheme = useRef(prefs.theme);
+  useEffect(() => { savedTheme.current = prefs.theme; }, [prefs.theme]);
+  useEffect(() => () => showTheme(savedTheme.current), []);
   return (
     <form action={action} className="space-y-4 p-4">
       {state.message && <Alert tone={state.ok ? "success" : "error"}>{state.message}</Alert>}
@@ -21,7 +31,7 @@ export function PreferencesForm({ prefs }: { prefs: Preferences }) {
         <div className="grid gap-2 sm:grid-cols-3">
           {[["light", "Claro"], ["dark", "Oscuro"], ["system", "Según el sistema"]].map(([v, l]) => (
             <label key={v} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line-strong px-3 py-2.5 text-sm font-semibold has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
-              <input type="radio" name="theme" value={v} defaultChecked={prefs.theme === v} className="accent-[var(--brand)]" /> {l}
+              <input type="radio" name="theme" value={v} defaultChecked={prefs.theme === v} onChange={() => showTheme(v)} className="accent-[var(--brand)]" /> {l}
             </label>
           ))}
         </div>

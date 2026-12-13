@@ -90,7 +90,7 @@ function PaceChart({ points, target, today, locale, narrow = false, label }: {
       ))}
       {target > 0 && <line className="meta" x1={L} x2={R} y1={y(target)} y2={y(target)} />}
       {target > 0 && <polyline className="esperado" points={`${L},${B} ${line("expected")}`} />}
-      {points.some((p) => p.forecast !== null && p.day > today) && <polyline className="proyeccion" points={line("forecast")} />}
+      {points.some((p) => p.forecast !== null && p.day > today) && <polyline className="proyeccion" points={`${now ? `${x(now.n).toFixed(1)},${y(now.billed ?? 0).toFixed(1)} ` : ""}${line("forecast")}`} />}
       <polyline className="facturado" points={`${L},${B} ${line("billed")}`} />
       {now && (
         <>

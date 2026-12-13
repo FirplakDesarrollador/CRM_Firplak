@@ -28,3 +28,30 @@ export function navItems(access: Access, t: T = (s) => s): NavItem[] {
   }
   return items.map((i) => ({ ...i, label: t(i.label) }));
 }
+
+export type NavGroup = { label: string; href?: string; icon?: string; items?: NavItem[] };
+
+/** Grupos de la barra en computador: seis entradas en vez de diecisiete (decisión de Luis, 13 dic 2026). */
+const GROUPS: { label: string; hrefs: string[] }[] = [
+  { label: "Clientes", hrefs: ["/cuentas", "/contactos", "/prospectos"] },
+  { label: "Ventas", hrefs: ["/oportunidades", "/cotizaciones", "/pedidos", "/aprobaciones", "/productos"] },
+  { label: "Indicadores", hrefs: ["/indicadores", "/pronostico", "/metas", "/informes"] },
+  { label: "Más", hrefs: ["/casos", "/campanas", "/configuracion"] },
+];
+
+/**
+ * Los mismos módulos de `navItems`, agrupados: Inicio · Clientes · Ventas · Actividades · Indicadores · Más.
+ * Un grupo con un solo módulo permitido queda como enlace directo; uno vacío no aparece.
+ */
+export function navGroups(access: Access, t: T = (s) => s): NavGroup[] {
+  const items = navItems(access, t);
+  const by = new Map(items.map((i) => [i.href, i]));
+  const group = (g: (typeof GROUPS)[number]): NavGroup | null => {
+    const inside = g.hrefs.map((h) => by.get(h)).filter((i): i is NavItem => Boolean(i));
+    if (inside.length === 0) return null;
+    return inside.length === 1 ? { label: inside[0].label, href: inside[0].href, icon: inside[0].icon } : { label: t(g.label), items: inside };
+  };
+  const single = (href: string): NavGroup | null => { const i = by.get(href); return i ? { label: i.label, href: i.href, icon: i.icon } : null; };
+  return [single("/inicio"), group(GROUPS[0]), group(GROUPS[1]), single("/actividades"), group(GROUPS[2]), group(GROUPS[3])]
+    .filter((g): g is NavGroup => Boolean(g));
+}

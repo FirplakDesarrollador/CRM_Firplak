@@ -73,7 +73,8 @@ export function GlassField({ saved }: { saved: Glass }) {
         />
         <div className="glass-stops">
           {LEVELS.map((l, i) => (
-            <button key={l.value} type="button" className="glass-stop" aria-current={i === index ? "true" : undefined} onClick={() => setIndex(i)}>
+            <button key={l.value} type="button" className="glass-stop" aria-current={i === index ? "true" : undefined} onClick={() => setIndex(i)}
+              style={{ "--pos": i / (LEVELS.length - 1) } as CSSProperties}>
               <Tr>{l.label}</Tr>
             </button>
           ))}

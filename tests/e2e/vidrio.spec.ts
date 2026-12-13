@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sesion } from "./ayuda";
+import { irPorMenu, sesion } from "./ayuda";
 
 test.use({ storageState: sesion("admin") });
 
@@ -23,7 +23,7 @@ test("la barra de efecto de vidrio cambia el nivel, y solo queda al guardar", as
     await page.getByRole("button", { name: "Sólido" }).click();
     expect(await nivel(page)).toBe("solid");
   }).toPass();
-  await page.getByRole("link", { name: "Indicadores" }).first().click();
+  await irPorMenu(page, "Indicadores", "Indicadores");
   await page.waitForURL(/indicadores/);
   await expect.poll(() => nivel(page)).toBe("minimal");
 
@@ -76,7 +76,7 @@ test("el tamaño de la vista agranda o achica todo el CRM, y solo queda al guard
     await page.getByRole("radio", { name: "Cómoda" }).check();
     expect(await base()).toEqual(["comfortable", "18.4px", "16.1px"]);
   }).toPass();
-  await page.getByRole("link", { name: "Indicadores" }).first().click();
+  await irPorMenu(page, "Indicadores", "Indicadores");
   await page.waitForURL(/indicadores/);
   await expect.poll(async () => (await base())[0]).toBeNull();
 
@@ -110,7 +110,7 @@ test("Indicadores es una sala de mando oscura aunque el tema sea claro, y al sal
   expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBeNull();
   // La barra de filtros de las ventas queda justo debajo de la cabecera de la app.
   await expect.poll(() => page.locator(".sala").evaluate((e) => parseFloat(getComputedStyle(e).getPropertyValue("--sala-tope")))).toBeGreaterThan(40);
-  await page.getByRole("link", { name: "Metas" }).first().click();
+  await irPorMenu(page, "Indicadores", "Metas");
   await page.waitForURL(/metas/);
   await expect.poll(fondo).toBe("rgb(245, 246, 247)");
 });

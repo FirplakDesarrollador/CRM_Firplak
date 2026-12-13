@@ -82,3 +82,33 @@ test("la pestaña del navegador tiene el ícono de Firplak", async ({ page, requ
   await page.goto("/login");
   await expect(page.locator('link[rel="icon"][href*="favicon.ico"]')).toHaveCount(1);
 });
+
+test("en Mis preferencias el tema se ve antes de guardar y cada estilo queda bajo la perilla", async ({ page }) => {
+  await ingresar(page, USUARIOS.asesora);
+  await page.waitForURL(/inicio/);
+  await page.goto("/preferencias");
+  // Elegir un tema cambia la pantalla de una vez, sin guardar.
+  await page.getByRole("radio", { name: "Oscuro" }).check();
+  expect(await raiz(page, "data-theme")).toBe("dark");
+  await page.getByRole("radio", { name: "Claro" }).check();
+  expect(await raiz(page, "data-theme")).toBe("light");
+  await page.getByRole("radio", { name: "Según el sistema" }).check();
+  expect(await raiz(page, "data-theme")).toBeNull();
+
+  // Los cuatro nombres van en una sola fila y el del medio queda centrado bajo la perilla (46 px de ancho).
+  const barra = page.getByRole("slider", { name: "Estilo de la app" });
+  const nombres = page.locator(".glass-stop");
+  await expect(nombres).toHaveCount(4);
+  const cajas = await nombres.evaluateAll((n) => n.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, centro: r.left + r.width / 2 })));
+  expect(new Set(cajas.map((c) => Math.round(c.top))).size).toBe(1);
+  const pista = await barra.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, width: r.width }; });
+  for (const i of [1, 2]) {
+    const perilla = pista.left + 23 + ((pista.width - 46) * i) / 3;
+    expect(Math.abs(cajas[i].centro - perilla)).toBeLessThan(2);
+  }
+
+  // Sin guardar, al salir vuelve el tema que la persona tenía.
+  await page.getByRole("radio", { name: "Oscuro" }).check();
+  await page.goto("/inicio");
+  expect(await raiz(page, "data-theme")).toBeNull();
+});

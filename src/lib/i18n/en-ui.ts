@@ -1886,4 +1886,5 @@ export const UI_EN: Record<string, string> = {
   "frente al año anterior": "vs. last year",
   "frente al promedio del año a este día": "vs. this year's average at this day",
   "en": "in",
+  "Ventas": "Sales",
 };

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { sesion, unico } from "./ayuda";
+import { irPorMenu, sesion, unico } from "./ayuda";
 
 // Productos: diseño, disponible real de PT-01 (En inventario − Comprometido, de la copia de SAP), su filtro, el
 // vistazo al dejar presionada una fila, los kits y «Volver a la lista» con los filtros como se dejaron.
@@ -31,7 +31,7 @@ test("la lista muestra el disponible, se filtra con un clic y «Volver a la list
   await expect(fila(page, "DEMO-LV-RD")).toHaveCount(0);
 
   // Entrar por el menú del módulo empieza de cero, y desde ahí «Volver» ya no trae el filtro.
-  await page.getByRole("navigation").getByRole("link", { name: "Productos", exact: true }).first().click();
+  await irPorMenu(page, "Ventas", "Productos");
   await expect(page).toHaveURL(/\/productos$/);
   await expect(fila(page, "DEMO-LV-RD")).toBeVisible();
   await fila(page, "DEMO-LV-RD").getByRole("link").first().click();

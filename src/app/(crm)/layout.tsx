@@ -7,7 +7,7 @@ import { PushSync } from "@/components/pwa/PushSettings";
 import { DraftsSweep } from "@/components/pwa/DraftsSweep";
 import { OutboxSync } from "@/components/pwa/OutboxSync";
 import { vapidPublicKey } from "@/lib/push/config";
-import { navItems } from "@/components/shell/nav";
+import { navGroups, navItems } from "@/components/shell/nav";
 import { Alert } from "@/components/ui/Alert";
 import { getCurrentUser } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
@@ -36,7 +36,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       <a href="#contenido" className="skip-link">{t("Saltar al contenido")}</a>
       <BrandBackdrop />
       <AppHeader user={user} notifications={notifications ?? []} unread={unread ?? 0} t={t} />
-      <div className="hidden md:block"><NavTabs items={navItems(user.access, t)} /></div>
+      <div className="hidden md:block"><NavTabs groups={navGroups(user.access, t)} /></div>
       {!user.isActive && (
         <div className="mx-auto max-w-[1600px] px-4 pt-4 sm:px-6">
           <Alert tone="warning"><Tr>Tu usuario está desactivado. Pide al administrador que lo active para ver la información.</Tr></Alert>

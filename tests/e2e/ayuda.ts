@@ -60,3 +60,10 @@ export async function pushRecibidos(id: string): Promise<{ title: string; body: 
 export async function vencerPush(id: string) {
   await fetch(`${SIMULADOR}/sim/vencer/${id}`, { method: "POST" });
 }
+
+/** Entra a un módulo por la barra de computador: abre su grupo («Clientes», «Ventas», «Indicadores», «Más») y lo elige. */
+export async function irPorMenu(page: Page, grupo: string, modulo: string) {
+  const barra = page.getByRole("navigation", { name: "Módulos" });
+  await barra.getByRole("button", { name: grupo }).click();
+  await barra.getByRole("menuitem", { name: modulo, exact: true }).click();
+}

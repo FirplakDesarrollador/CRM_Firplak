@@ -269,7 +269,7 @@ components:
 > **Estilo por defecto desde el 12 dic 2026: minimalista** (decisión de Luis sobre maqueta). Fondo neutro (`#f5f6f7` en claro,
 > grafito `#17191c` con tarjetas `#23262a` en oscuro, no negro puro), dos lavados de color quietos detrás (sin logo ni
 > animación), tarjetas apenas translúcidas con desenfoque y línea visible (`rgba(12,15,16,.17)`), barra superior clara con
-> desenfoque y un solo color de acción (navy). Ajustes de Luis del 13 dic 2026: línea más marcada, oscuro más claro y algo de blur. Inicio (13 dic 2026): la meta del mes con su ritmo día a día (facturado, ritmo esperado y proyección) y las cifras grandes en IBM Plex Mono; el resto de la app sigue en Outfit. Va en `:root[data-glass="minimal"]` al final de `globals.css`. El vidrio
+> desenfoque y un solo color de acción (navy). Ajustes de Luis del 13 dic 2026: línea más marcada, oscuro más claro y algo de blur. Inicio (13 dic 2026): la meta del mes con su ritmo día a día (facturado, ritmo esperado y proyección), todo en Outfit (la letra de máquina para cifras se descartó). Menú de computador en seis grupos con listas desplegables. Va en `:root[data-glass="minimal"]` al final de `globals.css`. El vidrio
 > descrito abajo sigue vivo como opción en Mis preferencias («Transparente», «Vidrio medio», «Sólido») y es el estilo fijo
 > de la sala de mando (Indicadores y Pronóstico), que no cambia. Pendiente por decidir: agrupar el menú de módulos.
 

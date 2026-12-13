@@ -16,7 +16,6 @@ import { resolvePeriod } from "@/lib/periods";
 import { requireUser } from "@/lib/session";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { Suspense } from "react";
-import { IBM_Plex_Mono } from "next/font/google";
 import { GoalPace } from "@/components/goals/GoalPace";
 import { periodStart } from "@/lib/goals/periods";
 import { loadSalesSummary } from "@/lib/sap/sales";
@@ -28,9 +27,6 @@ import { Fmt } from "@/components/ui/Fmt";
 import { InstallBanner } from "@/components/pwa/InstallApp";
 import { PrepareDayCard } from "@/components/offline/PrepareDayCard";
 export const metadata: Metadata = { title: "Inicio" };
-
-// La misma letra de máquina de la sala de mando, aquí solo para las cifras grandes y los ejes de la gráfica.
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-sala-mono", display: "swap" });
 
 type Kpis = Record<string, number>;
 
@@ -106,7 +102,7 @@ export default async function HomePage() {
   // En el celular el asesor llega entre visitas: primero lo que hay que hacer hoy, después las cifras. Las
   // secciones van en una columna flexible con orden propio; desde xl vuelven a su grilla y su orden de siempre.
   return (
-    <div className={`inicio ${mono.variable} flex flex-col gap-5`}>
+    <div className="inicio flex flex-col gap-5">
       <InstallBanner />
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h1 className="text-2xl font-medium tracking-[-0.01em] text-[var(--heading)]"><Tr>Inicio</Tr></h1>
