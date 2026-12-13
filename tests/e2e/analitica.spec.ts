@@ -198,6 +198,8 @@ test("Indicadores tiene protagonista, los embudos vacíos ocupan una línea y la
 
   // Informes: las columnas quedan alineadas de una carpeta a otra.
   await page.goto("/informes");
+  // Las carpetas llegan después del encabezado: se espera a que estén antes de medirlas.
+  await expect(page.locator("main table").nth(1)).toBeVisible();
   const columnas = await page.locator("main table").evaluateAll((tablas) =>
     tablas.map((t) => Math.round(t.querySelector("th:nth-child(2)")!.getBoundingClientRect().left)));
   expect(columnas.length).toBeGreaterThan(1);
