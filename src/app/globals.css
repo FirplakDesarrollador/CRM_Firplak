@@ -2034,46 +2034,70 @@ tr[data-peek] > td { background: var(--brand-soft); }
 @keyframes sala-arco { from { stroke-dasharray: 0 1000; } }
 
 /* ---------- Estilo minimalista (decisión de Luis sobre maqueta, 12 dic 2026) ----------
-   Es el estilo por defecto: fondo neutro y quieto, tarjetas lisas con una línea fina, sin logo ni manchas detrás, y la
-   barra superior clara (el desenfoque queda solo ahí y en el dock). Un solo color de acción: el navy. El vidrio sigue
+   Es el estilo por defecto: fondo neutro y quieto con dos lavados de color muy suaves (sin logo ni movimiento), tarjetas
+   apenas translúcidas con desenfoque y una línea que se ve, y la barra superior clara. En oscuro no es negro puro: es
+   grafito con grises oscuros (ajustes de Luis, 13 dic 2026). Un solo color de acción: el navy. El vidrio sigue
    disponible en Mis preferencias. La sala de mando (Indicadores y Pronóstico) no cambia: conserva su vidrio azul
    noche, por eso todo va con `:not(:has(.sala))`. */
 :root[data-glass="minimal"]:not(:has(.sala)) {
   --bg: #f5f6f7;
   --barra-min: #ffffff;
-  --glass-hi: var(--surface);
-  --glass-lo: var(--surface);
-  --card-hi: var(--surface);
-  --card-lo: var(--surface);
+  --min-panel: color-mix(in srgb, var(--surface) 72%, transparent);
+  --min-panel-denso: color-mix(in srgb, var(--surface) 84%, transparent);
+  --glass-hi: var(--min-panel);
+  --glass-lo: var(--min-panel);
+  --card-hi: var(--min-panel-denso);
+  --card-lo: var(--min-panel-denso);
   --glass-sheen: transparent;
-  --glass-border: var(--border);
-  --glass-shadow: 0 1px 2px rgba(16, 38, 58, 0.04);
+  --glass-border: rgba(12, 15, 16, 0.17);
+  --glass-shadow: 0 1px 2px rgba(16, 38, 58, 0.05), 0 10px 28px -18px rgba(16, 38, 58, 0.22);
+  --min-lavado:
+    radial-gradient(62vmax 50vmax at 90% -10%, rgba(23, 54, 80, 0.2), transparent 62%),
+    radial-gradient(56vmax 46vmax at -8% 106%, rgba(122, 132, 72, 0.2), transparent 60%),
+    radial-gradient(40vmax 32vmax at 46% 52%, rgba(23, 54, 80, 0.06), transparent 70%);
   --radius: 16px;
 }
 :root[data-glass="minimal"]:not(:has(.sala))[data-theme="dark"] {
-  --bg: #000000;
-  --barra-min: #000000;
-  --glass-shadow: none;
+  --bg: #17191c;
+  --surface: #23262a;
+  --barra-min: #1b1d20;
+  --glass-border: rgba(255, 255, 255, 0.19);
+  --glass-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.6);
+  --min-lavado:
+    radial-gradient(62vmax 50vmax at 90% -10%, rgba(94, 138, 178, 0.22), transparent 62%),
+    radial-gradient(56vmax 46vmax at -8% 106%, rgba(150, 160, 98, 0.15), transparent 60%),
+    radial-gradient(40vmax 32vmax at 46% 52%, rgba(255, 255, 255, 0.03), transparent 70%);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-glass="minimal"]:not(:has(.sala)):not([data-theme="light"]) {
-    --bg: #000000;
-    --barra-min: #000000;
-    --glass-shadow: none;
+    --bg: #17191c;
+    --surface: #23262a;
+    --barra-min: #1b1d20;
+    --glass-border: rgba(255, 255, 255, 0.19);
+    --glass-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.6);
+    --min-lavado:
+      radial-gradient(62vmax 50vmax at 90% -10%, rgba(94, 138, 178, 0.22), transparent 62%),
+      radial-gradient(56vmax 46vmax at -8% 106%, rgba(150, 160, 98, 0.15), transparent 60%),
+      radial-gradient(40vmax 32vmax at 46% 52%, rgba(255, 255, 255, 0.03), transparent 70%);
   }
 }
+/* El fondo no lleva logo ni animación: solo los lavados, quietos, para que el desenfoque tenga algo que difuminar. */
 :root[data-glass="minimal"]:not(:has(.sala)) .brand-backdrop {
+  background: var(--min-lavado);
+}
+:root[data-glass="minimal"]:not(:has(.sala)) .brand-backdrop > * {
   display: none;
 }
 :root[data-glass="minimal"]:not(:has(.sala)) .card,
 :root[data-glass="minimal"]:not(:has(.sala)) .glass,
-:root[data-glass="minimal"]:not(:has(.sala)) .kanban-column {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+:root[data-glass="minimal"]:not(:has(.sala)) .kanban-column,
+:root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras {
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
 }
 :root[data-glass="minimal"]:not(:has(.sala)) .kanban-column {
   background: var(--surface-2);
-  border-color: var(--border);
+  border-color: var(--glass-border);
 }
 /* Sin la esquina que se deforma al pasar el cursor. */
 :root[data-glass="minimal"]:not(:has(.sala)) .glass:hover {
@@ -2219,8 +2243,8 @@ tr[data-peek] > td { background: var(--brand-soft); }
 :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras {
   gap: 0;
   overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--min-panel);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   box-shadow: var(--glass-shadow);
 }
@@ -2229,12 +2253,14 @@ tr[data-peek] > td { background: var(--brand-soft); }
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  border-left: 1px solid var(--border);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-left: 1px solid var(--glass-border);
 }
 :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:first-child {
   border-left: 0;
 }
 @media (max-width: 1279px) {
   :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:nth-child(odd) { border-left: 0; }
-  :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:nth-child(n + 3) { border-top: 1px solid var(--border); }
+  :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:nth-child(n + 3) { border-top: 1px solid var(--glass-border); }
 }

@@ -24,7 +24,7 @@ export async function generateViewport(): Promise<Viewport> {
   return {
     themeColor: [
       { media: "(prefers-color-scheme: light)", color: vidrio ? "#0a1826" : "#ffffff" },
-      { media: "(prefers-color-scheme: dark)", color: "#000000" },
+      { media: "(prefers-color-scheme: dark)", color: vidrio ? "#000000" : "#1b1d20" },
     ],
     // La app instalada usa toda la pantalla (incluida la zona de la muesca); el contenido respeta los márgenes seguros.
     viewportFit: "cover",

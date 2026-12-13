@@ -41,9 +41,10 @@ test("el tema y el vidrio del perfil se aplican solos al ingresar en otro dispos
 test("la app abre con el estilo minimalista y el vidrio queda como opción en Mis preferencias", async ({ page }) => {
   await ingresar(page, USUARIOS.asesora);
   await page.waitForURL(/inicio/);
-  // Por defecto: sin logo ni manchas detrás, y la barra clara con el logo navy.
+  // Por defecto: sin logo ni animación detrás (solo un lavado quieto), tarjetas con desenfoque y la barra clara con el logo navy.
   expect(await raiz(page, "data-glass")).toBe("minimal");
-  await expect(page.locator(".brand-backdrop")).toBeHidden();
+  await expect(page.locator(".brand-backdrop-logo")).toBeHidden();
+  await expect.poll(() => page.locator("main .glass").first().evaluate((e) => getComputedStyle(e).backdropFilter)).toContain("blur");
   await expect(page.locator("header.shell-bar .logo-on-light").first()).toBeVisible();
   // La meta del mes va antes de las cuatro cifras, que comparten un solo panel.
   await expect(page.locator(".inicio-cifras > *")).toHaveCount(4);
