@@ -11,18 +11,49 @@ import { createClient, mcpSession } from "@/lib/supabase/server";
 import { ms365Configured } from "@/lib/ms365/config";
 import { getConnection } from "@/lib/ms365/graph";
 import { syncIsDue, syncUser } from "@/lib/ms365/sync";
-import { addDaysISO, formatCompactCurrency, formatCurrency, formatMillions, plural, todayISO } from "@/lib/format";
+import { addDaysISO, formatCompactCurrency, formatCurrency, formatMillions, formatPercent, plural, todayISO } from "@/lib/format";
 import { resolvePeriod } from "@/lib/periods";
 import { requireUser } from "@/lib/session";
 import { getLocale, getT } from "@/lib/i18n/server";
-import { GoalSummary } from "@/components/goals/GoalSummary";
+import { Suspense } from "react";
+import { IBM_Plex_Mono } from "next/font/google";
+import { GoalPace } from "@/components/goals/GoalPace";
 import { periodStart } from "@/lib/goals/periods";
+import { loadSalesSummary } from "@/lib/sap/sales";
+import { NO_FILTERS } from "@/lib/sap/filters";
+import { can } from "@/lib/permissions";
 
 import { Tr } from "@/components/ui/Tr";
 import { Fmt } from "@/components/ui/Fmt";
 import { InstallBanner } from "@/components/pwa/InstallApp";
 import { PrepareDayCard } from "@/components/offline/PrepareDayCard";
 export const metadata: Metadata = { title: "Inicio" };
+
+// La misma letra de máquina de la sala de mando, aquí solo para las cifras grandes y los ejes de la gráfica.
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-sala-mono", display: "swap" });
+
+type Kpis = Record<string, number>;
+
+/**
+ * Primera cifra de la fila: lo facturado en SAP en lo que va del mes (de la persona, o de la compañía para quien ve
+ * todas las ventas) frente a su comparación. Sin ventas de SAP cargadas, las ventas ganadas del CRM, como antes.
+ */
+async function SalesTile({ userId, seesAll, k }: { userId: string; seesAll: boolean; k: Kpis }) {
+  const t = await getT();
+  const today = todayISO();
+  const sales = await loadSalesSummary(periodStart("month", today), today, seesAll ? null : userId, NO_FILTERS).catch(() => null);
+  if (!sales?.loaded_at) {
+    return <KpiTile label="Mis ventas del mes" {...formatMillions(k.won_amount ?? 0)} sub={`${k.won_count ?? 0} ${t(plural(k.won_count, "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />;
+  }
+  const prev = sales.compare.available ? Number(sales.total_prev ?? 0) : 0;
+  const delta = prev > 0 ? ((Number(sales.total) - prev) / prev) * 100 : null;
+  const against = t(sales.compare.mode === "year" ? "frente al año anterior" : "frente al promedio del año a este día");
+  return (
+    <KpiTile label={seesAll ? "Facturado en el mes" : "Mi facturación del mes"} {...formatMillions(sales.total)}
+      sub={delta === null ? t("Sin periodo para comparar") : `${delta >= 0 ? "+" : "−"}${formatPercent(Math.abs(delta))} ${against}`}
+      tone={delta === null ? undefined : delta >= 0 ? "success" : "danger"} />
+  );
+}
 
 function greeting(locale: "es" | "en") {
   const hour = Number(new Intl.DateTimeFormat("es-CO", { hour: "numeric", hour12: false, timeZone: "America/Bogota" }).format(new Date()));
@@ -54,7 +85,7 @@ export default async function HomePage() {
     getUpcomingMeetings(user.id, new Date().toISOString(), `${addDaysISO(today, 7)}T23:59:59-05:00`),
     supabase
       .from("opportunities")
-      .select("id, name, amount, close_date, account:accounts!opportunities_account_id_fkey(name), stage:pipeline_stages!opportunities_stage_id_fkey(name, color, category)")
+      .select("id, name, amount, close_date, account:accounts!opportunities_account_id_fkey(name), stage:pipeline_stages!opportunities_stage_id_fkey(name, color, category, probability)")
       .eq("owner_id", user.id)
       .eq("is_closed", false)
       .order("close_date")
@@ -67,17 +98,19 @@ export default async function HomePage() {
       .limit(6),
     supabase.from("approval_requests").select("id", { count: "exact", head: true }).eq("approver_id", user.id).eq("status", "pending"),
   ]);
-  const k = ((dash as { kpis?: Record<string, number> } | null)?.kpis ?? {}) as Record<string, number>;
+  const k = ((dash as { kpis?: Kpis } | null)?.kpis ?? {}) as Kpis;
   const firstName = user.fullName.split(" ")[0];
+  const seesAll = user.access.isAdmin || can(user.access, "opportunities", "view_all");
+  const dateText = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-CO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`));
 
   // En el celular el asesor llega entre visitas: primero lo que hay que hacer hoy, después las cifras. Las
   // secciones van en una columna flexible con orden propio; desde xl vuelven a su grilla y su orden de siempre.
   return (
-    <div className="flex flex-col gap-5">
+    <div className={`inicio ${mono.variable} flex flex-col gap-5`}>
       <InstallBanner />
-      <div>
-        <h1 className="editorial text-3xl">{greeting(locale)}, {firstName}</h1>
-        <p className="text-sm text-muted">{t("Este es tu resumen de")} {new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-CO", { month: "long", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`))}.</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 className="text-2xl font-medium tracking-[-0.01em] text-[var(--heading)]"><Tr>Inicio</Tr></h1>
+        <p className="text-sm text-muted">{greeting(locale)}, {firstName} · {dateText}</p>
       </div>
       <PrepareDayCard linkToOffline />
 
@@ -91,18 +124,25 @@ export default async function HomePage() {
         </Link>
       )}
 
-      {/* En computador la meta del mes va primero y grande; las cuatro cifras, debajo en una sola fila. */}
-      <div className="inicio-meta order-3 xl:order-none"><GoalSummary type="month" start={periodStart("month", today)} userId={user.id} /></div>
+      {/* En computador la meta del mes va primero, con su ritmo día a día; las cuatro cifras, debajo en una sola fila.
+          La meta llega aparte: su consulta (la del pronóstico) es la más lenta y no debe frenar el resto. */}
+      <div className="inicio-meta order-3 xl:order-none">
+        <Suspense fallback={<div className="glass skeleton h-64" aria-hidden />}>
+          <GoalPace userId={user.id} />
+        </Suspense>
+      </div>
 
       <div className="inicio-cifras order-2 grid grid-cols-2 gap-3 xl:order-none xl:grid-cols-4">
-        <KpiTile label="Mis ventas del mes" {...formatMillions(k.won_amount ?? 0)} sub={`${k.won_count ?? 0} ${t(plural(k.won_count, "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />
+        <Suspense fallback={<div className="glass p-5"><div className="skeleton h-16" aria-hidden /></div>}>
+          <SalesTile userId={user.id} seesAll={seesAll} k={k} />
+        </Suspense>
         <KpiTile label="Mi pipeline abierto" {...formatMillions(k.open_amount ?? 0)} sub={`${k.open_count ?? 0} ${t(plural(k.open_count, "oportunidad · ponderado", "oportunidades · ponderado"))} ${formatCompactCurrency(k.weighted_amount ?? 0)}`} />
         <KpiTile label="Cierran este mes" value={String(k.closing_this_period ?? 0)} sub={k.overdue_close ? `${k.overdue_close} ${t("con cierre vencido")}` : t("Ninguna vencida")} tone={k.overdue_close ? "danger" : undefined} />
         <KpiTile label="Tareas vencidas" value={String(k.tasks_overdue ?? 0)} sub={k.tasks_overdue ? t("Requieren seguimiento") : t("Al día")} tone={k.tasks_overdue ? "warning" : "success"} />
       </div>
 
       <div className="contents xl:grid xl:grid-cols-3 xl:gap-4">
-        <section className="card order-4 xl:order-none xl:col-span-2">
+        <section className="card inicio-tabla order-4 xl:order-none xl:col-span-2">
           <div className="card-header">
             <h2 className="card-title"><Tr>Mis oportunidades abiertas</Tr></h2>
             <Link href="/oportunidades/pipeline?owner=me" className="btn btn-sm btn-ghost"><Tr>Pipeline</Tr> <ArrowRight size={14} /></Link>
@@ -130,7 +170,7 @@ export default async function HomePage() {
           </ul>
           <div className="hidden overflow-x-auto md:block">
             <table className="table">
-              <thead><tr><th><Tr>Oportunidad</Tr></th><th><Tr>Etapa</Tr></th><th className="text-right"><Tr>Valor</Tr></th><th><Tr>Cierre</Tr></th></tr></thead>
+              <thead><tr><th><Tr>Oportunidad</Tr></th><th><Tr>Etapa</Tr></th><th><Tr>Cierre</Tr></th><th className="text-right"><Tr>Valor</Tr></th></tr></thead>
               <tbody>
                 {(opps ?? []).length === 0 && (
                   <tr><td colSpan={4} className="py-8 text-center text-muted"><Tr>No tienes oportunidades abiertas.</Tr> <Link href="/oportunidades/nueva" className="link"><Tr>Crea una</Tr></Link>.</td></tr>
@@ -138,9 +178,9 @@ export default async function HomePage() {
                 {(opps ?? []).map((o) => (
                   <tr key={o.id}>
                     <td><Link href={`/oportunidades/${o.id}`} className="link">{o.name}</Link><p className="text-xs text-muted">{o.account?.name}</p></td>
-                    <td><StageBadge stage={o.stage as never} /></td>
+                    <td><span className="etapa-avance" style={{ "--p": `${o.stage?.probability ?? 0}%` } as React.CSSProperties}>{o.stage?.name ?? "—"}</span></td>
+                    <td className={o.close_date < today ? "num font-semibold text-danger" : "num text-muted"}><Fmt date={o.close_date} /></td>
                     <td className="num text-right" title={formatCurrency(o.amount)}>{formatCompactCurrency(o.amount)}</td>
-                    <td className={o.close_date < today ? "font-semibold text-danger" : undefined}><Fmt date={o.close_date} /></td>
                   </tr>
                 ))}
               </tbody>

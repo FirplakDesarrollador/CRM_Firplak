@@ -2223,23 +2223,8 @@ tr[data-peek] > td { background: var(--brand-soft); }
   box-shadow: none;
 }
 
-/* Inicio con el estilo minimalista: la meta del mes es la única cifra grande y las otras cuatro comparten un panel,
-   separadas por líneas finas en vez de cuatro cajas. */
-:root[data-glass="minimal"]:not(:has(.sala)) .inicio-meta .kpi-value {
-  font-size: clamp(3.25rem, 6vw, 5rem);
-  font-weight: 300;
-  letter-spacing: -0.035em;
-  line-height: 1;
-}
-:root[data-glass="minimal"]:not(:has(.sala)) .inicio-meta .kpi-value .kpi-unit {
-  display: block;
-  margin: 0.6rem 0 0;
-  font-size: 0.95rem;
-  letter-spacing: 0;
-}
-:root[data-glass="minimal"]:not(:has(.sala)) .inicio-meta > .glass {
-  padding: 1.5rem 1.75rem 1.75rem;
-}
+/* Inicio con el estilo minimalista: las cuatro cifras comparten un panel, separadas por líneas finas en vez de
+   cuatro cajas. */
 :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras {
   gap: 0;
   overflow: hidden;
@@ -2263,4 +2248,90 @@ tr[data-peek] > td { background: var(--brand-soft); }
 @media (max-width: 1279px) {
   :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:nth-child(odd) { border-left: 0; }
   :root[data-glass="minimal"]:not(:has(.sala)) .inicio-cifras > .glass:nth-child(n + 3) { border-top: 1px solid var(--glass-border); }
+}
+
+/* ---------- Inicio: meta del mes con su ritmo día a día (decisión de Luis sobre maqueta, 13 dic 2026) ----------
+   Las cifras grandes y los ejes van en letra de máquina (la de la sala de mando) y el resto en Outfit. El panel de la meta tiene dos
+   mitades: el cumplimiento a la izquierda y, a la derecha, la gráfica de lo facturado contra el ritmo esperado y la
+   proyección de cierre. Vale para todos los estilos; el minimalista solo le quita el relleno al panel. */
+.inicio .kpi-value,
+.inicio-ritmo-cifra {
+  font-family: var(--font-sala-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.inicio .kpi-value { font-size: 1.75rem; font-weight: 400; }
+.inicio .kpi-unit { font-family: var(--font-sans); letter-spacing: 0; }
+.inicio .eyebrow { letter-spacing: 0.02em; text-transform: none; font-size: 0.82rem; font-weight: 400; color: var(--muted); }
+.inicio-ritmo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+.inicio-ritmo-izq {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 1.75rem;
+}
+.inicio-ritmo-izq .eyebrow { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.inicio-ritmo-der {
+  min-width: 0;
+  padding: 1.25rem 1.5rem 1rem;
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 1024px) {
+  .inicio-ritmo { grid-template-columns: minmax(17rem, 22.5rem) minmax(0, 1fr); }
+  .inicio-ritmo-der { border-top: 0; border-left: 1px solid var(--border); }
+}
+.inicio-ritmo-cifra {
+  margin-top: 1rem;
+  font-size: clamp(3.5rem, 6.2vw, 5.25rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: var(--heading);
+}
+.inicio-ritmo-svg { width: 100%; height: auto; margin-top: 0.5rem; overflow: visible; }
+.inicio-ritmo-svg text {
+  font-family: var(--font-sala-mono), ui-monospace, monospace;
+  font-size: 11px;
+  fill: var(--muted);
+}
+.inicio-ritmo-svg .rotulo { font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; fill: var(--heading); }
+.inicio-ritmo-svg .rejilla { stroke: var(--border); stroke-width: 1; }
+.inicio-ritmo-svg .meta { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
+.inicio-ritmo-svg .esperado { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.inicio-ritmo-svg .proyeccion { fill: none; stroke: var(--brand); stroke-width: 2; stroke-dasharray: 5 5; opacity: 0.7; }
+.inicio-ritmo-svg .facturado { fill: none; stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.inicio-ritmo-svg .hoy { stroke: var(--brand); stroke-width: 1; }
+.inicio-ritmo-svg .punto { fill: var(--brand); stroke: var(--surface); stroke-width: 2; }
+.inicio-ritmo-svg .dia { fill: transparent; }
+.inicio-ritmo-svg .dia:hover { fill: color-mix(in srgb, var(--brand) 8%, transparent); }
+.inicio-ritmo .ley {
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px solid var(--brand);
+}
+.inicio-ritmo .ley-esperado { border-top: 1.5px solid var(--muted); }
+.inicio-ritmo .ley-proyeccion { border-top: 2px dashed var(--brand); opacity: 0.7; }
+@media (prefers-reduced-motion: no-preference) {
+  .inicio-ritmo-svg .facturado { animation: sala-descubre 0.9s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+}
+/* Tabla de oportunidades: sin banda en el encabezado y la etapa como una barra corta de avance. */
+.inicio-tabla .table th {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-weight: 400;
+  position: static;
+}
+.etapa-avance { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--ink-2); white-space: nowrap; }
+.etapa-avance::before {
+  content: "";
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--brand) var(--p), color-mix(in srgb, var(--brand) 16%, transparent) var(--p));
 }
