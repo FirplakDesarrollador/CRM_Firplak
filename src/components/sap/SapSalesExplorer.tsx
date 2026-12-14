@@ -21,8 +21,9 @@ export { groupName };
 import { Growth, SapSalesTop, type SalesGroup } from "./SapSalesTop";
 import { Acumulado, Cuenta, Ficha } from "@/components/sala/Telemetria";
 
-/** Colores de los canales, en orden fijo: el mismo canal conserva su color en los anillos y en la lista. */
-const RING_COLORS = ["#9fd2f2", "#b9cc6c", "#f2b866", "#6f9fc2", "#d8cda9"];
+/** Tonos de los canales, en orden fijo y de un solo color (el hielo del mapa), del más claro al más profundo: el mismo
+ *  canal conserva su tono en los anillos y en la lista. */
+const RING_COLORS = ["#e3f3ff", "#9fd2f2", "#6fb4e0", "#4a8fbd", "#356a90"];
 
 /**
  * Anillos concéntricos: uno por canal (los cinco de mayor venta), lleno según su participación en la venta. Cada

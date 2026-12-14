@@ -1871,6 +1871,40 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .sala .card:hover::before { opacity: 1; }
 }
 .sala .kpi-value { font-weight: 300; letter-spacing: -0.01em; }
+/* Marco de instrumento, igual al de las fichas del mapa: las cuatro esquinas marcadas en luz, una malla de puntos muy
+   tenue al fondo y un brillo frío hacia adentro. Solo en los paneles de primer nivel. */
+.sala .glass,
+.sala .card { --esq: rgba(127, 208, 255, 0.85); border-radius: 8px; box-shadow: var(--glass-shadow, none), inset 0 0 46px rgba(127, 208, 255, 0.045); }
+.sala .glass:hover { border-radius: 8px; }
+.sala .glass::after,
+.sala .card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 1;
+  background:
+    linear-gradient(var(--esq), var(--esq)) top left / 16px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) top left / 2px 16px no-repeat,
+    linear-gradient(var(--esq), var(--esq)) top right / 16px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) top right / 2px 16px no-repeat,
+    linear-gradient(var(--esq), var(--esq)) bottom left / 16px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) bottom left / 2px 16px no-repeat,
+    linear-gradient(var(--esq), var(--esq)) bottom right / 16px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) bottom right / 2px 16px no-repeat,
+    radial-gradient(rgba(127, 208, 255, 0.075) 1px, transparent 1.5px) 0 0 / 18px 18px;
+}
+.sala .glass .glass, .sala .card .card, .sala .glass .card, .sala .card .glass { box-shadow: none; }
+.sala .glass .glass::after, .sala .card .card::after, .sala .glass .card::after, .sala .card .glass::after { content: none; }
+/* Al abrir la pantalla los paneles llegan inclinados, desde el fondo, y aterrizan planos: después no queda ninguna
+   transformación, así que las cifras se leen derechas. Solo en pantallas de escritorio. */
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .sala .glass,
+  .sala .card { animation: sala-aterriza 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .sala :nth-child(even) > .glass, .sala :nth-child(even) > .card,
+  .sala .glass:nth-child(even), .sala .card:nth-child(even) { animation-name: sala-aterriza-der; animation-delay: 0.08s; }
+  .sala .glass .glass, .sala .card .card, .sala .glass .card, .sala .card .glass { animation: none; }
+}
+@keyframes sala-aterriza { from { opacity: 0; transform: perspective(1100px) translate3d(-18px, 26px, -90px) rotateX(13deg) rotateY(11deg); } }
+@keyframes sala-aterriza-der { from { opacity: 0; transform: perspective(1100px) translate3d(18px, 26px, -90px) rotateX(13deg) rotateY(-11deg); } }
 
 /* Píldoras de estado de la cabecera. */
 .sala-pill {
@@ -1982,9 +2016,20 @@ tr[data-peek] > td { background: var(--brand-soft); }
   gap: 0.25rem;
   min-width: 0;
   padding: 0.85rem 0.95rem;
-  border-radius: 1rem;
+  --esq: rgba(127, 208, 255, 0.7);
+  border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  background:
+    linear-gradient(var(--esq), var(--esq)) top left / 12px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) top left / 2px 12px no-repeat,
+    linear-gradient(var(--esq), var(--esq)) top right / 12px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) top right / 2px 12px no-repeat,
+    linear-gradient(var(--esq), var(--esq)) bottom left / 12px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) bottom left / 2px 12px no-repeat,
+    linear-gradient(var(--esq), var(--esq)) bottom right / 12px 2px no-repeat, linear-gradient(var(--esq), var(--esq)) bottom right / 2px 12px no-repeat,
+    var(--surface-2);
+}
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .sala-ficha { animation: sala-aterriza 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .sala-ficha:nth-child(even) { animation-name: sala-aterriza-der; animation-delay: 0.08s; }
+  .glass .sala-ficha, .card .sala-ficha { animation: none; }
 }
 .sala-ficha .cifra { font-size: clamp(1.4rem, 2.6vw, 1.9rem); font-weight: 300; line-height: 1.1; letter-spacing: -0.01em; }
 .sala-ficha .cifra small { margin-left: 0.2rem; font-size: 0.8rem; color: var(--text-2); }
