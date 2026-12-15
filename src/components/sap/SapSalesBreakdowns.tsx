@@ -1,5 +1,6 @@
 "use client";
 
+import { properName } from "@/lib/sap/proper-name";
 import { AlVer } from "@/components/dashboard/AlVer";
 import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
@@ -47,7 +48,7 @@ function SliceRows({ title, items, color, basis, picked, onToggle, columns = fal
               <span className="min-w-0">
                 {/* En el celular el detalle baja a su propio renglón: al lado del nombre no cabía y se montaba sobre el valor. */}
                 <span className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
-                  <span className={`truncate text-sm ${on ? "font-semibold" : "font-medium"}`}>{label(item.key)}</span>
+                  <span className={`truncate text-sm ${on ? "font-semibold" : "font-medium"}`}>{properName(label(item.key))}</span>
                   <span className="min-w-0 text-xs text-muted sm:max-w-[60%] sm:shrink-0 sm:truncate" data-detalle>{sub ? sub(item) : <>{item.customers} {t(item.customers === 1 ? "cliente" : "clientes")}</>}</span>
                 </span>
                 <span className="sala-pista mt-1" aria-hidden>

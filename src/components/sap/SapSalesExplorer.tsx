@@ -1,5 +1,6 @@
 "use client";
 
+import { properName } from "@/lib/sap/proper-name";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
@@ -45,12 +46,12 @@ function ChannelRings({ items, picked, onToggle }: { items: SalesSlice[]; picked
           <g key={r.key} transform="rotate(-90 100 100)" opacity={dim ? 0.3 : 1}>
             <circle className="pista" cx="100" cy="100" r={radius} strokeWidth="9" />
             <circle className="anillo" cx="100" cy="100" r={radius} strokeWidth="9" stroke={RING_COLORS[i]} strokeDasharray={`${(part * length).toFixed(1)} ${length.toFixed(1)}`}
-              onClick={() => onToggle(r.key)}><title>{`${r.key}: ${money.full(Number(r.amount))}`}</title></circle>
+              onClick={() => onToggle(r.key)}><title>{`${properName(r.key)}: ${money.full(Number(r.amount))}`}</title></circle>
           </g>
         );
       })}
       <text x="100" y="98" textAnchor="middle" fontSize="24" fontWeight="300" className="num">{Math.round((Math.max(0, Number(lead.amount)) / total) * 100)} %</text>
-      <text x="100" y="116" textAnchor="middle" fontSize="9.5" opacity="0.7">{lead.key.length > 24 ? `${lead.key.slice(0, 23)}…` : lead.key}</text>
+      <text x="100" y="116" textAnchor="middle" fontSize="9.5" opacity="0.7">{lead.key.length > 24 ? `${properName(lead.key).slice(0, 23)}…` : properName(lead.key)}</text>
       <text x="100" y="129" textAnchor="middle" fontSize="8" opacity="0.5">{t("de la venta")}</text>
     </svg>
   );
@@ -106,7 +107,7 @@ function PickBars({ title, items, picked, onToggle, color, dots, tone }: {
               className={`grid w-full grid-cols-[minmax(6rem,11rem)_1fr] items-center gap-3 rounded-lg px-1.5 py-1 text-left transition-opacity hover:bg-[color-mix(in_srgb,var(--brand)_6%,transparent)] ${on ? "bg-[color-mix(in_srgb,var(--brand)_10%,transparent)]" : ""} ${dim ? "opacity-45" : ""}`}>
               <span className={`flex min-w-0 items-center gap-2 text-sm ${on ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>
                 {dots && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: dots[i] ?? "var(--pista)" }} aria-hidden />}
-                <span className="truncate">{item.key}</span>
+                <span className="truncate">{properName(item.key)}</span>
               </span>
               <span className="flex items-center gap-2">
                 <span className="chart-crece-x h-[18px] rounded-r-[4px] transition-[width] duration-500 ease-out motion-reduce:transition-none"
@@ -278,7 +279,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
       : `${t("Frente al mismo periodo del año anterior")} (${formatDate(c.from, locale)} – ${formatDate(c.to, locale)})`;
   const asGroups = (top: SalesSummary["top"]): SalesGroup[] => top.map((g) => ({
     key: g.key, amount: Number(g.amount), prev: g.prev === null ? null : Number(g.prev), branches: g.branches,
-    name: g.crm_name ?? (groupName(g.names ?? []) || g.key),
+    name: g.crm_name ?? properName(groupName(g.names ?? []) || g.key),
   }));
   const groups = asGroups(data.top);
   // Con el mercado internacional en pesos por elección, el mapa también va en pesos.
@@ -290,7 +291,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   };
   const DIMENSIONS: (keyof SalesFilters)[] = ["months", "channels", "zones", "customers", "families", "groups", "sellers", "countries"];
   const active = DIMENSIONS.flatMap((dimension) => filters[dimension].map((key) => ({
-    dimension, key, label: dimension === "customers" ? customerNames[key] ?? key : dimension === "groups" ? groupLabel(key) : dimension === "months" ? formatMonth(key, locale) : key,
+    dimension, key, label: dimension === "customers" ? customerNames[key] ?? key : dimension === "groups" ? properName(groupLabel(key)) : dimension === "months" ? formatMonth(key, locale) : properName(key),
   })));
   const total = money.big(Number(data.total));
   // Las listas con filas abiertas se vuelven a montar con cada selección: lo abierto era de la selección anterior.

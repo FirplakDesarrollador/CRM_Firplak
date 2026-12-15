@@ -6445,6 +6445,8 @@ export type Database = {
           amount: number
           usd: number
           branches: number
+          prev: number
+          prev_usd: number
         }[]
       }
       sap_sales_dashboard: {

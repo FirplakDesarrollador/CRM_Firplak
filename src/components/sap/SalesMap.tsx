@@ -9,6 +9,7 @@ import { loadSalesCountry, loadSalesPlace, loadZoneDepartments, type SalesCountr
 import { COUNTRY_ALIASES, COUNTRY_LL } from "./globe-countries";
 import { placeKey, SalesGlobe, type GlobeRegion } from "./SalesGlobe";
 import { groupName } from "./SapSalesExplorer";
+import { properName } from "@/lib/sap/proper-name";
 import type { SalesGroup } from "./SapSalesTop";
 
 // Panel tipo centro de control, siempre oscuro (en tema claro y oscuro): navy de la app con líneas de luz azul y el
@@ -21,16 +22,34 @@ const norm = (name: string) => {
 };
 const pct = (part: number, whole: number) => {
   if (!(whole > 0) || !(part > 0)) return "";
+  // En el mapa los porcentajes van enteros (pedido de Luis): caben más datos por fila. Lo que no llega a 0,5 % se dice así.
   const p = (part / whole) * 100;
-  return `${p.toFixed(1).replace(".", ",").replace(/,0$/, "")} %`;
+  return p < 0.5 ? "<1 %" : `${Math.round(p)} %`;
 };
 /** Dólares con todos sus dígitos y sin centavos: «US$2,712,345». */
 const formatFullUsd = (v: number) => `${v < 0 ? "−" : ""}US$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.abs(v))}`;
 const growth = (amount: number, prev: number | null) => {
   if (prev === null || prev <= 0) return null;
-  const g = ((amount - prev) / prev) * 100;
-  return { text: `${g > 0 ? "+" : g < 0 ? "−" : ""}${Math.abs(g) >= 10 ? Math.round(Math.abs(g)) : Math.abs(g).toFixed(1).replace(".", ",")} %`, up: g >= 0 };
+  const g = Math.round(((amount - prev) / prev) * 100);
+  // Entero y con tope: un cliente que pasó de casi nada a mucho no necesita «+12.480 %».
+  return { text: `${g > 0 ? "+" : g < 0 ? "−" : ""}${Math.min(999, Math.abs(g))} %`, up: g >= 0 };
 };
+/** Con qué se compara una fila: en dólares si el periodo de comparación tiene TRM; si no, en pesos. */
+const basisOf = (usd: boolean, amount: number, amountUsd: number | null | undefined, prev: number | null | undefined, prevUsd: number | null | undefined) => {
+  const p = prev === null || prev === undefined ? null : Number(prev), pu = prevUsd === null || prevUsd === undefined ? null : Number(prevUsd);
+  const inUsd = usd && amountUsd !== null && amountUsd !== undefined && pu !== null && (pu > 0 || !(p && p > 0));
+  return { now: inUsd ? Number(amountUsd) : amount, prev: inUsd ? pu : p };
+};
+/** Celda de crecimiento de una fila: el porcentaje; «Nuevo» si en el periodo de comparación no hubo venta; raya si no hay con qué comparar. */
+function RowGrowth({ now, prev, basis }: { now: number; prev: number | null; basis: string }) {
+  const g = growth(now, prev);
+  const fresh = !g && prev !== null && prev <= 0 && now > 0;
+  return (
+    <span className="num whitespace-nowrap text-right text-[11px]" style={{ color: g ? (g.up ? C.up : C.down) : fresh ? C.line : C.dim }} title={basis} data-testid="mapa-fila-crecimiento">
+      {g ? g.text : fresh ? <Tr>Nuevo</Tr> : "—"}
+    </span>
+  );
+}
 
 /**
  * Ventas por país del mercado internacional sobre el globo: un punto por país donde se vende, con su participación.
@@ -167,7 +186,9 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
         <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} focus={focus} />
       </div>
 
-      <div className={`relative z-10 min-w-0 px-1 pt-1 ${focus ? `mapa-ficha xl:order-1 ${home ? "mapa-ficha-oliva" : ""}` : ""}`} data-testid={focus ? "mapa-ficha-cifras" : undefined}>
+      {/* En pantallas anchas las cifras van siempre en una ficha de vidrio: al acercar el globo, lo que pasa por detrás
+          queda desenfocado y las cifras se siguen leyendo. */}
+      <div className={`mapa-ficha relative z-10 min-w-0 px-1 pt-1 ${home ? "mapa-ficha-oliva" : ""} ${focus ? "xl:order-1" : "mapa-ficha-general"}`} data-testid={focus ? "mapa-ficha-cifras" : "mapa-ficha-general"}>
         {home ? (
           <>
             <button type="button" onClick={() => (currentZone ? onZone(null) : onHome(false))} className="inline-flex items-center gap-1 rounded text-xs tracking-wide hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]" style={{ color: C.glow }}>
@@ -190,15 +211,16 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                   {national.map((z, i) => (
                     <li key={z.key}>
                       <button type="button" onClick={() => onZone(z.key)} data-testid="mapa-zona"
-                        className="grid w-full grid-cols-[1.4rem_minmax(0,1fr)_auto_3.4rem] items-center sm:grid-cols-[1.4rem_minmax(0,12.5rem)_minmax(1rem,1fr)_auto_3.4rem] gap-2.5 rounded-md border-b px-1 py-1.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]"
+                        className="grid w-full grid-cols-[1.4rem_minmax(0,1fr)_auto_2.6rem_3.1rem] items-center sm:grid-cols-[1.4rem_minmax(0,11rem)_minmax(1rem,1fr)_auto_2.6rem_3.1rem] gap-2.5 rounded-md border-b px-1 py-1.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]"
                         style={{ borderColor: "rgba(197,213,154,.1)" }} title={formatCurrency(z.amount)}>
                         <span className="num text-[10px] opacity-70" style={{ color: C.home }}>{String(i + 1).padStart(2, "0")}</span>
-                        <span className="truncate" style={{ color: "#d5e3ed" }}>{z.key}</span>
+                        <span className="truncate" style={{ color: "#d5e3ed" }}>{properName(z.key)}</span>
                         <span className="hidden h-[3px] rounded-full sm:block" style={{ background: "rgba(197,213,154,.14)" }} aria-hidden>
                           <span className="chart-crece-x block h-full rounded-full" style={{ width: `${Math.max(2, (Math.max(0, z.amount) / nationalMax) * 100)}%`, background: "linear-gradient(90deg,#7d8c4a,#c5d59a)", "--i": i } as React.CSSProperties} />
                         </span>
                         <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{formatCompactCurrency(z.amount)}</span>
                         <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(z.amount, nationalTotal)}</span>
+                        <RowGrowth now={z.amount} prev={z.prev === null || z.prev === undefined ? null : Number(z.prev)} basis={basis} />
                       </button>
                     </li>
                   ))}
@@ -212,7 +234,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               <>
                 <div className="mt-3 rounded-xl border p-4 xl:border-0! xl:bg-transparent! xl:p-0!" style={{ background: "rgba(197,213,154,.07)", borderColor: "rgba(197,213,154,.26)" }} aria-live="polite">
                   <p className={label} style={{ color: C.home }}><Tr>Zona seleccionada</Tr></p>
-                  <h4 className="text-2xl" style={{ color: C.text }}>{currentZone.key}</h4>
+                  <h4 className="text-2xl" style={{ color: C.text }}>{properName(currentZone.key)}</h4>
                   <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
                     <div className="xl:w-full"><dd className="num text-xl xl:text-[2.1rem] xl:font-light xl:leading-tight" style={{ color: C.text }}>{formatCurrency(Math.round(currentZone.amount))}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt></div>
                     <div><dd className="num text-xl" style={{ color: C.text }} data-testid="mapa-zona-participacion">{pct(currentZone.amount, nationalTotal)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>De la venta nacional</Tr></dt></div>
@@ -225,11 +247,12 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                   <ul aria-label={`${t("Principales clientes")} · ${currentZone.key}`} className="max-h-[22rem] overflow-y-auto pr-1">
                     {top.length === 0 && <li className="py-3 text-xs" style={{ color: C.dim }}><Tr>Sin ventas en el periodo.</Tr></li>}
                     {top.slice(0, 15).map((r, i) => (
-                      <li key={r.key} className="grid grid-cols-[1.4rem_minmax(0,1fr)_auto_3.4rem] items-baseline gap-2.5 border-b px-1 py-2 text-[13px]" style={{ borderColor: "rgba(197,213,154,.1)" }} data-testid="mapa-zona-cliente">
+                      <li key={r.key} className="grid grid-cols-[1.4rem_minmax(0,1fr)_auto_2.6rem_3.1rem] items-baseline gap-2 border-b px-1 py-2 text-xs" style={{ borderColor: "rgba(197,213,154,.1)" }} data-testid="mapa-zona-cliente">
                         <span className="num text-[10px] opacity-70" style={{ color: C.home }}>{String(i + 1).padStart(2, "0")}</span>
-                        <span className="truncate" style={{ color: "#d5e3ed" }}>{r.name}{r.branches > 1 && <span className="ml-2 text-[11px]" style={{ color: C.dim }}>{r.branches} {t("sucursales")}</span>}</span>
+                        <span className="truncate" style={{ color: "#d5e3ed" }} title={properName(r.name)}>{properName(r.name)}{r.branches > 1 && <span className="ml-2 text-[11px]" style={{ color: C.dim }}>{r.branches} {t("sucursales")}</span>}</span>
                         <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }} title={formatCurrency(r.amount)}>{formatCompactCurrency(r.amount)}</span>
                         <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(r.amount, currentZone.amount)}</span>
+                        <RowGrowth now={r.amount} prev={r.prev} basis={basis} />
                       </li>
                     ))}
                   </ul>
@@ -276,7 +299,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               {points.map((c) => (
                 <li key={c.key}>
                   <button type="button" onClick={() => pick(c.key)}
-                    className="grid w-full grid-cols-[1.4rem_minmax(0,1fr)_auto_3.4rem_3.2rem] items-center gap-2.5 rounded-md border-b px-1 py-1.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff] sm:grid-cols-[1.4rem_minmax(0,7.5rem)_minmax(1rem,1fr)_auto_3.4rem_3.2rem]"
+                    className="grid w-full grid-cols-[1.4rem_minmax(0,1fr)_auto_2.6rem_3.1rem] items-center gap-2.5 rounded-md border-b px-1 py-1.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff] sm:grid-cols-[1.4rem_minmax(0,9rem)_minmax(1rem,1fr)_auto_2.6rem_3.1rem]"
                     style={{ borderColor: "rgba(111,180,224,.08)" }} title={formatCurrency(c.amount)} aria-pressed={selected === c.key} data-testid="mapa-pais">
                     <span className="num text-[10px] opacity-70" style={{ color: C.line }}>{String(c.rank + 1).padStart(2, "0")}</span>
                     <span className="truncate" style={{ color: "#d5e3ed" }}>{c.key}</span>
@@ -286,9 +309,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                     <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{money(c.value)}</span>
                     <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(c.value, total)}</span>
                     {/* Crecimiento frente al periodo de comparación; sin base (país nuevo o sin venta antes), una raya. */}
-                    {(() => { const g = growth(c.growthNow, c.growthPrev); return (
-                      <span className="num whitespace-nowrap text-right" style={{ color: g ? (g.up ? C.up : C.down) : C.dim }} title={basis} data-testid="mapa-pais-crecimiento">{g ? g.text : "—"}</span>
-                    ); })()}
+                    <span className="contents" data-testid="mapa-pais-crecimiento"><RowGrowth now={c.growthNow} prev={c.growthPrev} basis={basis} /></span>
                   </button>
                 </li>
               ))}
@@ -324,11 +345,12 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               <ul aria-label={`${t("Principales clientes")} · ${current.key}`}>
                 {rows.length === 0 && <li className="py-3 text-xs" style={{ color: C.dim }}><Tr>Sin ventas en el periodo.</Tr></li>}
                 {rows.map((r, i) => (
-                  <li key={r.key} className="grid grid-cols-[1.4rem_minmax(0,1fr)_auto_3.4rem] items-baseline gap-2.5 border-b px-1 py-2 text-[13px]" style={{ borderColor: "rgba(111,180,224,.08)" }}>
+                  <li key={r.key} className="grid grid-cols-[1.4rem_minmax(0,1fr)_auto_2.6rem_3.1rem] items-baseline gap-2 border-b px-1 py-2 text-xs" style={{ borderColor: "rgba(111,180,224,.08)" }} data-testid="mapa-pais-cliente">
                     <span className="num text-[10px] opacity-70" style={{ color: C.line }}>{String(i + 1).padStart(2, "0")}</span>
-                    <span className="truncate" style={{ color: "#d5e3ed" }}>{groupName(r.names ?? []) || r.key}{r.branches > 1 && <span className="ml-2 text-[11px]" style={{ color: C.dim }}>{r.branches} {t("sucursales")}</span>}</span>
+                    <span className="truncate" style={{ color: "#d5e3ed" }} title={properName(groupName(r.names ?? []) || r.key)}>{properName(groupName(r.names ?? []) || r.key)}{r.branches > 1 && <span className="ml-2 text-[11px]" style={{ color: C.dim }}>{r.branches} {t("sucursales")}</span>}</span>
                     <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }} title={formatCurrency(r.amount)}>{inUsd && r.usd !== null ? formatCompactUsd(r.usd) : formatCompactCurrency(r.amount)}</span>
                     <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(r.amount, current.amount)}</span>
+                    {(() => { const b = basisOf(inUsd, r.amount, r.usd, r.prev, r.prev_usd); return <RowGrowth now={b.now} prev={b.prev} basis={basis} />; })()}
                   </li>
                 ))}
               </ul>
@@ -339,7 +361,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
       {focus && (
         <aside className={`mapa-ficha relative z-10 hidden min-w-0 xl:order-3 xl:block ${home ? "mapa-ficha-oliva" : ""}`} data-testid="mapa-ficha-tendencia"
           aria-label={`${t("Tendencia y familias")} · ${place?.country ?? place?.zone ?? ""}`}>
-          <PlaceProfile data={profileNow} usd={!home && inUsd} olive={home} />
+          <PlaceProfile data={profileNow} usd={!home && inUsd} olive={home} basis={basis} />
         </aside>
       )}
     </div>
@@ -347,7 +369,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
 }
 
 /** Ficha derecha del mapa: venta de los últimos 12 meses frente al año anterior y ranking de familias del periodo. */
-function PlaceProfile({ data, usd, olive }: { data: SalesPlaceProfile | null; usd: boolean; olive: boolean }) {
+function PlaceProfile({ data, usd, olive, basis }: { data: SalesPlaceProfile | null; usd: boolean; olive: boolean; basis: string }) {
   const t = useT();
   const locale = useLocale();
   const tone = olive ? C.home : C.glow;
@@ -364,7 +386,7 @@ function PlaceProfile({ data, usd, olive }: { data: SalesPlaceProfile | null; us
   const W = 240, H = 96, x = (i: number) => (months.length > 1 ? (i / (months.length - 1)) * W : W / 2), y = (v: number) => H - 6 - (Math.max(0, v) / top) * (H - 14);
   const path = (pick: (m: (typeof months)[number]) => number) => months.map((m, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(pick(m)).toFixed(1)}`).join(" ");
   const monthName = (key: string, long = false) => new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-CO", { month: long ? "long" : "short", year: long ? "numeric" : undefined, timeZone: "UTC" }).format(new Date(`${key}-01T00:00:00Z`)).replace(".", "");
-  const families = data.families.map((f) => ({ key: f.key, value: usd ? Number(f.usd ?? 0) : f.amount })).filter((f) => f.value > 0).sort((a, b) => b.value - a.value);
+  const families = data.families.map((f) => ({ key: f.key, value: usd ? Number(f.usd ?? 0) : f.amount, ...basisOf(usd, f.amount, f.usd, f.prev, f.prev_usd) })).filter((f) => f.value > 0).sort((a, b) => b.value - a.value);
   const famTotal = families.reduce((n, f) => n + f.value, 0), famMax = Math.max(1, ...families.map((f) => f.value));
   const line = olive ? "rgba(197,213,154,.1)" : "rgba(111,180,224,.08)";
   return (
@@ -408,11 +430,12 @@ function PlaceProfile({ data, usd, olive }: { data: SalesPlaceProfile | null; us
       <ul aria-label={t("Familias de productos")}>
         {families.length === 0 && <li className="py-3 text-xs" style={{ color: C.dim }}><Tr>Sin ventas en el periodo.</Tr></li>}
         {families.slice(0, 7).map((f, i) => (
-          <li key={f.key} className="relative grid grid-cols-[1.4rem_minmax(0,1fr)_auto_3.2rem] items-baseline gap-2.5 border-b px-1 pb-2.5 pt-2 text-[13px]" style={{ borderColor: line }} data-testid="mapa-familia">
+          <li key={f.key} className="relative grid grid-cols-[1.4rem_minmax(0,1fr)_auto_2.6rem_3.1rem] items-baseline gap-2 border-b px-1 pb-2.5 pt-2 text-xs" style={{ borderColor: line }} data-testid="mapa-familia">
             <span className="num text-[10px] opacity-70" style={{ color: tone }}>{String(i + 1).padStart(2, "0")}</span>
-            <span className="truncate" style={{ color: "#d5e3ed" }}>{f.key}</span>
+            <span className="truncate" style={{ color: "#d5e3ed" }} title={properName(f.key)}>{properName(f.key)}</span>
             <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{money(f.value)}</span>
             <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(f.value, famTotal)}</span>
+            <RowGrowth now={f.now} prev={f.prev} basis={basis} />
             <span className="chart-crece-x absolute bottom-[3px] left-[2.3rem] h-[2px] rounded-full" style={{ width: `calc(${Math.max(2, (f.value / famMax) * 100)}% - 2.6rem)`, background: tone, "--i": i } as React.CSSProperties} aria-hidden />
           </li>
         ))}

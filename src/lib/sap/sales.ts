@@ -33,7 +33,8 @@ export type SalesSlice = {
   /** Solo en asesores: el usuario del CRM relacionado con ese vendedor de SAP. */
   user?: string | null;
 };
-export type SalesCountryCustomer = { key: string; names: string[] | null; amount: number; usd: number | null; branches: number };
+/** `prev` y `prev_usd`: venta del periodo de comparación (nulo si no hay con qué comparar; 0 si el cliente es nuevo). */
+export type SalesCountryCustomer = { key: string; names: string[] | null; amount: number; usd: number | null; branches: number; prev: number | null; prev_usd: number | null };
 export type SalesSummary = {
   total: number; total_prev: number | null; invoices: number; customers: number; loaded_at: string | null;
   /** Mercado internacional: el total y su comparación en dólares. */
@@ -86,17 +87,20 @@ export async function loadSalesGroup(key: string, from: string, to: string, owne
 }
 
 /** Principales clientes de un país del mercado internacional en el periodo, en pesos y en dólares. */
+/** Número, o nulo si no viene (también cuando la base todavía no devuelve la columna). */
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
 export async function loadSalesCountry(country: string, from: string, to: string, owner: string | null, filters: SalesFilters): Promise<SalesCountryCustomer[]> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("sap_sales_country_detail", {
     p_country: country, p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined, p_filters: filters,
   });
-  return (data ?? []).map((r) => ({ key: r.key, names: r.names, amount: Number(r.amount), usd: r.usd === null ? null : Number(r.usd), branches: Number(r.branches) }));
+  return (data ?? []).map((r) => ({ key: r.key, names: r.names, amount: Number(r.amount), usd: r.usd === null ? null : Number(r.usd), branches: Number(r.branches), prev: num(r.prev), prev_usd: num(r.prev_usd) }));
 }
 
 /** Ficha de un país o una zona para el mapa: familias del periodo y 12 meses frente a los mismos del año anterior. */
 export type SalesPlaceProfile = {
-  families: { key: string; amount: number; usd: number | null }[];
+  families: { key: string; amount: number; usd: number | null; prev: number | null; prev_usd: number | null }[];
   months: { month: string; amount: number; usd: number; prev: number; prev_usd: number }[];
 };
 
@@ -108,9 +112,9 @@ export async function loadSalesPlace(place: { country?: string; zone?: string },
     p_country: (place.country ?? null) as unknown as string, p_zone: (place.zone ?? null) as unknown as string,
     p_from: from, p_to: upToToday(to), p_owner: owner ?? undefined, p_filters: filters,
   });
-  const raw = (data ?? {}) as { families?: { key: string; amount: number; usd: number | null }[]; months?: SalesPlaceProfile["months"] };
+  const raw = (data ?? {}) as { families?: { key: string; amount: number; usd: number | null; prev?: number | null; prev_usd?: number | null }[]; months?: SalesPlaceProfile["months"] };
   return {
-    families: (raw.families ?? []).map((f) => ({ key: f.key, amount: Number(f.amount), usd: f.usd === null ? null : Number(f.usd) })),
+    families: (raw.families ?? []).map((f) => ({ key: f.key, amount: Number(f.amount), usd: f.usd === null ? null : Number(f.usd), prev: num(f.prev), prev_usd: num(f.prev_usd) })),
     months: (raw.months ?? []).map((m) => ({ month: m.month, amount: Number(m.amount), usd: Number(m.usd), prev: Number(m.prev), prev_usd: Number(m.prev_usd) })),
   };
 }

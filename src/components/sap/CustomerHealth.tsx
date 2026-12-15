@@ -1,5 +1,6 @@
 "use client";
 
+import { properName } from "@/lib/sap/proper-name";
 import { Tr } from "@/components/ui/Tr";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatMonth, formatNumber } from "@/lib/format";
@@ -80,7 +81,7 @@ export function CustomerHealth({ health }: { health: Health }) {
                   <li key={c.key} className="sala-fila flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="min-w-0 max-w-full truncate font-medium" title={c.name ?? c.key}>{c.name ?? c.key}</span>
+                        <span className="min-w-0 max-w-full truncate font-medium" title={properName(c.name ?? c.key)}>{properName(c.name ?? c.key)}</span>
                         <span className={`badge ${STATES.find((s) => s.key === c.status)?.badge ?? ""}`}>{t(ONE[c.status] ?? c.status)}</span>
                       </p>
                       <p className="mt-0.5 text-xs text-muted">

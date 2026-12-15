@@ -145,7 +145,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
         <SapSalesSection from={from} to={to} owner={owner} market={market} currency={currency} canLinkSellers={canSystem(user.access, "customize")} sellerGoals={sellerGoals} />
       </Suspense>
 
-      <p className="sala-mono pt-2"><Tr>Gestión comercial · CRM</Tr></p>
+      <p className="sala-mono sala-crm pt-2"><Tr>Gestión comercial · CRM</Tr></p>
 
       <KpiGroup id="seguimiento" title="Seguimiento comercial" className="xl:grid-cols-4">
         <KpiCell label="Nuevas oportunidades" value={formatNumber(n("new_count"))} sub={`${formatCompactCurrency(n("new_amount"))} ${t("creadas en el periodo")}`} />

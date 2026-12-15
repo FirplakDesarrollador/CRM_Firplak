@@ -1725,6 +1725,12 @@ tr[data-peek] > td { background: var(--brand-soft); }
   }
   .mapa-ficha-oliva { --esq: #c5d59a; border-color: rgba(197, 213, 154, 0.24); }
   aside.mapa-ficha { animation-name: mapa-ficha-entra-der; }
+  /* Vista general (sin país ni zona elegidos): la ficha ocupa su columna completa y crece con la lista. */
+  .mapa-ficha-general { max-height: none; overflow: visible; animation-name: mapa-ficha-entra-der; }
+}
+/* En pantallas más anchas las fichas ganan ancho: caben el nombre del cliente, su valor, participación y crecimiento. */
+@media (min-width: 1400px) {
+  .mapa-foco { grid-template-columns: 25rem minmax(0, 1fr) 25rem; }
 }
 @keyframes mapa-ficha-entra { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes mapa-ficha-entra-der { from { opacity: 0; transform: translateX(24px); } }
@@ -1894,6 +1900,12 @@ tr[data-peek] > td { background: var(--brand-soft); }
 }
 .sala .glass .glass, .sala .card .card, .sala .glass .card, .sala .card .glass { box-shadow: none; }
 .sala .glass .glass::after, .sala .card .card::after, .sala .glass .card::after, .sala .card .glass::after { content: none; }
+/* El marco de instrumento es solo de los tableros de ventas facturadas. De «Gestión comercial · CRM» hacia abajo los
+   paneles vuelven al vidrio liso de la app: sin esquinas ni malla (pedido de Luis, 15 dic 2026). Conservan la entrada. */
+.sala-crm ~ :is(.glass, .card), .sala-crm ~ * :is(.glass, .card) { border-radius: var(--radius); box-shadow: var(--glass-shadow, none); }
+.sala-crm ~ .glass:hover, .sala-crm ~ * .glass:hover { border-radius: var(--radius); }
+.sala-crm ~ :is(.glass, .card)::after, .sala-crm ~ * :is(.glass, .card)::after { background: linear-gradient(180deg, var(--glass-sheen), transparent 38%); opacity: 0.55; }
+.sala-crm ~ .sala-ficha, .sala-crm ~ * .sala-ficha { border-radius: var(--radius); background: var(--surface-2); }
 /* Al abrir la pantalla los paneles llegan inclinados, desde el fondo, y aterrizan planos: después no queda ninguna
    transformación, así que las cifras se leen derechas. Solo en pantallas de escritorio. */
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {

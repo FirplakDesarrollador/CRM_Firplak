@@ -162,17 +162,9 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     lines(geo.home, `rgba(${C.home},0.85)`, 0.9);
     ctx.globalAlpha = 1;
   }
-  // En el panel ancho, la tierra lleva una malla de puntos; el país elegido se enciende: contorno, relleno tenue y
-  // columnas de luz sobre su malla.
+  // En el panel ancho el país elegido se enciende: contorno y relleno tenue. La tierra va solo con sus contornos, sin
+  // malla de puntos (pedido de Luis, 15 dic 2026).
   if (frame.wide && geo && (!intro || intro.coast > 0)) {
-    const px = Math.max(1.1, Math.min(2.4, Math.sqrt(view.k)));
-    ctx.globalAlpha = intro ? intro.coast : 1;
-    ctx.fillStyle = "rgba(150,205,240,0.34)";
-    for (let i = 0; i < geo.dots.length; i += 3) {
-      const [x, y, z] = P(geo.dots[i], geo.dots[i + 1], geo.dots[i + 2]);
-      if (z > 0.02 && x > -4 && x < w + 4 && y > -4 && y < tall0 + 4) ctx.fillRect(x - px / 2, y - px / 2, px, px);
-    }
-    ctx.globalAlpha = 1;
     if (lit && lit.mix > 0.01) {
       const v = lit.ring;
       ctx.beginPath();
@@ -181,16 +173,6 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
       ctx.fillStyle = `rgba(${C.glow},${0.1 * lit.mix})`; ctx.fill();
       ctx.shadowColor = `rgba(${C.glow},0.9)`; ctx.shadowBlur = 16 * lit.mix;
       ctx.strokeStyle = `rgba(190,232,255,${0.95 * lit.mix})`; ctx.lineWidth = 1.5; ctx.lineJoin = "round"; ctx.stroke(); ctx.shadowBlur = 0;
-      const tall = Math.min(24, 5 * view.k) * lit.mix;
-      for (const d of lit.dots) {
-        const [x, y, z] = P(d.x, d.y, d.z);
-        if (z <= 0.02) continue;
-        const up = tall * (0.35 + 0.65 * d.w);
-        const beam = ctx.createLinearGradient(x, y, x, y - up);
-        beam.addColorStop(0, `rgba(${C.glow},0.12)`); beam.addColorStop(1, "rgba(200,238,255,0.95)");
-        ctx.strokeStyle = beam; ctx.lineWidth = Math.max(1.3, px * 0.9); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - up); ctx.stroke();
-        ctx.fillStyle = "rgba(225,245,255,0.95)"; ctx.fillRect(x - px * 0.6, y - up - px * 0.6, px * 1.2, px * 1.2);
-      }
     }
   }
   // Sombra del lado opuesto a la luz, para que se lea como esfera.

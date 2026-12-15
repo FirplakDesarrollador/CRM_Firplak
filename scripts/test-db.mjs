@@ -3404,6 +3404,18 @@ await check('indicadores: mercado nacional o internacional, ventas por asesor, p
   assert.equal(fichaPanama.months.length, 12);
   assert.deepEqual([fichaPanama.months[0].month, fichaPanama.months[11].month], [`${y - 1}-03`, `${y}-02`]);
   assert.deepEqual([Number(fichaPanama.months[11].amount), Number(fichaPanama.months[11].prev)], [5000, 1100]);
+  // Crecimiento en las listas del mapa: cada familia y cada cliente traen la venta del periodo de comparación.
+  // (La comparación con el año anterior solo existe si ese mes figura como cargado.)
+  const mesesAntes = await q(`select month::text m, row_count from sap_sales_months where month = '${y - 1}-02-01'`);
+  await q(`insert into sap_sales_months (month, file_hash, row_count) values ('${y - 1}-02-01', 'p', 1) on conflict (month) do update set row_count = 1`);
+  const fichaAnual = await ficha('Panamá', null, `${y}-03-31`);
+  const paisAnual = await as(admin, () => q(`select key, amount::float a, prev::float p, prev_usd::float pu from sap_sales_country_detail('Panamá', '${y}-02-01', '${y}-03-31')`));
+  assert.deepEqual(fichaAnual.families.map((f) => [f.key, Number(f.amount), Number(f.prev)]), [['COCINAS', 4000, 1100], ['ROPAS', 1000, 0]]);
+  assert.deepEqual(paisAnual.map((c) => [c.key, c.a, c.p]), [['CE900', 5000, 1100]]);
+  // Sin periodo de comparación (un solo mes sin meses anteriores cargados en el año) no hay base: nulo, no cero.
+  assert.equal(fichaPanama.families[0].prev, null);
+  if (mesesAntes.length) await q(`update sap_sales_months set row_count = $1 where month = '${y - 1}-02-01'`, [mesesAntes[0].row_count]);
+  else await q(`delete from sap_sales_months where month = '${y - 1}-02-01'`);
   // El año anterior llega hasta el mismo día: al 10 de febrero solo cuenta la factura del 5.
   assert.equal(Number((await ficha('Panamá', null, `${y}-02-10`)).months[11].prev), 800);
   // La selección de familia filtra la tendencia, no el ranking (es su propio tablero).

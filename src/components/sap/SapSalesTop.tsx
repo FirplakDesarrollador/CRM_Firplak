@@ -1,5 +1,6 @@
 "use client";
 
+import { properName } from "@/lib/sap/proper-name";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -96,9 +97,9 @@ export function SapSalesTop({ groups, total, from, to, owner, filters, market = 
                   <li key={b.card_code} className="grid grid-cols-[minmax(0,1fr)_auto_3rem_4.5rem] items-baseline gap-2 pr-1 text-sm">
                     <span className="min-w-0">
                       <span className="block truncate">
-                        {b.account_id ? <Link href={`/cuentas/${b.account_id}?tab=sap`} className="link">{b.customer_name ?? b.card_code}</Link> : b.customer_name ?? b.card_code}
+                        {b.account_id ? <Link href={`/cuentas/${b.account_id}?tab=sap`} className="link">{properName(b.customer_name) || b.card_code}</Link> : properName(b.customer_name) || b.card_code}
                       </span>
-                      <span className="num block truncate text-xs text-muted">{b.card_code}{b.seller ? ` · ${b.seller}` : ""}</span>
+                      <span className="num block truncate text-xs text-muted">{b.card_code}{b.seller ? ` · ${properName(b.seller)}` : ""}</span>
                     </span>
                     <span className="num whitespace-nowrap" title={money.full(b.amount)}>{money.compact(b.amount)}</span>
                     <span className="num whitespace-nowrap text-right text-xs text-ink-2" data-testid="participacion-sucursal">{pct(b.amount, g.amount)}</span>

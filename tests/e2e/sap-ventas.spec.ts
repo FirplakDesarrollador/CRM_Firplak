@@ -82,15 +82,15 @@ test.describe("ventas reales de SAP", () => {
     await expect(telemetria.getByTestId("acumulado")).toHaveCount(1);
     await expect(telemetria.getByTestId("acumulado").locator('path[data-serie="periodo"]')).toHaveCount(1);
     await expect(ventas.getByTestId("anillos-canal").locator("circle.anillo")).toHaveCount(2);
-    const grupo = cliente(ventas, /MAXI S A S/);
+    const grupo = cliente(ventas, /Maxi S\.A\.S\./);
     await expect(grupo).toContainText("2 sucursales");
-    await expect(ventas.getByText("MAXI S A S ACACIAS")).toHaveCount(0);
-    await sucursales(ventas, /MAXI S A S/).click();
-    await expect(ventas.getByText("MAXI S A S ACACIAS")).toBeVisible();
-    await expect(ventas.getByText(/CN900100200-74 · CAMILA ASESORA/)).toBeVisible();
+    await expect(ventas.getByText("Maxi S.A.S. Acacias")).toHaveCount(0);
+    await sucursales(ventas, /Maxi S\.A\.S\./).click();
+    await expect(ventas.getByText("Maxi S.A.S. Acacias")).toBeVisible();
+    await expect(ventas.getByText(/CN900100200-74 · Camila Asesora/)).toBeVisible();
     // Un cliente que ya es cuenta del CRM sale con el nombre del CRM y enlaza a su ficha.
     await sucursales(ventas, /Almacenes Casa Viva/).click();
-    await ventas.getByRole("link", { name: "ALMACENES CASA VIVA S.A." }).click();
+    await ventas.getByRole("link", { name: "Almacenes Casa Viva S.A." }).click();
     await expect(admin.getByRole("heading", { name: "Ventas facturadas, últimos 12 meses" })).toBeVisible();
     // Cada mes con venta lleva su cifra encima de la columna.
     const ventasCuenta = admin.locator("section", { has: admin.getByRole("heading", { name: "Ventas facturadas, últimos 12 meses" }) });
@@ -99,19 +99,19 @@ test.describe("ventas reales de SAP", () => {
     // Crecimiento frente a las mismas fechas del año anterior: el grupo duplicó (4 → 8 millones) y Casa Viva es nuevo.
     await admin.goto("/indicadores");
     await expect(ventas.getByText(/Frente al mismo periodo del año anterior/)).toBeVisible();
-    await expect(cliente(ventas, /MAXI S A S/)).toContainText("+100 %");
+    await expect(cliente(ventas, /Maxi S\.A\.S\./)).toContainText("+100 %");
     await expect(cliente(ventas, /Almacenes Casa Viva/)).toContainText("Nuevo");
     // Al abrir el grupo, cada sucursal trae el suyo: Acacias creció 25 % y la de Ibagué es nueva.
-    await sucursales(ventas, /MAXI S A S/).click();
+    await sucursales(ventas, /Maxi S\.A\.S\./).click();
     await expect(ventas.getByRole("listitem").filter({ hasText: "CN900100200-67" }).last()).toContainText("+25 %");
-    await sucursales(ventas, /MAXI S A S/).click();
+    await sucursales(ventas, /Maxi S\.A\.S\./).click();
 
     // Los gráficos se filtran entre sí: al tocar un canal, las zonas y los clientes son los de ese canal.
     const canales = ventas.getByRole("list", { name: "Ventas facturadas por canal" });
     const zonas = ventas.getByRole("list", { name: "Ventas facturadas por zona" });
     await expect(zonas.getByRole("button")).toHaveCount(3);
     await canales.getByRole("button", { name: /Canal Constructores/ }).click();
-    await expect(ventas.getByRole("button", { name: /MAXI S A S/ })).toHaveCount(0);
+    await expect(ventas.getByRole("button", { name: /Maxi S\.A\.S\./ })).toHaveCount(0);
     await expect(cliente(ventas, /Almacenes Casa Viva/)).toBeVisible();
     await expect(zonas.getByRole("button")).toHaveCount(1);
     await expect(ventas.getByText(/2 facturas · 1 clientes/)).toBeVisible();
@@ -121,21 +121,21 @@ test.describe("ventas reales de SAP", () => {
     // Se pueden sumar selecciones: el otro canal y una zona dejan solo la sucursal de esa zona.
     await ventas.getByRole("button", { name: "Quitar filtro Canal Constructores" }).click();
     await canales.getByRole("button", { name: /Canal Distribución/ }).click();
-    await zonas.getByRole("button", { name: /TOLIMA GRANDE/ }).click();
-    await expect(cliente(ventas, /MAXI S A S IBAGUE/)).toBeVisible();
+    await zonas.getByRole("button", { name: /Tolima Grande/ }).click();
+    await expect(cliente(ventas, /Maxi S\.A\.S\. Ibague/)).toBeVisible();
     await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
     await ventas.getByRole("button", { name: "Quitar filtros" }).click();
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
 
     // Participación: el grupo MAXI vendió 8 de 14 millones (57 %); dentro del grupo, Acacias es 5 de 8 (63 %).
-    await expect(cliente(ventas, /MAXI S A S/).getByTestId("participacion")).toHaveText("57 %");
-    await sucursales(ventas, /MAXI S A S/).click();
+    await expect(cliente(ventas, /Maxi S\.A\.S\./).getByTestId("participacion")).toHaveText("57 %");
+    await sucursales(ventas, /Maxi S\.A\.S\./).click();
     await expect(ventas.getByRole("listitem").filter({ hasText: "CN900100200-67" }).last().getByTestId("participacion-sucursal")).toHaveText("63 %");
-    await sucursales(ventas, /MAXI S A S/).click();
+    await sucursales(ventas, /Maxi S\.A\.S\./).click();
     // Por familia de productos: Baño 7 de 14 millones y Cocinas los otros 7.
     const familias = ventas.getByRole("list", { name: "Ventas facturadas por familia de productos" });
-    await expect(familias.getByRole("listitem").filter({ hasText: "BAÑO" })).toContainText("50 %");
-    await expect(familias.getByRole("listitem").filter({ hasText: "COCINAS" })).toContainText("50 %");
+    await expect(familias.getByRole("listitem").filter({ hasText: "Baño" })).toContainText("50 %");
+    await expect(familias.getByRole("listitem").filter({ hasText: "Cocinas" })).toContainText("50 %");
     // Por subgrupo; el constructor del mercado nacional sale por el segmento de su venta (la nota crédito no trae segmento).
     const grupos = ventas.getByRole("list", { name: "Ventas facturadas por subgrupo o segmento" });
     await expect(grupos.getByRole("listitem").filter({ hasText: "Detallistas Regional" })).toContainText("57 %");
@@ -160,8 +160,8 @@ test.describe("ventas reales de SAP", () => {
     expect(yMapa).toBeLessThan((await ventas.getByRole("heading", { name: "Ventas facturadas por mes" }).boundingBox())!.y);
     // Ventas por asesor: el vendedor de SAP, con su participación (Luis 11 de 14 = 79 %).
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
-    await expect(asesores.getByRole("listitem").filter({ hasText: "LUIS DEMO" })).toContainText("79 %");
-    await expect(asesores.getByRole("listitem").filter({ hasText: "CAMILA ASESORA" })).toContainText("21 %");
+    await expect(asesores.getByRole("listitem").filter({ hasText: "Luis Demo" })).toContainText("79 %");
+    await expect(asesores.getByRole("listitem").filter({ hasText: "Camila Asesora" })).toContainText("21 %");
     // Ventas por país sobre el globo, solo mercado internacional: un punto por país con su participación.
     const mapa = ventas.getByRole("group", { name: "Mapa de ventas por país" });
     await expect(mapa.getByRole("button", { name: "Panamá, 100 %" })).toBeVisible();
@@ -169,7 +169,7 @@ test.describe("ventas reales de SAP", () => {
     await expect(paises.getByRole("button")).toHaveCount(1);
     // Al elegir el país, el mapa se acerca y el panel muestra sus principales clientes; se puede volver.
     await paises.getByRole("button", { name: /Panamá/ }).click();
-    await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toContainText("ISTMO HOME CENTER");
+    await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toContainText("Istmo Home Center");
     await expect(mapa.getByRole("button", { name: "Panamá, 100 %" })).toHaveAttribute("aria-pressed", "true");
     // … y los demás tableros muestran solo lo de ese país.
     await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
@@ -185,7 +185,7 @@ test.describe("ventas reales de SAP", () => {
     // Filtro de mercado: Internacional deja solo Exterior; Nacional lo quita (y conserva «Excluido»).
     await admin.getByLabel("Mercado", { exact: true }).selectOption("internacional");
     await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
-    await expect(ventas.getByRole("button", { name: /MAXI S A S/ })).toHaveCount(0);
+    await expect(ventas.getByRole("button", { name: /Maxi S\.A\.S\./ })).toHaveCount(0);
     await admin.getByLabel("Mercado", { exact: true }).selectOption("nacional");
     await expect(ventas.getByText(/4 facturas · 2 clientes/)).toBeVisible();
     await expect(ventas.getByRole("list", { name: "Ventas facturadas por país" })).toHaveCount(0);
@@ -194,12 +194,12 @@ test.describe("ventas reales de SAP", () => {
 
     // Todos los tableros se filtran entre sí. Al tocar la familia Cocinas: quedan sus 2 facturas, sus 2 clientes y
     // solo el canal que las vendió; el tablero de familias sigue completo para elegir otra.
-    await familias.getByRole("button", { name: /COCINAS/ }).click();
+    await familias.getByRole("button", { name: /Cocinas/ }).click();
     await expect(ventas.getByText(/2 facturas · 2 clientes/)).toBeVisible();
     await expect(familias.getByRole("button")).toHaveCount(2);
     await expect(canales.getByRole("button")).toHaveCount(1);
     await expect(cliente(ventas, /Almacenes Casa Viva/)).toHaveCount(0);
-    await expect(ventas.getByRole("button", { name: "Quitar filtro COCINAS" })).toBeVisible();
+    await expect(ventas.getByRole("button", { name: "Quitar filtro Cocinas" })).toBeVisible();
     await ventas.getByRole("button", { name: "Quitar filtros" }).click();
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
     // Al tocar un cliente: las familias, los subgrupos y los asesores son los de ese cliente; la lista de clientes
@@ -207,18 +207,18 @@ test.describe("ventas reales de SAP", () => {
     await cliente(ventas, /Almacenes Casa Viva/).click();
     await expect(ventas.getByText(/2 facturas · 1 clientes/)).toBeVisible();
     await expect(familias.getByRole("button")).toHaveCount(1);
-    await expect(familias.getByRole("button", { name: /BAÑO/ })).toBeVisible();
+    await expect(familias.getByRole("button", { name: /Baño/ })).toBeVisible();
     await expect(asesores.getByRole("button")).toHaveCount(1);
     await expect(ventas.getByRole("list", { name: "Clientes que más compraron" }).getByRole("button", { pressed: true })).toHaveCount(1);
-    await expect(cliente(ventas, /MAXI S A S/)).toBeVisible();
+    await expect(cliente(ventas, /Maxi S\.A\.S\./)).toBeVisible();
     await ventas.getByRole("button", { name: /Quitar filtro Almacenes Casa Viva/i }).click();
     await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
     // El asesor sale con su usuario del CRM.
-    await expect(asesores.getByRole("button", { name: /LUIS DEMO/ })).toContainText("Luis Demo");
+    await expect(asesores.getByRole("button", { name: /Luis Demo/ })).toContainText("Luis Demo");
     // En el celular el usuario y sus clientes bajan a su propio renglón, sin montarse sobre el valor de la fila.
     const tamano = admin.viewportSize()!;
     await admin.setViewportSize({ width: 375, height: 812 });
-    const fila = asesores.getByRole("button", { name: /LUIS DEMO/ });
+    const fila = asesores.getByRole("button", { name: /Luis Demo/ });
     await fila.scrollIntoViewIfNeeded();
     const detalle = (await fila.locator("[data-detalle]").boundingBox())!;
     const valor = (await fila.locator("[data-valor]").boundingBox())!;
@@ -236,7 +236,7 @@ test.describe("ventas reales de SAP", () => {
     await asesora.goto("/indicadores");
     const suyas = asesora.getByRole("region", { name: "Ventas reales (SAP)" });
     await expect(suyas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
-    await expect(cliente(suyas, /MAXI S A S IBAGUE/)).toBeVisible();
+    await expect(cliente(suyas, /Maxi S\.A\.S\. Ibague/)).toBeVisible();
     await expect(suyas.getByText("2 sucursales")).toHaveCount(0);
   });
 
@@ -293,7 +293,7 @@ test.describe("ventas reales de SAP", () => {
     await admin.goto("/indicadores");
     const mapa = admin.locator(".mapa-hud");
     // En la vista general, Colombia lleva su parte de toda la venta: 10 de 14 millones.
-    await expect(mapa.getByTestId("mapa-colombia")).toContainText("71,4 %");
+    await expect(mapa.getByTestId("mapa-colombia")).toContainText("71 %");
     await expect(mapa.locator("[data-colombia]")).toBeVisible();
     await expect(async () => {
       await mapa.getByTestId("mapa-colombia").click();
@@ -302,7 +302,7 @@ test.describe("ventas reales de SAP", () => {
     // Las zonas con venta, de mayor a menor, con su participación sobre la venta nacional.
     await expect(mapa.getByTestId("mapa-total-nacional")).toHaveText("$10,000,000");
     await expect(mapa.getByTestId("mapa-zona")).toHaveCount(2);
-    await expect(mapa.getByTestId("mapa-zona").nth(0)).toContainText("CENTRO DEL PAIS");
+    await expect(mapa.getByTestId("mapa-zona").nth(0)).toContainText("Centro del Pais");
     await expect(mapa.getByTestId("mapa-zona").nth(0)).toContainText("70 %");
     await expect(mapa.getByTestId("mapa-zona").nth(1)).toContainText("30 %");
     // El país se pinta completo: las dos zonas con venta y las seis que no vendieron en el periodo.
@@ -315,21 +315,21 @@ test.describe("ventas reales de SAP", () => {
     const porZona = ventas.locator('ul.space-y-1[aria-label="Ventas facturadas por zona"]');
     await expect(admin.getByTestId("filtro-mercado-nacional")).toBeVisible();
     await expect(ventas.getByText(/facturas · 2 clientes/)).toBeVisible();
-    await expect(porZona).not.toContainText("EXTERIOR");
-    await expect(porZona).toContainText("TOLIMA GRANDE");
+    await expect(porZona).not.toContainText("Exterior");
+    await expect(porZona).toContainText("Tolima Grande");
 
     // Al elegir una zona: su detalle, sus clientes, y los demás tableros filtrados por ella.
-    await mapa.getByTestId("mapa-zona").filter({ hasText: "TOLIMA GRANDE" }).click();
+    await mapa.getByTestId("mapa-zona").filter({ hasText: "Tolima Grande" }).click();
     await expect(mapa.getByTestId("mapa-zona-participacion")).toHaveText("30 %");
     await expect(mapa.getByTestId("mapa-zona-cliente")).toHaveCount(1);
     await expect(mapa.getByTestId("mapa-zona-cliente")).toContainText(/MAXI/i);
     await expect(mapa.getByTestId("mapa-zona-cliente")).toContainText("100 %");
-    await expect(admin.getByRole("button", { name: "Quitar filtro TOLIMA GRANDE" })).toBeVisible();
+    await expect(admin.getByRole("button", { name: "Quitar filtro Tolima Grande" })).toBeVisible();
     await expect(mapa.locator('[data-zona="TOLIMA GRANDE"]')).toHaveAttribute("aria-pressed", "true");
     // Con el teclado, sobre el mapa mismo, se cambia de zona.
     await mapa.locator('[data-zona="CENTRO DEL PAIS"]').focus();
     await admin.keyboard.press("Enter");
-    await expect(mapa.getByRole("heading", { name: "CENTRO DEL PAIS" })).toBeVisible();
+    await expect(mapa.getByRole("heading", { name: "Centro del Pais" })).toBeVisible();
     await expect(mapa.getByTestId("mapa-zona-participacion")).toHaveText("70 %");
 
     // De vuelta: primero a las zonas (sin filtro) y luego al mundo.
@@ -342,7 +342,7 @@ test.describe("ventas reales de SAP", () => {
     // Al salir de Colombia, los tableros vuelven a toda la venta.
     await expect(admin.getByTestId("filtro-mercado-nacional")).toHaveCount(0);
     await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
-    await expect(porZona).toContainText("EXTERIOR");
+    await expect(porZona).toContainText("Exterior");
     // Y el filtro de arriba también saca de Colombia.
     await mapa.getByTestId("mapa-colombia").click();
     await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible();
@@ -360,14 +360,27 @@ test.describe("ventas reales de SAP", () => {
     const mapa = admin.locator(".mapa-hud");
     const cifras = mapa.getByTestId("mapa-ficha-cifras"), tendencia = mapa.getByTestId("mapa-ficha-tendencia");
     await expect(tendencia).toHaveCount(0);
+    // En la vista general las cifras van en una ficha de vidrio con desenfoque: se leen aunque el globo pase por detrás.
+    const general = mapa.getByTestId("mapa-ficha-general");
+    await expect(general).toBeVisible();
+    expect(await general.evaluate((el) => { const c = getComputedStyle(el); return c.backdropFilter || c.getPropertyValue("-webkit-backdrop-filter"); })).toContain("blur");
+    // El marco de esquinas es de los tableros de ventas; los paneles de gestión del CRM van en vidrio liso.
+    const radio = (sel: string) => admin.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
+    expect(await radio(".sala section.card[data-tablero]")).toBe("8px");
+    expect(await radio(".sala-crm ~ section.glass, .sala-crm ~ * section.glass")).not.toBe("8px");
     await expect(async () => {
       await mapa.getByTestId("mapa-pais").filter({ hasText: "Panamá" }).click();
       await expect(tendencia).toBeVisible({ timeout: 2000 });
     }).toPass();
-    // Las familias del país: solo cocinas. La tendencia tiene sus 12 meses.
+    // Las familias del país: solo cocinas, en nombre propio y con participación y crecimiento en enteros.
+    // La tendencia tiene sus 12 meses.
     await expect(tendencia.getByTestId("mapa-familia")).toHaveCount(1);
-    await expect(tendencia.getByTestId("mapa-familia")).toContainText("COCINAS");
+    await expect(tendencia.getByTestId("mapa-familia")).toContainText("Cocinas");
     await expect(tendencia.getByTestId("mapa-familia")).toContainText("100 %");
+    await expect(tendencia.getByTestId("mapa-familia").getByTestId("mapa-fila-crecimiento")).toHaveText(/^(—|Nuevo|[+−]?\d+ %)$/);
+    // El cliente del país: lo que SAP trae en mayúsculas se muestra en nombre propio, con su crecimiento.
+    await expect(cifras.getByTestId("mapa-pais-cliente")).toContainText("Istmo Home Center");
+    await expect(cifras.getByTestId("mapa-pais-cliente").getByTestId("mapa-fila-crecimiento")).toHaveText(/^(—|Nuevo|[+−]?\d+ %)$/);
     await expect(tendencia.getByTestId("mapa-tendencia-mes")).toHaveCount(12);
     await expect(cifras.getByTestId("mapa-pais-venta")).toBeVisible();
     // El globo llena todo el panel y se acerca al país, que queda en el centro, entre las dos fichas.
@@ -387,9 +400,9 @@ test.describe("ventas reales de SAP", () => {
       await mapa.getByTestId("mapa-colombia").click();
       await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible({ timeout: 2000 });
     }).toPass();
-    await mapa.getByTestId("mapa-zona").filter({ hasText: "TOLIMA GRANDE" }).click();
+    await mapa.getByTestId("mapa-zona").filter({ hasText: "Tolima Grande" }).click();
     await expect(tendencia.getByTestId("mapa-familia")).toHaveCount(1);
-    await expect(tendencia.getByTestId("mapa-familia")).toContainText("COCINAS");
+    await expect(tendencia.getByTestId("mapa-familia")).toContainText("Cocinas");
     await expect(tendencia.getByTestId("mapa-tendencia-total")).toHaveText("$3 M");
     // En pantallas más angostas todo sigue como antes: sin la ficha de la derecha.
     await admin.setViewportSize({ width: 1100, height: 800 });
@@ -430,15 +443,15 @@ test.describe("ventas reales de SAP", () => {
     // Por asesor: filtrar y volver a tocar para quitar el filtro.
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
     const tableroAsesores = ventas.locator("[data-tablero]").filter({ has: page.getByRole("list", { name: "Ventas facturadas por asesor" }) });
-    await asesores.getByRole("button", { name: /CAMILA ASESORA/ }).scrollIntoViewIfNeeded();
+    await asesores.getByRole("button", { name: /Camila Asesora/ }).scrollIntoViewIfNeeded();
     const y0 = await arriba(tableroAsesores);
-    await asesores.getByRole("button", { name: /CAMILA ASESORA/ }).click();
-    await expect(ventas.getByRole("button", { name: "Quitar filtro CAMILA ASESORA" })).toBeAttached();
+    await asesores.getByRole("button", { name: /Camila Asesora/ }).click();
+    await expect(ventas.getByRole("button", { name: "Quitar filtro Camila Asesora" })).toBeAttached();
     await expect(ventas.getByTestId("cliente")).toHaveCount(1);
     await expect.poll(() => arriba(tableroAsesores)).toBeGreaterThan(y0 - 4);
     expect(Math.abs((await arriba(tableroAsesores)) - y0)).toBeLessThanOrEqual(3);
-    await asesores.getByRole("button", { name: /CAMILA ASESORA/ }).click();
-    await expect(ventas.getByRole("button", { name: "Quitar filtro CAMILA ASESORA" })).toHaveCount(0);
+    await asesores.getByRole("button", { name: /Camila Asesora/ }).click();
+    await expect(ventas.getByRole("button", { name: "Quitar filtro Camila Asesora" })).toHaveCount(0);
     await expect(ventas.getByTestId("cliente")).toHaveCount(3);
     expect(Math.abs((await arriba(tableroAsesores)) - y0)).toBeLessThanOrEqual(3);
 
@@ -551,7 +564,7 @@ test.describe("ventas reales de SAP", () => {
       await expect(salud.locator("[data-estado=risk]")).toContainText("1");
       const lista = salud.getByRole("list", { name: "A quién atender primero" });
       await expect(lista.getByRole("listitem")).toHaveCount(1);
-      await expect(lista).toContainText("RITMO DOS S A S");
+      await expect(lista).toContainText("Ritmo Dos S.A.S.");
       await expect(lista).toContainText("En riesgo");
       await expect(lista).toContainText("Compra cada 2 meses");
       await expect(lista).toContainText("4 meses sin comprar");
@@ -601,17 +614,17 @@ test.describe("ventas reales de SAP", () => {
       await expect(selector.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
       await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en USD");
       await expect(ventas.getByTestId("telemetria")).toContainText("Miles USD");
-      await expect(cliente(ventas, /ISTMO/)).toContainText("US$2 mil");
+      await expect(cliente(ventas, /Istmo/)).toContainText("US$2 mil");
       await expect(ventas.getByRole("list", { name: "Ventas facturadas por canal" })).toContainText("US$2 mil");
       // «Ventas del periodo» del mapa va con todos sus dígitos, y cada país trae su crecimiento (aquí sin base: una raya).
       await expect(ventas.getByTestId("mapa-total")).toHaveText("US$2,000");
       await expect(ventas.getByTestId("mapa-pais")).toHaveCount(1);
-      await expect(ventas.getByTestId("mapa-pais-crecimiento")).toHaveText(/^(—|[+−]?\d+(,\d)? %)$/);
+      await expect(ventas.getByTestId("mapa-pais-crecimiento")).toHaveText(/^(—|Nuevo|[+−]?\d+ %)$/);
       await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText("miles de dólares");
       // En pesos: cambian las cifras de todos los tableros, sin perder lo que se estaba viendo.
       await selector.getByRole("button", { name: "COP" }).click();
       await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en COP");
-      await expect(cliente(ventas, /ISTMO/)).toContainText("$8 M");
+      await expect(cliente(ventas, /Istmo/)).toContainText("$8 M");
       await expect(ventas.getByTestId("mapa-total")).toHaveText("$8,000,000");
       await expect(ventas.getByTestId("telemetria")).toContainText("Millones COP");
       await expect(page).toHaveURL(/moneda=cop/);
@@ -619,11 +632,11 @@ test.describe("ventas reales de SAP", () => {
       await page.goto(`/indicadores?periodo=custom&desde=${dia}&hasta=${dia}&mercado=internacional`);
       await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en COP");
       await selector.getByRole("button", { name: "USD" }).click();
-      await expect(cliente(ventas, /ISTMO/)).toContainText("US$2 mil");
+      await expect(cliente(ventas, /Istmo/)).toContainText("US$2 mil");
       // En los demás mercados no hay selector: todo va en pesos.
       await page.goto(`/indicadores?periodo=custom&desde=${dia}&hasta=${dia}`);
       await expect(selector).toHaveCount(0);
-      await expect(cliente(ventas, /ISTMO/)).toContainText("$8 M");
+      await expect(cliente(ventas, /Istmo/)).toContainText("$8 M");
 
       // Meta del exterior del mes: 4.000 dólares, con TRM de presupuesto de 3.800 (15,2 millones de pesos).
       await guardarMetas("4,000", "3,800");
