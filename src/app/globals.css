@@ -1701,26 +1701,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .mapa-cargando { animation: none; background-size: 100% 100%; opacity: 0.6; }
 }
 
-/* Esquinas marcadas de los marcos de instrumento (tableros de ventas, fichas de telemetría y fichas del mapa): cada
-   una es un arco que sigue la curva de la tarjeta y se desvanece en dos tramos cortos, no dos rayas rectas a 90°
-   (pedido de Luis, 15 dic 2026). `--er` es el radio interior (el de la tarjeta menos su borde) y `--el` el largo del
-   tramo recto. Se declara en cada elemento que lo pinta para que tome su propio color `--esq`. */
+/* Los marcos de instrumento (tableros de ventas, fichas de telemetría y fichas del mapa) ya no marcan las esquinas:
+   Luis las quitó el 15 dic 2026 porque cargaban la pantalla. Queda la variable, vacía, para quienes la pintan. */
 .sala .glass::after, .sala .card::after, .sala-ficha, .mapa-ficha {
-  --er: 13px;
-  --el: 12px;
-  --marco:
-    radial-gradient(circle at 100% 100%, transparent calc(var(--er) - 2.4px), var(--esq) calc(var(--er) - 1.9px)) top left / var(--er) var(--er) no-repeat,
-    radial-gradient(circle at 0 100%, transparent calc(var(--er) - 2.4px), var(--esq) calc(var(--er) - 1.9px)) top right / var(--er) var(--er) no-repeat,
-    radial-gradient(circle at 100% 0, transparent calc(var(--er) - 2.4px), var(--esq) calc(var(--er) - 1.9px)) bottom left / var(--er) var(--er) no-repeat,
-    radial-gradient(circle at 0 0, transparent calc(var(--er) - 2.4px), var(--esq) calc(var(--er) - 1.9px)) bottom right / var(--er) var(--er) no-repeat,
-    linear-gradient(90deg, var(--esq), transparent) left var(--er) top 0 / var(--el) 2px no-repeat,
-    linear-gradient(180deg, var(--esq), transparent) left 0 top var(--er) / 2px var(--el) no-repeat,
-    linear-gradient(270deg, var(--esq), transparent) right var(--er) top 0 / var(--el) 2px no-repeat,
-    linear-gradient(180deg, var(--esq), transparent) right 0 top var(--er) / 2px var(--el) no-repeat,
-    linear-gradient(90deg, var(--esq), transparent) left var(--er) bottom 0 / var(--el) 2px no-repeat,
-    linear-gradient(0deg, var(--esq), transparent) left 0 bottom var(--er) / 2px var(--el) no-repeat,
-    linear-gradient(270deg, var(--esq), transparent) right var(--er) bottom 0 / var(--el) 2px no-repeat,
-    linear-gradient(0deg, var(--esq), transparent) right 0 bottom var(--er) / 2px var(--el) no-repeat;
+  --marco: none;
 }
 /* Fichas a los lados del globo cuando hay un país o una zona elegidos (solo en pantallas anchas): vidrio oscuro con
    las cuatro esquinas marcadas en luz. */
