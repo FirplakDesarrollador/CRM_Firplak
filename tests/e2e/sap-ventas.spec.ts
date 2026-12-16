@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { sesion } from "./ayuda";
 
 // Ventas reales de SAP: el agente sube el CSV del mes y el CRM las muestra en Indicadores (con las
@@ -32,6 +32,16 @@ const subirVentas = () => {
     encoding: "utf8",
     env: { ...process.env, AGENTE_SAP_CONFIG: "test-results/agente-sap-demo.json", AGENTE_SAP_PASSWORD: cfg.demoSapPassword, AGENTE_CRM_PASSWORD: cfg.demoCrmPassword },
   });
+};
+
+// En pantallas anchas el mapa vive en una franja compacta: se abre al centro al tocarla y se cierra con la X.
+const abrirMapa = async (page: Page) => {
+  await page.getByTestId("mapa-franja").click();
+  await expect(page.getByRole("dialog", { name: /Ventas facturadas por/ })).toBeVisible();
+};
+const cerrarMapa = async (page: Page) => {
+  await page.getByTestId("mapa-cerrar").click();
+  await expect(page.getByTestId("mapa-velo")).toHaveCount(0);
 };
 
 // En «Clientes que más compraron» la fila del cliente filtra los demás tableros y su flecha abre las sucursales.
@@ -151,9 +161,15 @@ test.describe("ventas reales de SAP", () => {
     await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText("Cifra de cada barra en millones de pesos");
     // Las listas largas tienen alto fijo y barra propia: clientes, familias, subgrupos y asesores.
     await expect(ventas.getByTestId("lista-con-barra")).toHaveCount(4);
-    // El mapa es un panel por sí solo, sin tarjeta detrás, con su título adentro.
-    await expect(ventas.getByRole("region", { name: "Ventas facturadas por país" }).getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
-    await expect(ventas.locator("section.card").filter({ has: admin.getByRole("group", { name: "Mapa de ventas por país" }) })).toHaveCount(0);
+    // En pantallas anchas el mapa es una franja baja con una tierra pequeña y las cifras clave; el mapa grande no se
+    // monta hasta tocarla.
+    const franja = ventas.getByTestId("mapa-franja");
+    await expect(franja).toBeVisible();
+    expect((await franja.boundingBox())!.height).toBeLessThan(200);
+    await expect(franja.getByTestId("mapa-mini")).toHaveAttribute("data-destinos", "1");
+    await expect(franja.getByTestId("mapa-franja-top")).toContainText("Panamá");
+    await expect(franja.getByTestId("mapa-franja-top")).toContainText("100 %");
+    await expect(admin.locator(".mapa-hud")).toHaveCount(0);
     // En computador el mapa va justo después de las fichas, antes de «por mes»: lo que se elige en él se ve enseguida abajo.
     const yMapa = (await ventas.getByRole("region", { name: "Ventas facturadas por país" }).boundingBox())!.y;
     expect(yMapa).toBeGreaterThan((await telemetria.boundingBox())!.y);
@@ -162,6 +178,17 @@ test.describe("ventas reales de SAP", () => {
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
     await expect(asesores.getByRole("listitem").filter({ hasText: "Luis Demo" })).toContainText("79 %");
     await expect(asesores.getByRole("listitem").filter({ hasText: "Camila Asesora" })).toContainText("21 %");
+    // Al tocar la franja el mapa se abre al centro, sobre un velo; es un panel por sí solo, con su título adentro.
+    await abrirMapa(admin);
+    const abierto = admin.getByRole("dialog", { name: "Ventas facturadas por país" });
+    await expect(abierto.getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
+    const caja = (await abierto.boundingBox())!, pantalla = admin.viewportSize()!;
+    expect(Math.abs(caja.x + caja.width / 2 - pantalla.width / 2)).toBeLessThan(12);
+    // Se cierra con Esc y el foco vuelve a la franja; se vuelve a abrir para seguir.
+    await admin.keyboard.press("Escape");
+    await expect(admin.getByTestId("mapa-velo")).toHaveCount(0);
+    await expect(franja).toBeFocused();
+    await abrirMapa(admin);
     // Ventas por país sobre el globo, solo mercado internacional: un punto por país con su participación.
     const mapa = ventas.getByRole("group", { name: "Mapa de ventas por país" });
     await expect(mapa.getByRole("button", { name: "Panamá, 100 %" })).toBeVisible();
@@ -182,6 +209,9 @@ test.describe("ventas reales de SAP", () => {
     await mapa.getByRole("button", { name: "Panamá, 100 %" }).click();
     await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toBeVisible();
     await ventas.getByRole("button", { name: "Volver a América" }).click();
+    // También se cierra tocando afuera, sobre el velo.
+    await admin.getByTestId("mapa-velo").click({ position: { x: 4, y: 4 } });
+    await expect(admin.getByTestId("mapa-velo")).toHaveCount(0);
     // Filtro de mercado: Internacional deja solo Exterior; Nacional lo quita (y conserva «Excluido»).
     await admin.getByLabel("Mercado", { exact: true }).selectOption("internacional");
     await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
@@ -247,6 +277,8 @@ test.describe("ventas reales de SAP", () => {
     subirVentas();
     const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
     await page.goto("/indicadores");
+    // El globo grande no existe hasta abrir el mapa: su entrada se ve completa, justo al abrirlo.
+    await abrirMapa(page);
     const globo = page.locator(".mapa-hud [data-zoom]");
     // Espera a estar a la vista: mientras no lo esté, no ha empezado.
     await globo.scrollIntoViewIfNeeded();
@@ -265,6 +297,7 @@ test.describe("ventas reales de SAP", () => {
     subirVentas();
     const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
     await admin.goto("/indicadores");
+    await abrirMapa(admin);
     const globo = admin.locator(".mapa-hud [data-zoom]");
     await globo.scrollIntoViewIfNeeded();
     await expect(globo).toHaveAttribute("data-zoom", "1.00");
@@ -291,6 +324,7 @@ test.describe("ventas reales de SAP", () => {
     subirVentas();
     const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();
     await admin.goto("/indicadores");
+    await abrirMapa(admin);
     const mapa = admin.locator(".mapa-hud");
     // En la vista general, Colombia lleva su parte de toda la venta: 10 de 14 millones.
     await expect(mapa.getByTestId("mapa-colombia")).toContainText("71 %");
@@ -346,8 +380,12 @@ test.describe("ventas reales de SAP", () => {
     // Y el filtro de arriba también saca de Colombia.
     await mapa.getByTestId("mapa-colombia").click();
     await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible();
+    // Con el mapa cerrado, la franja resume el mercado nacional por zonas; al quitar el filtro vuelve a los países.
+    await cerrarMapa(admin);
+    await expect(admin.getByTestId("mapa-franja")).toContainText("Mercado nacional");
+    await expect(admin.getByTestId("mapa-franja-top")).toContainText("Tolima Grande");
     await admin.getByTestId("filtro-mercado-nacional").click();
-    await expect(mapa.getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
+    await expect(admin.getByTestId("mapa-franja")).toContainText("Mercado internacional");
     await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
   });
 
@@ -357,6 +395,7 @@ test.describe("ventas reales de SAP", () => {
     subirVentas();
     const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce", viewport: { width: 1440, height: 900 } })).newPage();
     await admin.goto("/indicadores");
+    await abrirMapa(admin);
     const mapa = admin.locator(".mapa-hud");
     const cifras = mapa.getByTestId("mapa-ficha-cifras"), tendencia = mapa.getByTestId("mapa-ficha-tendencia");
     await expect(tendencia).toHaveCount(0);
@@ -396,6 +435,7 @@ test.describe("ventas reales de SAP", () => {
     expect(der.x).toBeGreaterThan(centro + 60);
     // Con una zona de Colombia, lo mismo: Tolima Grande solo vendió cocinas.
     await admin.goto("/indicadores");
+    await abrirMapa(admin);
     await expect(async () => {
       await mapa.getByTestId("mapa-colombia").click();
       await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible({ timeout: 2000 });
@@ -617,15 +657,18 @@ test.describe("ventas reales de SAP", () => {
       await expect(cliente(ventas, /Istmo/)).toContainText("US$2 mil");
       await expect(ventas.getByRole("list", { name: "Ventas facturadas por canal" })).toContainText("US$2 mil");
       // «Ventas del periodo» del mapa va con todos sus dígitos, y cada país trae su crecimiento (aquí sin base: una raya).
+      await expect(ventas.getByTestId("mapa-franja-total")).toHaveText("US$2,000");
+      await abrirMapa(page);
       await expect(ventas.getByTestId("mapa-total")).toHaveText("US$2,000");
       await expect(ventas.getByTestId("mapa-pais")).toHaveCount(1);
       await expect(ventas.getByTestId("mapa-pais-crecimiento")).toHaveText(/^(—|Nuevo|[+−]?\d+ %)$/);
+      await cerrarMapa(page);
       await expect(ventas.getByTestId("leyenda-ventas-mes")).toContainText("miles de dólares");
       // En pesos: cambian las cifras de todos los tableros, sin perder lo que se estaba viendo.
       await selector.getByRole("button", { name: "COP" }).click();
       await expect(ventas.getByTestId("moneda-cifras")).toContainText("Cifras en COP");
       await expect(cliente(ventas, /Istmo/)).toContainText("$8 M");
-      await expect(ventas.getByTestId("mapa-total")).toHaveText("$8,000,000");
+      await expect(ventas.getByTestId("mapa-franja-total")).toHaveText("$8,000,000");
       await expect(ventas.getByTestId("telemetria")).toContainText("Millones COP");
       await expect(page).toHaveURL(/moneda=cop/);
       // La elección se recuerda: sin la moneda en la dirección, vuelve a abrir en pesos.

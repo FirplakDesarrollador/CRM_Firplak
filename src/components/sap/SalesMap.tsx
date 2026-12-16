@@ -14,21 +14,21 @@ import type { SalesGroup } from "./SapSalesTop";
 
 // Panel tipo centro de control, siempre oscuro (en tema claro y oscuro): navy de la app con líneas de luz azul y el
 // origen en oliva. Los colores son propios del panel, no del tema.
-const C = { line: "#6fb4e0", glow: "#7fd0ff", text: "#f2f9ff", soft: "#9cbbd0", dim: "#7f97aa", home: "#c5d59a", up: "#9fe0b0", down: "#ffb4a8" };
+export const C = { line: "#6fb4e0", glow: "#7fd0ff", text: "#f2f9ff", soft: "#9cbbd0", dim: "#7f97aa", home: "#c5d59a", up: "#9fe0b0", down: "#ffb4a8" };
 
-const norm = (name: string) => {
+export const norm = (name: string) => {
   const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\./g, "").toLowerCase().trim().replace(/\s+/g, " ");
   return COUNTRY_ALIASES[key] ?? key;
 };
-const pct = (part: number, whole: number) => {
+export const pct = (part: number, whole: number) => {
   if (!(whole > 0) || !(part > 0)) return "";
   // En el mapa los porcentajes van enteros (pedido de Luis): caben más datos por fila. Lo que no llega a 0,5 % se dice así.
   const p = (part / whole) * 100;
   return p < 0.5 ? "<1 %" : `${Math.round(p)} %`;
 };
 /** Dólares con todos sus dígitos y sin centavos: «US$2,712,345». */
-const formatFullUsd = (v: number) => `${v < 0 ? "−" : ""}US$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.abs(v))}`;
-const growth = (amount: number, prev: number | null) => {
+export const formatFullUsd = (v: number) => `${v < 0 ? "−" : ""}US$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.abs(v))}`;
+export const growth = (amount: number, prev: number | null) => {
   if (prev === null || prev <= 0) return null;
   const g = Math.round(((amount - prev) / prev) * 100);
   // Entero y con tope: un cliente que pasó de casi nada a mucho no necesita «+12.480 %».
@@ -41,7 +41,7 @@ const basisOf = (usd: boolean, amount: number, amountUsd: number | null | undefi
   return { now: inUsd ? Number(amountUsd) : amount, prev: inUsd ? pu : p };
 };
 /** Celda de crecimiento de una fila: el porcentaje; «Nuevo» si en el periodo de comparación no hubo venta; raya si no hay con qué comparar. */
-function RowGrowth({ now, prev, basis }: { now: number; prev: number | null; basis: string }) {
+export function RowGrowth({ now, prev, basis }: { now: number; prev: number | null; basis: string }) {
   const g = growth(now, prev);
   const fresh = !g && prev !== null && prev <= 0 && now > 0;
   return (

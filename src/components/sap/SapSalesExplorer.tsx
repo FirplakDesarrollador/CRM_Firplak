@@ -15,6 +15,7 @@ import { loadCustomerHealth, loadSalesSummary, type CustomerHealth as Health, ty
 import { NO_FILTERS } from "@/lib/sap/filters";
 import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
 import { SalesMap } from "./SalesMap";
+import { SalesMapCard } from "./SalesMapCard";
 import { CustomerHealth } from "./CustomerHealth";
 import { groupName } from "@/lib/sap/group-name";
 
@@ -407,8 +408,11 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
       {((raw.by_country ?? []).length > 0 || mapHome || raw.by_zone.some((z) => z.key.trim().toUpperCase() !== "EXTERIOR")) && (
         <section className="order-last xl:order-none" data-tablero ref={globeCard} aria-label={t("Ventas facturadas por país")}>
           {/* El mapa hace sus propias cuentas en dólares: recibe el resumen en pesos y, si se eligió COP, sin los dólares. */}
-          <SalesMap items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={usd ? asGroups(raw.top) : groups} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} usdFrom={copOnly ? null : raw.usd_from} basis={basis} loading={loading}
-            from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
+          <SalesMapCard items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} basis={basis} loading={loading}
+            home={mapHome} selected={mapHome ? (filters.zones.length === 1 ? filters.zones[0] : null) : filters.countries[0] ?? null}>
+            <SalesMap items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={usd ? asGroups(raw.top) : groups} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} usdFrom={copOnly ? null : raw.usd_from} basis={basis} loading={loading}
+              from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />
+          </SalesMapCard>
         </section>
       )}
       <div className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
