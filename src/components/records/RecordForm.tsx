@@ -232,9 +232,9 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
         );
       })}
       </Fragment>
-      {/* En el celular la barra inferior de navegación (fija, 4 rem sobre el área segura) taparía este botón: la barra de
-          guardar flota justo encima. Desde md no hay barra inferior y vuelve al borde. */}
-      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] flex justify-end gap-2 rounded-lg border border-line bg-bg/95 px-4 py-3 backdrop-blur md:bottom-0">
+      {/* En el celular, mientras el formulario está abierto se oculta la barra de pestañas y esta queda sola abajo
+          (regla `.form-barra` en globals.css). Desde md vuelve al borde. */}
+      <div className="form-barra sticky flex justify-end gap-2 rounded-lg border border-line bg-bg/95 px-4 py-3 backdrop-blur max-md:[&>button]:flex-1">
         <Link href={cancelHref} className="btn" onClick={close}>{t("Cancelar")}</Link>
         <SubmitButton pendingText={t("Guardando…")}>{t("Guardar")} {def.label.toLowerCase()}</SubmitButton>
       </div>

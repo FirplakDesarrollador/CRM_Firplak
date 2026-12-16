@@ -226,21 +226,27 @@ test("instalada en el celular, los campos usan 16 px para que iOS no amplíe al 
   await expect.poll(() => page.locator("#f-market").evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
 });
 
-test("en el celular el botón Guardar del formulario queda encima de la barra inferior y guarda con un toque", async ({ page }) => {
+test("en el celular el formulario oculta la barra de pestañas, deja Guardar abajo y al guardar las pestañas vuelven", async ({ page }) => {
+  const pestanas = page.locator("nav.dock");
+  await page.goto("/cuentas");
+  await expect(pestanas).toBeVisible();
   await page.goto("/cuentas/nueva");
+  await expect(pestanas).toBeHidden();
   await page.getByLabel(/Nombre de la cuenta/).fill(unico("Cuenta celular"));
   await page.locator("#f-industry").selectOption({ label: "Canal Constructores" });
   const boton = page.getByRole("button", { name: "Guardar cuenta" });
   await expect(boton).toBeInViewport();
-  // Lo que hay bajo el centro del botón es el botón, no la barra de navegación.
-  const encima = await boton.evaluate((b) => {
-    const r = b.getBoundingClientRect();
-    const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return Boolean(el && b.contains(el));
-  });
-  expect(encima).toBe(true);
+  // La barra de guardar queda pegada al borde inferior, en el sitio que ocupaban las pestañas.
+  const hueco = await page.locator(".form-barra").evaluate((b) => window.innerHeight - b.getBoundingClientRect().bottom);
+  expect(hueco).toBeGreaterThanOrEqual(0);
+  expect(hueco).toBeLessThan(24);
   await boton.tap();
   await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+  await expect(pestanas).toBeVisible();
+  // Al editar también se ocultan.
+  await page.goto(`${page.url()}/editar`);
+  await expect(page.getByRole("button", { name: "Guardar cuenta" })).toBeVisible();
+  await expect(pestanas).toBeHidden();
 });
 
 test("en el celular la etapa de la oportunidad se elige en una lista desplegable", async ({ page }) => {

@@ -1276,6 +1276,16 @@ svg.lucide {
   opacity: 0;
   pointer-events: none;
 }
+/* Formularios: en el celular la barra de guardar queda sola abajo y las pestañas se ocultan mientras se edita.
+   Sin `:has()` las pestañas siguen y la barra de guardar flota encima, como antes. */
+.form-barra { bottom: 0; }
+@media (max-width: 767.98px) {
+  .form-barra { bottom: calc(env(safe-area-inset-bottom, 0px) + 4.5rem); }
+  @supports selector(:has(a)) {
+    :root:has(.form-barra) .dock { display: none; }
+    .form-barra { bottom: max(0.5rem, env(safe-area-inset-bottom, 0px)); }
+  }
+}
 .dock ul {
   position: relative;
   display: grid;
