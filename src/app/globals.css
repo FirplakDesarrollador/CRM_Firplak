@@ -1112,6 +1112,31 @@ svg.lucide {
   }
 }
 
+/* ---------- Áreas táctiles en el celular (Luis, 16 dic 2026) ----------
+   Bajo 768 px los botones, campos y selectores miden 44 px, el mínimo que pide Apple para tocar con el dedo. Va en px
+   para que la vista compacta no lo achique. Los botones pequeños, el selector compacto y los campos de las tablas
+   conservan su medida. `.toque` amplía a 44 px el área de un control pequeño sin cambiar cómo se ve. */
+@layer components {
+  @media (max-width: 767.98px) {
+    .btn:not(.btn-sm) { height: 44px; }
+    .btn-icon:not(.btn-sm) { width: 44px; }
+    .input,
+    .select:not(.select-compact) { height: 44px; }
+    .toque,
+    .btn-sm { position: relative; }
+    .toque::after,
+    .btn-sm::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 /* Barra superior y módulos. */
 .shell-chrome.shell-bar {
   background: linear-gradient(180deg, rgba(10, 24, 38, 0.96), rgba(13, 32, 49, 0.9));

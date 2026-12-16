@@ -297,3 +297,31 @@ test("la barra inferior es una píldora con una sola pestaña activa; con «Más
   await expect(activas).toContainText("Cuentas");
 });
 
+test("en el celular los botones, campos y la barra superior miden 44 px, y las acciones pequeñas amplían su área de toque", async ({ page }) => {
+  const alto = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().height);
+  // Formulario: campos, selectores y botones.
+  await page.goto("/cuentas/nueva");
+  for (const sel of ["main .input", "main select.select", "main .btn:not(.btn-sm)"]) expect(await alto(sel)).toBeGreaterThanOrEqual(44);
+  // Barra superior: buscar, crear y menú de usuario.
+  for (const sel of ["header input[aria-label='Búsqueda global']", "header .btn-icon", "header button:has(.avatar)"]) expect(await alto(sel)).toBeGreaterThanOrEqual(44);
+  // «Volver» se ve igual, pero su área de toque llega a 44 px.
+  const area = (sel: string) => page.locator(sel).first().evaluate((e) => ({ propio: e.getBoundingClientRect().height, toque: parseFloat(getComputedStyle(e, "::after").height) }));
+  const volver = await area("main a.toque");
+  expect(volver.propio).toBeLessThan(30);
+  expect(volver.toque).toBeGreaterThanOrEqual(44);
+  // Actividades: la casilla se marca tocando al lado, y Eliminar se ve sin pasar el cursor.
+  const asunto = unico("Toque");
+  await page.goto("/actividades/nueva?type=task");
+  await page.getByLabel("Asunto").fill(asunto);
+  await page.getByRole("button", { name: "Guardar" }).first().click();
+  await page.goto("/actividades");
+  const fila = page.locator("li", { hasText: asunto }).first();
+  const casilla = fila.getByRole("checkbox");
+  const caja = (await casilla.boundingBox())!;
+  await page.mouse.click(caja.x - 8, caja.y + caja.height + 8);
+  await expect(casilla).toBeChecked();
+  const borrar = fila.getByRole("button", { name: "Eliminar actividad" });
+  expect(await borrar.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  expect(parseFloat(await borrar.evaluate((e) => getComputedStyle(e, "::after").height))).toBeGreaterThanOrEqual(44);
+});
+

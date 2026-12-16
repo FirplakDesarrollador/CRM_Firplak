@@ -125,7 +125,7 @@ export function MonthlyColumns({ data }: { data: { month: string; won_amount: nu
         </div>
       </div>
       <details className="group/tabla mt-3 text-sm">
-        <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-muted [&::-webkit-details-marker]:hidden">
+        <summary className="toque inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-muted [&::-webkit-details-marker]:hidden">
           <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/tabla:rotate-90" />
           <Tr>Ver datos en tabla</Tr>
         </summary>

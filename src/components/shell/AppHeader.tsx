@@ -28,12 +28,12 @@ export function AppHeader({ user, notifications, unread, t }: { user: CurrentUse
   return (
     <header className="shell-chrome shell-bar sticky top-0 z-30 pt-[var(--safe-top)]">
       <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 sm:px-6">
-        <Link href="/inicio" className="flex-none no-underline" aria-label="Inicio">
+        <Link href="/inicio" className="toque flex-none no-underline" aria-label="Inicio">
           <span className="hidden sm:inline-flex"><Logo height={30} /></span>
           <span className="inline-flex sm:hidden"><LogoMark size={28} /></span>
         </Link>
         <div className="flex min-w-0 flex-1 justify-center px-2">
-          <Suspense fallback={<div className="input h-9 max-w-xl rounded-full bg-surface-2" />}>
+          <Suspense fallback={<div className="input h-11 max-w-xl rounded-full bg-surface-2 md:h-9" />}>
             <GlobalSearch />
           </Suspense>
         </div>
@@ -54,7 +54,7 @@ export function AppHeader({ user, notifications, unread, t }: { user: CurrentUse
         <NotificationBell items={notifications} unread={unread} />
         <Dropdown
           label="Menú de usuario"
-          className="flex items-center gap-2 rounded-full p-0.5 pr-1.5 hover:bg-surface-3"
+          className="flex items-center justify-center gap-2 rounded-full p-0.5 hover:bg-surface-3 max-md:min-h-11 max-md:min-w-11 sm:pr-1.5"
           trigger={
             <>
               <span className="avatar">{initials(user.fullName)}</span>

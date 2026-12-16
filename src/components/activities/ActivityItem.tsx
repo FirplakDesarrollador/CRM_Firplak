@@ -69,10 +69,11 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true }: {
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           {checkable && canEdit && (
+            <label className="toque mt-1 flex flex-none">
             <input
               type="checkbox"
               aria-label={t(done ? "Marcar como pendiente" : "Marcar como completada")}
-              className="mt-1 h-4 w-4 flex-none accent-[var(--success)]"
+              className="h-4 w-4 flex-none accent-[var(--success)]"
               checked={done}
               onChange={(e) => {
                 const next = e.target.checked ? "completed" : "pending";
@@ -82,13 +83,14 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true }: {
                 });
               }}
             />
+            </label>
           )}
           <p className={`min-w-0 flex-1 font-semibold ${done && checkable ? "text-muted line-through" : ""}`}>{activity.subject}</p>
           {activity.priority === "high" && !done && <span className="badge badge-danger">{t(PRIORITIES.high)}</span>}
           {canEdit && (
             <button
               type="button"
-              className="text-muted opacity-0 transition hover:text-danger focus:opacity-100 group-hover:opacity-100"
+              className="toque text-muted opacity-0 transition hover:text-danger focus:opacity-100 group-hover:opacity-100 max-md:opacity-100"
               aria-label="Eliminar actividad"
               onClick={async () => {
                 if (await ask({ title: "¿Eliminar esta actividad?", confirmLabel: "Eliminar", tone: "danger" })) start(async () => { await deleteActivity(activity.id); });

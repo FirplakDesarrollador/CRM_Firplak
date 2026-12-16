@@ -48,7 +48,7 @@ export function GlobalSearch() {
         ref={inputRef}
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        className="input h-9 rounded-full bg-surface-2 pl-9 pr-3 sm:pr-14"
+        className="input h-11 rounded-full bg-surface-2 pl-9 pr-3 md:h-9 sm:pr-14"
         placeholder={wide ? t("Buscar cuentas, contactos, oportunidades…") : t("Buscar")}
         aria-label="Búsqueda global"
       />

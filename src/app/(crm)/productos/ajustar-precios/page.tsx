@@ -34,7 +34,7 @@ export default async function AdjustPricesPage({ searchParams }: PageProps<"/pro
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <Link href={back} className="inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink">
+      <Link href={back} className="toque inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink">
         <ChevronLeft size={16} /> <Tr>Volver a la lista</Tr>
       </Link>
       <div>

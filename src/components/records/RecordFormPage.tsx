@@ -63,7 +63,7 @@ export async function RecordFormPage({
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <Link href={cancelHref} className="inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink">
+      <Link href={cancelHref} className="toque inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink">
         <ChevronLeft size={16} /> {t("Volver")}
       </Link>
       <div className="flex items-center gap-3">

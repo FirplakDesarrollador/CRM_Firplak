@@ -104,7 +104,7 @@ export function ListToolbar(props: Props) {
           {(props.teamScope ? (["all", "mine", "team"] as const) : (["all", "mine"] as const)).map((s) => (
             <button key={s} type="button" onClick={() => push({ scope: s === "all" ? null : s })}
               title={s === "team" ? t("Registros en los que estás en el equipo") : undefined}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${props.scope === s ? "bg-brand text-[var(--brand-contrast)]" : "text-muted hover:text-ink"}`}>
+              className={`toque rounded-md px-3 py-1.5 text-xs font-semibold ${props.scope === s ? "bg-brand text-[var(--brand-contrast)]" : "text-muted hover:text-ink"}`}>
               {s === "all" ? t("Todos") : s === "mine" ? t("Míos") : t("Mi equipo")}
             </button>
           ))}
@@ -114,7 +114,7 @@ export function ListToolbar(props: Props) {
           {["", ...props.units].map((u) => (
             <button key={u || "todas"} type="button" aria-pressed={(props.unit ?? "") === u}
               onClick={() => push({ unidad: u || (currentView?.definition?.unit ? "todas" : null) })}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${(props.unit ?? "") === u ? "bg-brand text-[var(--brand-contrast)]" : "text-muted hover:text-ink"}`}>
+              className={`toque rounded-md px-3 py-1.5 text-xs font-semibold ${(props.unit ?? "") === u ? "bg-brand text-[var(--brand-contrast)]" : "text-muted hover:text-ink"}`}>
               {u || t("Todas las unidades")}
             </button>
           ))}
