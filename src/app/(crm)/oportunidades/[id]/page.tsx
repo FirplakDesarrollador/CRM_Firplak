@@ -20,7 +20,7 @@ import { getActivitiesFor } from "@/components/activities/data";
 import { getObjectDef, getPipelines, getRecord, getRecordAccess, getUsers, untypedClient, type Row } from "@/lib/records/data";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
-import { formatCurrency, relativeDays } from "@/lib/format";
+import { formatCurrency, relativeDays, todayISO } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { getLocale } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n";
@@ -70,7 +70,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
   const locale = await getLocale();
   const t = makeT(locale);
   const closeIn = !row.is_closed ? relativeDays(String(row.close_date), locale) : null;
-  const late = !row.is_closed && String(row.close_date) < new Date().toISOString().slice(0, 10);
+  const late = !row.is_closed && String(row.close_date) < todayISO();
 
   return (
     <div className="space-y-4">

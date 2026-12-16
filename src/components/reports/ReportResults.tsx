@@ -3,27 +3,50 @@ import { RelatedList } from "@/components/records/RelatedList";
 import type { ObjectDef } from "@/lib/objects";
 import type { ReportResult } from "@/lib/reports/engine";
 import type { ReportDefinition } from "@/lib/reports/types";
-import { formatCompactCurrency, formatCurrency, formatMillions, formatNumber, formatPercent } from "@/lib/format";
+import { formatCompactCurrency, formatCompactUsd, formatCurrency, formatMillions, formatNumber, formatPercent } from "@/lib/format";
 import { Alert } from "@/components/ui/Alert";
 
 import { Tr } from "@/components/ui/Tr";
 import { Val } from "@/components/ui/Val";
 export function ReportResults({ def, report, result }: { def: ObjectDef; report: ReportDefinition; result: ReportResult }) {
-  const fmtShort = (v: number) => (result.isMoney ? formatCompactCurrency(v) : formatNumber(Math.round(v * 10) / 10));
-  const fmtLong = (v: number) => (result.isMoney ? formatCurrency(v) : formatNumber(Math.round(v * 100) / 100));
-  const g1 = def.fields.find((f) => f.name === report.groupBy);
-  const g2 = def.fields.find((f) => f.name === report.groupBy2);
-  const items = result.groups.map((g) => ({ key: g.key, label: g.label, value: g.value }));
-  const sumLike = (report.aggregate?.fn ?? "count") !== "avg";
   const detailColumns = def.defaultColumns.slice(0, 6);
-
   return (
     <div className="space-y-4">
       {result.error && <Alert tone="error">No se pudo ejecutar el informe: {result.error}</Alert>}
       {result.truncated && <Alert tone="warning">El informe usa los primeros {formatNumber(result.count)} registros. Agrega filtros para acotarlo.</Alert>}
+      {result.parts ? (
+        <>
+          {/* Pesos y dólares no se suman: cada moneda lleva su propio resumen. */}
+          <Alert tone="info"><span data-testid="informe-monedas">Este informe tiene importes en {result.parts.map((p) => p.currency).join(" y ")}: los totales van separados por moneda y no se suman entre sí.</span></Alert>
+          {result.parts.map((p) => (
+            <section key={p.currency} className="space-y-4" aria-label={`Importes en ${p.currency}`} data-testid="informe-moneda" data-moneda={p.currency}>
+              <h2 className="text-sm font-semibold text-ink-2"><Tr>Importes en</Tr> {p.currency}</h2>
+              <Summary def={def} report={report} result={p.result} />
+            </section>
+          ))}
+        </>
+      ) : <Summary def={def} report={report} result={result} />}
 
+      <RelatedList def={def} title={`Registros${result.count > 50 ? " (primeros 50)" : ""}`} rows={result.rows.slice(0, 50)} columns={detailColumns}
+        emptyText="Ningún registro cumple los filtros del informe." />
+    </div>
+  );
+}
+
+/** Tarjetas, gráfico y tabla de resumen de un conjunto de registros en una sola moneda. */
+function Summary({ def, report, result }: { def: ObjectDef; report: ReportDefinition; result: ReportResult }) {
+  const foreign = result.isMoney && result.currency !== null && result.currency !== "COP" ? result.currency : null;
+  const fmtShort = (v: number) => (result.isMoney ? (foreign === "USD" ? formatCompactUsd(v) : foreign ? formatCurrency(v, foreign) : formatCompactCurrency(v)) : formatNumber(Math.round(v * 10) / 10));
+  const fmtLong = (v: number) => (result.isMoney ? formatCurrency(v, foreign ?? "COP") : formatNumber(Math.round(v * 100) / 100));
+  const g1 = def.fields.find((f) => f.name === report.groupBy);
+  const g2 = def.fields.find((f) => f.name === report.groupBy2);
+  const items = result.groups.map((g) => ({ key: g.key, label: g.label, value: g.value }));
+  const sumLike = (report.aggregate?.fn ?? "count") !== "avg";
+
+  return (
+    <>
       <div className="grid gap-3 sm:grid-cols-3">
-        <KpiTile label={result.measureLabel} {...(result.isMoney ? formatMillions(result.total) : { value: formatNumber(Math.round(result.total * 10) / 10) })} />
+        <KpiTile label={result.measureLabel} {...(result.isMoney ? (foreign ? { value: formatCurrency(result.total, foreign) } : formatMillions(result.total)) : { value: formatNumber(Math.round(result.total * 10) / 10) })} />
         <KpiTile label="Registros" value={formatNumber(result.count)} />
         <KpiTile label="Grupos" value={g1 ? formatNumber(result.groups.length) : "—"} sub={g1 ? <><Tr>por</Tr> {g1.label.toLowerCase()}{g2 ? <> <Tr>y</Tr> {g2.label.toLowerCase()}</> : null}</> : "Sin agrupación"} />
       </div>
@@ -86,8 +109,6 @@ export function ReportResults({ def, report, result }: { def: ObjectDef; report:
         </section>
       )}
 
-      <RelatedList def={def} title={`Registros${result.count > 50 ? " (primeros 50)" : ""}`} rows={result.rows.slice(0, 50)} columns={detailColumns}
-        emptyText="Ningún registro cumple los filtros del informe." />
-    </div>
+    </>
   );
 }

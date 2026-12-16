@@ -1,4 +1,5 @@
 import type { SapCustomerSummary, SapDocument } from "./types";
+import { todayISO } from "@/lib/format";
 
 /**
  * Moneda en la que se lee la información de SAP de una cuenta. Un cliente que SAP maneja en dólares (su socio de negocio
@@ -21,7 +22,7 @@ export function docAmounts(d: SapDocument, currency: AccountCurrency): { total: 
 }
 
 /** Saldo pendiente y si está vencida una factura abierta, en la moneda de la cuenta. */
-export function invoiceStatus(inv: SapDocument, today = new Date().toISOString().slice(0, 10), currency: AccountCurrency = "COP") {
+export function invoiceStatus(inv: SapDocument, today = todayISO(), currency: AccountCurrency = "COP") {
   const a = docAmounts(inv, currency) ?? docAmounts(inv, "COP")!;
   const pending = Math.max(0, a.total - a.paid);
   const open = inv.DocumentStatus === "bost_Open" && pending > 0;
@@ -29,7 +30,7 @@ export function invoiceStatus(inv: SapDocument, today = new Date().toISOString()
 }
 
 /** Las cinco cifras de la cabecera: cartera, vencido, cupo, disponible y pedidos y entregas abiertos. */
-export function accountTotals(summary: SapCustomerSummary, today = new Date().toISOString().slice(0, 10)) {
+export function accountTotals(summary: SapCustomerSummary, today = todayISO()) {
   const currency = accountCurrency(summary);
   const p = summary.partner;
   if (currency === "COP") {

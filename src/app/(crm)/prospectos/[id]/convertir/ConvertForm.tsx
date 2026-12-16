@@ -20,6 +20,8 @@ type Props = {
   pipelines: { id: string; name: string; stages: { id: string; name: string }[] }[];
   defaultStage: string;
   defaultClose: string;
+  /** El prospecto es del mercado Internacional: su cuenta nueva y su oportunidad nacen en USD. */
+  international: boolean;
   users: { id: string; name: string }[];
 };
 
@@ -80,8 +82,12 @@ export function ConvertForm(props: Props) {
               {state.errors?.stage_id && <p className="error-text">{state.errors.stage_id}</p>}
             </div>
             <div>
-              <label className="label" htmlFor="amount"><Tr>Valor estimado (COP)</Tr></label>
+              {/* El valor va en la moneda de la cuenta destino: con cuenta nueva se sabe por el mercado del prospecto. */}
+              <label className="label" htmlFor="amount" data-testid="convertir-valor-rotulo">
+                {mode === "new" ? (props.international ? <Tr>Valor estimado (USD)</Tr> : <Tr>Valor estimado (COP)</Tr>) : <Tr>Valor estimado</Tr>}
+              </label>
               <AmountInput id="amount" name="amount" className="input num" placeholder="0" />
+              {mode === "existing" && <p className="mt-1 text-xs text-muted"><Tr>En USD si la cuenta es del mercado Internacional; en COP en los demás.</Tr></p>}
             </div>
             <div>
               <label className="label" htmlFor="close_date"><Tr>Fecha de cierre</Tr></label>

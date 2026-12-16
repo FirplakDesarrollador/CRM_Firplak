@@ -22,6 +22,11 @@ const eslintConfig = defineConfig([
     "test-results/**",
     // App nativa (Capacitor): proyecto aparte con sus propias dependencias y archivos generados por Xcode.
     "mobile/**",
+    // Herramientas locales de cada persona (habilidades y agentes de asistentes): no son código del proyecto.
+    ".agents/**",
+    ".claude/**",
+    ".impeccable/**",
+    "rea/**",
   ]),
 ]);
 

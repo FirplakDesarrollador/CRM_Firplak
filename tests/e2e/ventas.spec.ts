@@ -307,6 +307,18 @@ test.describe("administrador", () => {
     await expect(page.getByText("USD", { exact: true }).first()).toBeVisible();
     // Su impreso trae las cuentas bancarias del mercado Internacional, no las nacionales.
     const exterior = page.url().split("?")[0];
+    // Informes: con cotizaciones en pesos y en dólares, los totales van separados por moneda y no se suman; el CSV
+    // lleva la moneda de cada fila.
+    const informe = new URLSearchParams({ objeto: "quotes", def: JSON.stringify({ groupBy: "status", aggregate: { fn: "sum", field: "net_total" } }) });
+    await page.goto(`/informes/nuevo?${informe}`);
+    await expect(page.getByTestId("informe-monedas")).toContainText("COP y USD");
+    await expect(page.getByTestId("informe-moneda")).toHaveCount(2);
+    await expect(page.locator('[data-testid="informe-moneda"][data-moneda="USD"]')).toContainText("USD");
+    const csv = await (await page.request.get(`/api/informes/export?${informe}`)).text();
+    expect(csv.split("\n")[0]).toContain(";Moneda;");
+    expect(csv).toMatch(/;USD;/);
+    expect(csv).toMatch(/;COP;/);
+    await page.goto(exterior);
     await page.goto("/configuracion/documentos");
     await page.locator('textarea[name="payment_lines"]').fill("BANCO NACIONAL DE PRUEBA Cta Cte 000");
     await page.locator('textarea[name="payment_lines_intl"]').fill("INTERNATIONAL TEST BANK · SWIFT TESTUS00 · Account 000");

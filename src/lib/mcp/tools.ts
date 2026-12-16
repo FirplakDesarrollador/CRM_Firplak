@@ -16,6 +16,7 @@ import type { McpIdentity } from "./auth";
 import { canSystem } from "@/lib/permissions";
 import { accountTotals, docAmounts, invoiceStatus } from "@/lib/sap/account-money";
 import { getCustomerSummary, sapAvailable } from "@/lib/sap/data";
+import { addDaysISO, todayISO } from "@/lib/format";
 
 const READ_OBJECTS = ["accounts", "contacts", "opportunities", "leads", "quotes", "orders", "cases", "campaigns", "products", "activities"] as const;
 const WRITE_OBJECTS = ["accounts", "contacts", "opportunities", "leads", "cases", "activities"] as const;
@@ -134,7 +135,7 @@ function describeChanges(def: ObjectDef, base: Row | null, campos: Record<string
 
 /** Valores iniciales de un registro nuevo, como en los formularios «Nuevo…» de la app. */
 async function createDefaults(object: ObjectKey): Promise<Record<string, unknown>> {
-  const in30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const in30 = addDaysISO(todayISO(), 30);
   switch (object) {
     case "accounts": return { account_type: "Prospecto", billing_country: "Colombia" };
     case "leads": return { status: "Nuevo", country: "Colombia" };

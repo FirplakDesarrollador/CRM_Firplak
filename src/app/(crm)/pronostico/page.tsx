@@ -479,7 +479,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
   const filtered = activeFilters(filters);
   // Lo elegido en un tablero (o el canal de la barra) se abre en sus clientes, debajo de los tableros.
   const pickedDim = (["zone", "seller", "group", "country", "channel"] as const).find((k) => filters[k]) ?? null;
-  const [{ data: bundleRaw }, { data: realGoal }, { data: staleRows }, { data: shiftRows }, pickedCustomers] = await Promise.all([
+  const [{ data: bundleRaw, error: bundleError }, { data: realGoal }, { data: staleRows }, { data: shiftRows }, pickedCustomers] = await Promise.all([
     // La serie por día, la composición por corte y el detalle de la proyección, en una sola consulta: la proyección
     // se calcula una vez. Los filtros de pantalla aplican a las tres.
     supabase.rpc("forecast_real_bundle", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }),
@@ -495,6 +495,16 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
     supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
     pickedDim ? loadBreakdownCustomers(type, start, pickedDim, filters[pickedDim]!, seesAll ? null : user.id, filtered).catch(() => []) : null,
   ]);
+  // Una consulta fallida no es un pronóstico en cero: se dice que no se pudo y se ofrece volver a intentar.
+  if (bundleError || !bundleRaw) {
+    return (
+      <section className="glass p-5" role="alert" data-testid="pronostico-error">
+        <h2 className="card-title"><Tr>No se pudo calcular el pronóstico</Tr></h2>
+        <p className="mt-2 text-sm text-ink-2"><Tr>La consulta falló y no hay cifras que mostrar; no significa que el pronóstico sea cero.</Tr></p>
+        <Link href={`/pronostico?${new URLSearchParams({ tipo: type, inicio: start, ...filterQuery(filters) })}`} className="btn mt-3 inline-flex"><Tr>Volver a intentar</Tr></Link>
+      </section>
+    );
+  }
   const bundle = bundleRaw as unknown as Bundle | null;
   const realRows = bundle?.days ?? [], breakdownRows = bundle?.breakdown ?? [], statRows = bundle?.units ?? [];
   const stat = statRows.map((r) => ({ ...r, base: Number(r.base), placed: Number(r.placed), projected: Number(r.projected) }));

@@ -18,7 +18,7 @@ import { getLocale, getT } from "@/lib/i18n/server";
 import { Suspense } from "react";
 import { GoalPace } from "@/components/goals/GoalPace";
 import { periodStart } from "@/lib/goals/periods";
-import { loadSalesSummary } from "@/lib/sap/sales";
+import { loadSalesSummaryChecked } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
 import { can } from "@/lib/permissions";
 
@@ -37,7 +37,12 @@ type Kpis = Record<string, number>;
 async function SalesTile({ userId, seesAll, k }: { userId: string; seesAll: boolean; k: Kpis }) {
   const t = await getT();
   const today = todayISO();
-  const sales = await loadSalesSummary(periodStart("month", today), today, seesAll ? null : userId, NO_FILTERS).catch(() => null);
+  const answer = await loadSalesSummaryChecked(periodStart("month", today), today, seesAll ? null : userId, NO_FILTERS).catch(() => ({ ok: false, data: null }));
+  // Si la consulta falló no se cambia la cifra por las ventas ganadas del CRM, que son otra cosa: se dice que no se pudo.
+  if (!answer.ok) {
+    return <KpiTile label={seesAll ? "Facturado en el mes" : "Mi facturación del mes"} value="—" sub={t("No se pudo consultar la facturación. Recarga la página.")} tone="danger" />;
+  }
+  const sales = answer.data;
   if (!sales?.loaded_at) {
     return <KpiTile label="Mis ventas del mes" {...formatMillions(k.won_amount ?? 0)} sub={`${k.won_count ?? 0} ${t(plural(k.won_count, "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />;
   }

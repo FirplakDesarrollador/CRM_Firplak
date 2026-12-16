@@ -4,6 +4,7 @@ import { canSystem } from "@/lib/permissions";
 import { fieldValue, isObjectKey, type FieldDef } from "@/lib/objects";
 import { getListViews, getObjectDef, listRecords } from "@/lib/records/data";
 import { parseListParams } from "@/lib/records/filters";
+import { todayISO } from "@/lib/format";
 
 function cell(field: FieldDef, row: Record<string, unknown>) {
   const rel = field.relation ? (row[field.relation] as { name?: string; full_name?: string } | null) : null;
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/export/[
 
   const fields = params.columns.map((c) => def.fields.find((f) => f.name === c)!).filter(Boolean);
   const lines = [fields.map((f) => escape(f.label)).join(";"), ...rows.map((r) => fields.map((f) => escape(cell(f, r))).join(";"))];
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayISO();
   return new NextResponse(`﻿${lines.join("\n")}`, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

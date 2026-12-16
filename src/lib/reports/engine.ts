@@ -17,6 +17,10 @@ export type ReportResult = {
   error: string | null;
   measureLabel: string;
   isMoney: boolean;
+  /** Moneda de los importes cuando la medida es dinero y todos los registros comparten una. */
+  currency: string | null;
+  /** Hay registros en más de una moneda: los importes no se suman entre sí; cada moneda lleva su propio resumen. */
+  parts: { currency: string; result: ReportResult }[] | null;
 };
 
 const EMPTY: GroupKey = { key: "∅", label: "(Sin valor)", order: "~" };
@@ -75,6 +79,21 @@ export async function runReport(def: ObjectDef, report: ReportDefinition, userId
     pageSize: MAX_ROWS,
   };
   const { rows, count, error } = await listRecords(def, params, userId, { all: true });
+  const fn = report.aggregate?.fn ?? "count";
+  const measureField = fn === "count" ? undefined : def.fields.find((f) => f.name === report.aggregate?.field);
+  // Pesos y dólares no se suman: si la medida es un importe con moneda propia (cotizaciones y pedidos) y hay más de
+  // una en los registros, el informe se resume por separado para cada moneda.
+  const currencyOf = (row: Row) => String((measureField?.currencyField && fieldValue(row, measureField.currencyField)) || "COP");
+  const currencies = measureField?.type === "currency" && measureField.currencyField ? [...new Set(rows.map(currencyOf))].sort() : [];
+  const whole = summarize(def, report, rows, count > rows.length, error);
+  if (currencies.length <= 1) return { ...whole, currency: whole.isMoney ? currencies[0] ?? "COP" : null };
+  return {
+    ...whole, total: 0, groups: [], columns: [], currency: null,
+    parts: currencies.map((c) => ({ currency: c, result: { ...summarize(def, report, rows.filter((r) => currencyOf(r) === c), false, null), currency: c } })),
+  };
+}
+
+function summarize(def: ObjectDef, report: ReportDefinition, rows: Row[], truncated: boolean, error: string | null): ReportResult {
 
   const g1 = def.fields.find((f) => f.name === report.groupBy);
   const g2 = def.fields.find((f) => f.name === report.groupBy2 && f.name !== report.groupBy);
@@ -122,9 +141,11 @@ export async function runReport(def: ObjectDef, report: ReportDefinition, userId
     total: finalize(totalSum, rows.length),
     count: rows.length,
     rows,
-    truncated: count > rows.length,
+    truncated,
     error,
     measureLabel,
     isMoney: measureField?.type === "currency",
+    currency: null,
+    parts: null,
   };
 }

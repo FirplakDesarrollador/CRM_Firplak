@@ -53,6 +53,7 @@ export default async function ConvertLeadPage({ params }: PageProps<"/prospectos
         }))}
         defaultStage={pipeline?.stages.find((s) => s.category === "open")?.id ?? ""}
         defaultClose={addDaysISO(todayISO(), 30)}
+        international={lead.market === "Internacional"}
         users={users.filter((u) => u.is_active).map((u) => ({ id: u.id, name: u.full_name }))}
       />
     </div>

@@ -474,6 +474,27 @@ test.describe("ventas reales de SAP", () => {
     await expect(mapa.getByTestId("mapa-zona-participacion")).toBeVisible();
   });
 
+  test("si la consulta falla al filtrar, se avisa y la selección vuelve a la anterior: no quedan filtros nuevos con cifras viejas", async ({ browser }) => {
+    subirVentas();
+    const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce", serviceWorkers: "block" })).newPage();
+    await admin.goto("/indicadores");
+    const ventas = admin.getByRole("region", { name: "Ventas reales (SAP)" });
+    const familias = ventas.getByRole("list", { name: "Ventas facturadas por familia de productos" });
+    await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
+    // Las consultas de los tableros viajan como acciones del servidor: se cortan en el camino.
+    const cortar = (ruta: import("@playwright/test").Route) => (ruta.request().method() === "POST" ? ruta.abort() : ruta.continue());
+    await admin.route("**/indicadores**", cortar);
+    await familias.getByRole("button", { name: /Cocinas/ }).click();
+    await expect(admin.getByTestId("ventas-error")).toBeVisible();
+    await expect(ventas.getByText("Viendo solo")).toHaveCount(0);
+    await expect(ventas.getByText(/5 facturas · 3 clientes/)).toBeVisible();
+    // Al volver la conexión, el mismo toque filtra y el aviso se quita.
+    await admin.unroute("**/indicadores**", cortar);
+    await familias.getByRole("button", { name: /Cocinas/ }).click();
+    await expect(ventas.getByText(/2 facturas · 2 clientes/)).toBeVisible();
+    await expect(admin.getByTestId("ventas-error")).toHaveCount(0);
+  });
+
   test("el periodo personalizado no se pierde al elegir primero una fecha final anterior al inicio", async ({ browser }) => {
     subirVentas();
     const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();

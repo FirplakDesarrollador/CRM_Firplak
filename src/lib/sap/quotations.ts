@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { siteUrl } from "@/lib/env";
 import { sapConfigured, sapGet, sapPost } from "./client";
 import { getSapSettings } from "./settings";
+import { addDaysISO, todayISO } from "@/lib/format";
 
 type Line = { quantity: number; unit_price: number; discount: number; description: string | null; product: { name: string; product_code: string | null } | null };
 export type SapQuotationStatus = { DocEntry: number; DocNum: number; DocumentStatus: string; Cancelled: string; DocTotal: number };
@@ -40,11 +41,11 @@ export async function sendOrderToSap(orderId: string): Promise<{ ok: boolean; me
   }
   if (missing.length) return fail(`Estos productos no tienen Referencia (ItemCode de SAP): ${missing.join(", ")}.`);
 
-  const in30 = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+  const in30 = addDaysISO(todayISO(), 30);
   try {
     const created = await sapPost<SapQuotationStatus>("/Quotations", {
       CardCode: account.sap_card_code,
-      DocDate: new Date().toISOString().slice(0, 10),
+      DocDate: todayISO(),
       DocDueDate: order.requested_delivery_date ?? in30,
       NumAtCard: order.customer_po || order.order_number,
       // El segmento de obra va primero: quien digita la orden de venta lo necesita.

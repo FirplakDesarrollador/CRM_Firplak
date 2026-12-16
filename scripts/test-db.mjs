@@ -4411,4 +4411,40 @@ await check('la unidad de negocio sale del centro de costos de SAP y el agente i
   await q(`delete from auth.users where id = $1`, [agente.id]);
 });
 
+await check('el «hoy» de la base es el de Bogotá, y un prospecto internacional se convierte con su valor en USD', async () => {
+  // Nada en la base usa ya la fecha del servidor (UTC), que desde las 7 p. m. de Colombia va un día adelante.
+  const resto = await q(`select p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+    where s.nspname = 'public' and p.prosrc ~* '\\mcurrent_date\\M|now\\(\\)::date' order by 1`);
+  assert.deepEqual(resto.map((r) => r.proname), []);
+  const defectos = await q(`select c.relname || '.' || a.attname n, pg_get_expr(d.adbin, d.adrelid) e from pg_attrdef d
+    join pg_class c on c.oid = d.adrelid join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+    where c.relname in ('opportunities', 'quotes') and a.attname in ('close_date', 'expiration_date') order by 1`);
+  assert.equal(defectos.length, 2);
+  for (const d of defectos) assert.match(d.e, /America\/Bogota/);
+  for (const f of ['crm_dashboard', 'opportunity_sync_stage', 'convert_lead']) {
+    assert.match((await q(`select prosrc from pg_proc where proname = $1 and pronamespace = 'public'::regnamespace`, [f]))[0].prosrc, /America\/Bogota/);
+  }
+  // Una tarea que vence hoy (día de Bogotá) no cuenta como vencida; la de ayer sí.
+  const [{ hoy }] = await q(`select (now() at time zone 'America/Bogota')::date::text hoy`);
+  const antes = Number((await as(admin, () => q(`select crm_dashboard($1::date, $1::date) d`, [hoy])))[0].d.kpis.tasks_overdue);
+  await as(admin, () => q(`insert into activities (activity_type, subject, status, due_date) values ('task', 'Corte Bogotá hoy', 'pending', $1::date), ('task', 'Corte Bogotá ayer', 'pending', $1::date - 1)`, [hoy]));
+  assert.equal(Number((await as(admin, () => q(`select crm_dashboard($1::date, $1::date) d`, [hoy])))[0].d.kpis.tasks_overdue), antes + 1);
+
+  // Prospecto internacional: el valor estimado es en USD y los pesos salen de la TRM vigente; antes se rechazaba.
+  const [{ trm }] = await q(`select public.exchange_rate_on('USD') trm`);
+  const [ext] = await as(admin, () => q(`insert into leads (last_name, company, market, industry) values ('Exterior', 'Prospecto Corte USD', 'Internacional', 'Canal Distribución') returning id`));
+  const [{ r }] = await as(admin, () => q(`select convert_lead($1, null, null, true, 'Corte USD', null, 1000) r`, [ext.id]));
+  const [opp] = await q(`select currency, foreign_amount, amount, exchange_rate from opportunities where id = $1`, [r.opportunity_id]);
+  assert.deepEqual([opp.currency, Number(opp.foreign_amount), Number(opp.amount)], ['USD', 1000, Math.round(1000 * Number(trm) * 100) / 100]);
+  // En el mercado nacional sigue siendo en pesos.
+  const [nal] = await as(admin, () => q(`insert into leads (last_name, company, market, industry) values ('Nacional', 'Prospecto Corte COP', 'Nacional', 'Canal Distribución') returning id`));
+  const [{ r: r2 }] = await as(admin, () => q(`select convert_lead($1, null, null, true, 'Corte COP', null, 5000000) r`, [nal.id]));
+  const [opp2] = await q(`select currency, foreign_amount, amount from opportunities where id = $1`, [r2.opportunity_id]);
+  assert.deepEqual([opp2.currency, opp2.foreign_amount, Number(opp2.amount)], ['COP', null, 5000000]);
+
+  await db.exec(`delete from activities where subject like 'Corte Bogotá %'; delete from opportunities where name in ('Corte USD', 'Corte COP');
+    delete from contacts where last_name in ('Exterior', 'Nacional') and account_id in (select id from accounts where name like 'Prospecto Corte %');
+    delete from leads where company like 'Prospecto Corte %'; delete from accounts where name like 'Prospecto Corte %';`);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

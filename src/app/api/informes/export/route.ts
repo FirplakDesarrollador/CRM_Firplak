@@ -19,12 +19,21 @@ export async function GET(request: NextRequest) {
   const report = parseDefinition(sp.get("def"));
   const def = await getObjectDef(object);
   const result = await runReport(def, report, user.id);
+  // Un archivo que parece completo sin serlo es peor que ninguno: si la consulta falló o faltan registros, no se descarga.
+  if (result.error) return new NextResponse(`No se pudo generar el informe: ${result.error}`, { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (result.truncated) {
+    return new NextResponse(`El informe supera los ${result.count} registros que se pueden exportar. Agrega filtros para acotarlo y vuelve a exportar.`,
+      { status: 422, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
   const g1 = def.fields.find((f) => f.name === report.groupBy);
 
-  const header = [g1?.label ?? "Grupo", ...result.columns.map((c) => c.label), result.measureLabel, "Registros"];
+  // Los importes llevan su moneda; con más de una, cada moneda trae sus propias filas y no hay total que las mezcle.
+  const parts = result.parts ?? [{ currency: result.currency ?? "", result }];
+  const money = result.isMoney;
+  const cols = [...new Map(parts.flatMap((p) => p.result.columns).map((c) => [c.key, c])).values()];
   const lines = [
-    header.map(escape).join(";"),
-    ...result.groups.map((g) => [g.label, ...result.columns.map((c) => String(g.cells[c.key]?.value ?? "")), String(g.value), String(g.count)].map(escape).join(";")),
+    [g1?.label ?? "Grupo", ...(money ? ["Moneda"] : []), ...cols.map((c) => c.label), result.measureLabel, "Registros"].map(escape).join(";"),
+    ...parts.flatMap((p) => p.result.groups.map((g) => [g.label, ...(money ? [p.currency] : []), ...cols.map((c) => String(g.cells[c.key]?.value ?? "")), String(g.value), String(g.count)].map(escape).join(";"))),
   ];
   const name = (sp.get("nombre") ?? "informe").normalize("NFD").replace(/[^\w-]+/g, "-").toLowerCase();
   return new NextResponse(`﻿${lines.join("\n")}`, {

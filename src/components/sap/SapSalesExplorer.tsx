@@ -11,7 +11,7 @@ import { Fmt } from "@/components/ui/Fmt";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatDate, formatMonth, formatNumber, todayISO } from "@/lib/format";
 import { MoneyProvider, moneyOf, useCurrency, useMoney, type Currency } from "@/lib/sap/currency";
-import { loadCustomerHealth, loadSalesSummary, type CustomerHealth as Health, type SalesFilters, type SalesMarket, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
+import { loadCustomerHealth, loadSalesSummaryChecked, type CustomerHealth as Health, type SalesFilters, type SalesMarket, type SalesSlice, type SalesSummary } from "@/lib/sap/sales";
 import { NO_FILTERS } from "@/lib/sap/filters";
 import { SalesByFamily, SalesByGroup, SalesBySeller, groupLabel } from "./SapSalesBreakdowns";
 import { SalesMap } from "./SalesMap";
@@ -144,6 +144,9 @@ function inUsd(d: SalesSummary, prevOk: boolean): SalesSummary {
   };
 }
 
+/** Instante en que se tocó un tablero, para sostenerlo en su sitio. */
+const stamp = () => performance.now();
+
 /**
  * Ventas reales de SAP con tableros que se filtran entre sí: al tocar un canal, una zona, un cliente, una familia, un
  * subgrupo o segmento, un asesor o un país, todos los demás muestran solo lo de esa selección. Se pueden sumar varias.
@@ -186,7 +189,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   const anchor = useRef<{ el: Element; top: number; at: number; frame?: boolean } | null>(null);
   const holdPlace = (e: React.PointerEvent | React.KeyboardEvent) => {
     const el = (e.target as Element).closest("[data-tablero]");
-    if (el) anchor.current = { el, top: el.getBoundingClientRect().top, at: performance.now() };
+    if (el) anchor.current = { el, top: el.getBoundingClientRect().top, at: stamp() };
   };
   const root = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -225,19 +228,32 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   // Quien solo tiene venta nacional entra directo a Colombia.
   const [mapHome, setMapHome] = useState(homeOnly);
   const nationalOn = mapHome && market === null && !homeOnly;
+  // Si la consulta falla, la selección vuelve a la anterior y se avisa: nunca quedan a la vista filtros nuevos con
+  // las cifras de antes. Una respuesta que llega después de otra selección más reciente se descarta.
+  const request = useRef(0);
+  const [failed, setFailed] = useState(false);
   const apply = (next: SalesFilters, home?: boolean) => {
+    const turn = ++request.current;
     setFilters(next);
+    setFailed(false);
     const national = (home ?? mapHome) && market === null && !homeOnly;
     start(async () => {
       // La salud de la base no depende de los meses elegidos: solo se vuelve a pedir si cambió otra selección.
       const sameBase = national === nationalOn && JSON.stringify({ ...next, months: [] }) === JSON.stringify({ ...filters, months: [] });
       const [fresh, freshHome, freshHealth] = await Promise.all([
-        loadSalesSummary(from, to, owner, next, market).catch(() => null),
-        national ? loadSalesSummary(from, to, owner, next, "national").catch(() => null) : null,
+        loadSalesSummaryChecked(from, to, owner, next, market).catch(() => ({ ok: false, data: null })),
+        national ? loadSalesSummaryChecked(from, to, owner, next, "national").catch(() => ({ ok: false, data: null })) : null,
         sameBase ? undefined : loadCustomerHealth(owner, next, national ? "national" : market).catch(() => null),
       ]);
-      if (fresh) setData(fresh);
-      setHomeData(national ? freshHome : null);
+      if (turn !== request.current) return;
+      if (!fresh.ok || !fresh.data || (freshHome && (!freshHome.ok || !freshHome.data))) {
+        setFilters(filters);
+        setMapHome(mapHome);
+        setFailed(true);
+        return;
+      }
+      setData(fresh.data);
+      setHomeData(national ? freshHome?.data ?? null : null);
       if (freshHealth) setHealth(freshHealth);
     });
   };
@@ -250,19 +266,19 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
   // —de la lista de países al detalle de uno— y, si solo se sostuviera su borde, se terminaría viendo lo que sigue.
   const globeCard = useRef<HTMLElement>(null);
   const pickCountry = (key: string | null) => {
-    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
+    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: stamp(), frame: true };
     apply({ ...filters, countries: key ? [key] : [] });
   };
   // Colombia por zonas dentro del mismo mapa. Entrar deja los demás tableros en el mercado nacional; elegir una zona
   // los filtra además por ella (como en «Ventas por zona»), y los clientes que más compran pasan a ser los de la zona.
   // Quien solo tiene venta nacional entra directo a Colombia.
   const openHome = (open: boolean) => {
-    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
+    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: stamp(), frame: true };
     setMapHome(open);
     if ((market === null && !homeOnly) || (open ? filters.countries.length : filters.zones.length)) apply({ ...filters, countries: [], zones: open ? filters.zones : [] }, open);
   };
   const pickZone = (key: string | null) => {
-    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true };
+    if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: stamp(), frame: true };
     apply({ ...filters, countries: [], zones: key ? [key] : [] });
   };
 
@@ -355,6 +371,11 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
           <span className="sala-pill"><span className="sala-vivo" aria-hidden /><Tr>Actualizado</Tr> <b><Fmt datetime={data.loaded_at} /></b></span>
         </p>
       </div>
+      {failed && (
+        <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm" data-testid="ventas-error">
+          <Tr>No se pudieron consultar las ventas con esa selección. Se conserva la anterior; inténtalo de nuevo.</Tr>
+        </p>
+      )}
       {/* Con filtros puestos, la barra se queda a la vista mientras se recorren los tableros. */}
       <div className={`flex min-h-8 flex-wrap items-center gap-2 text-sm ${active.length || nationalOn ? "sala-filtros" : ""}`} aria-live="polite" data-tablero>
         {active.length === 0 && !nationalOn ? <span className="text-muted"><Tr>Toca cualquier mes, barra, cliente o país para ver solo sus ventas en todos los tableros; puedes elegir varios.</Tr></span> : (
@@ -409,7 +430,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
         <section className="order-last xl:order-none" data-tablero ref={globeCard} aria-label={t("Ventas facturadas por país")}>
           {/* El mapa hace sus propias cuentas en dólares: recibe el resumen en pesos y, si se eligió COP, sin los dólares. */}
           <SalesMapCard items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} basis={basis} loading={loading}
-            onOpen={() => { if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: performance.now(), frame: true }; }}
+            onOpen={() => { if (globeCard.current) anchor.current = { el: globeCard.current, top: 0, at: stamp(), frame: true }; }}
             home={mapHome} selected={mapHome ? (filters.zones.length === 1 ? filters.zones[0] : null) : filters.countries[0] ?? null}>
             <SalesMap items={copOnly ? (raw.by_country ?? []).map((i) => ({ ...i, usd: null })) : raw.by_country ?? []} zones={raw.by_zone} home={mapHome} onHome={openHome} zone={mapHome && filters.zones.length === 1 ? filters.zones[0] : null} onZone={pickZone} top={usd ? asGroups(raw.top) : groups} intl={copOnly && raw.intl ? { ...raw.intl, usd: null } : raw.intl} grandTotal={Number(raw.total)} usdFrom={copOnly ? null : raw.usd_from} basis={basis} loading={loading}
               from={from} to={to} owner={owner} filters={filters} selected={filters.countries[0] ?? null} onSelect={pickCountry} />

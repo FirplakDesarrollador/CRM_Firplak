@@ -69,11 +69,19 @@ export type SalesSummary = {
 
 /** Resumen de ventas reales del periodo, con la selección de los tableros (lo que la persona puede ver). */
 export async function loadSalesSummary(from: string, to: string, owner: string | null, filters: SalesFilters, market: SalesMarket = null): Promise<SalesSummary | null> {
+  return (await loadSalesSummaryChecked(from, to, owner, filters, market)).data;
+}
+
+/**
+ * Lo mismo, pero dice si la consulta falló: quien pinta una cifra necesita distinguir «no hay ventas» de «no se pudo
+ * consultar», para no mostrar un cero ni dejar a la vista cifras de otra selección.
+ */
+export async function loadSalesSummaryChecked(from: string, to: string, owner: string | null, filters: SalesFilters, market: SalesMarket = null): Promise<{ ok: boolean; data: SalesSummary | null }> {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("sap_sales_dashboard", {
+  const { data, error } = await supabase.rpc("sap_sales_dashboard", {
     p_from: from, p_to: upToToday(to), p_top: 30, p_owner: owner ?? undefined, p_market: market ?? undefined, p_filters: filters,
   });
-  return (data as unknown as SalesSummary | null) ?? null;
+  return { ok: !error, data: (data as unknown as SalesSummary | null) ?? null };
 }
 
 /** Sucursales de un grupo de clientes con su venta del periodo y su comparación. */
