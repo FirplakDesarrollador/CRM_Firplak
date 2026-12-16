@@ -29,3 +29,22 @@ test("Fichas: la fila de la lista abre la ficha con el mouse y con el teclado, y
   await expect(page).toHaveURL(new RegExp(`${destino}$`));
   await expect(page.getByRole("heading", { name: nombre })).toBeVisible();
 });
+
+// Las pestañas de la ficha no se apilan en el historial: volver regresa a la lista con su búsqueda, no a la pestaña anterior.
+test("Fichas: tras cambiar de pestañas, volver regresa a la lista como estaba filtrada", async ({ page }) => {
+  await page.goto("/cuentas?q=a");
+  const enlace = page.locator("tbody a[href^='/cuentas/']").filter({ visible: true }).first();
+  const destino = await enlace.getAttribute("href");
+  await enlace.click();
+  await expect(page).toHaveURL(new RegExp(`${destino}$`));
+
+  for (const [nombre, clave] of [["Detalles", "detalles"], ["Equipo", "equipo"], ["Documentos", "documentos"]] as const) {
+    await page.getByRole("tab", { name: nombre }).click();
+    await expect(page).toHaveURL(new RegExp(`tab=${clave}`));
+    await expect(page.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
+  }
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/cuentas\?q=a$/);
+  await expect(page.locator("tbody a[href^='/cuentas/']").filter({ visible: true }).first()).toBeVisible();
+});
