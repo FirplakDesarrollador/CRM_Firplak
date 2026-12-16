@@ -1911,8 +1911,8 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .sala .card:hover::before { opacity: 1; }
 }
 .sala .kpi-value { font-weight: 300; letter-spacing: -0.01em; }
-/* Marco de instrumento, igual al de las fichas del mapa: las cuatro esquinas marcadas en luz, una malla de puntos muy
-   tenue al fondo y un brillo frío hacia adentro. Solo en los paneles de primer nivel. */
+/* Marco de instrumento: su propio radio y un brillo frío hacia adentro, solo en los paneles de primer nivel. Las
+   esquinas marcadas y la malla de puntos del fondo se quitaron (Luis, 15 dic 2026): cargaban la pantalla. */
 .sala .glass,
 .sala .card { --esq: rgba(127, 208, 255, 0.85); border-radius: 14px; box-shadow: var(--glass-shadow, none), inset 0 0 46px rgba(127, 208, 255, 0.045); }
 .sala .glass:hover { border-radius: 14px; }
@@ -1925,9 +1925,7 @@ tr[data-peek] > td { background: var(--brand-soft); }
   border-radius: inherit;
   pointer-events: none;
   opacity: 1;
-  background:
-    var(--marco),
-    radial-gradient(rgba(127, 208, 255, 0.075) 1px, transparent 1.5px) 0 0 / 18px 18px;
+  background: none;
 }
 .sala .glass .glass, .sala .card .card, .sala .glass .card, .sala .card .glass { box-shadow: none; }
 .sala .glass .glass::after, .sala .card .card::after, .sala .glass .card::after, .sala .card .glass::after { content: none; }

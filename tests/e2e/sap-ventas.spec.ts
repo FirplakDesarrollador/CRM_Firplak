@@ -427,10 +427,10 @@ test.describe("ventas reales de SAP", () => {
     const general = mapa.getByTestId("mapa-ficha-general");
     await expect(general).toBeVisible();
     expect(await general.evaluate((el) => { const c = getComputedStyle(el); return c.backdropFilter || c.getPropertyValue("-webkit-backdrop-filter"); })).toContain("blur");
-    // Los tableros de ventas tienen su propio radio; ya no marcan las esquinas (se veían cargadas) y los paneles de
+    // Los tableros de ventas tienen su propio radio; ya no marcan las esquinas ni llevan malla de puntos (se veían cargados) y los paneles de
     // gestión del CRM van en vidrio liso.
     const radio = (sel: string) => admin.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
-    expect(await admin.locator(".sala section.card[data-tablero]").first().evaluate((el) => getComputedStyle(el, "::after").backgroundImage)).not.toContain("gradient(circle at");
+    expect(await admin.locator(".sala section.card[data-tablero]").first().evaluate((el) => getComputedStyle(el, "::after").backgroundImage)).toBe("none");
     expect(await radio(".sala section.card[data-tablero]")).toBe("14px");
     expect(await radio(".sala-crm ~ section.glass, .sala-crm ~ * section.glass")).not.toBe("14px");
     await expect(async () => {
