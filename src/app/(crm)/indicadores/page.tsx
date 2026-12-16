@@ -107,12 +107,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
   return (
     <div className={`sala space-y-4 ${mono.variable}`}>
       <SalaEfectos />
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sala-cabecera flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="sala-marca" aria-hidden />
           <div>
             <p className="sala-mono"><Tr>Sala de mando comercial</Tr></p>
-            <h1 className="text-xl font-medium">{t("Indicadores")} · {t(PERIODS[period])} · <Fmt date={from} /> – <Fmt date={to} /></h1>
+            <h1 className="text-xl font-medium">{t("Indicadores")}<span className="sala-periodo"><span className="hidden md:inline"> · </span>{t(PERIODS[period])} · <Fmt date={from} /> – <Fmt date={to} /></span></h1>
           </div>
         </div>
         <DashboardFilters period={period} from={from} to={to} owner={owner ?? "all"} market={market ? marketParam! : "all"} currency={currency}
@@ -126,7 +126,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
         <Suspense fallback={null}>
           <Mision type={goalType} start={from} rows={goals} userId={owner ?? undefined} owner={owner} market={market} currency={currency} />
         </Suspense>
-        <div className="grid grid-cols-2 content-start gap-3 xl:grid-cols-4 xl:[section+&]:grid-cols-2">
+        <div className="sala-resumen grid grid-cols-2 content-start gap-3 xl:grid-cols-4 xl:[section+&]:grid-cols-2">
           <KpiTile label="Ventas ganadas" {...formatMillions(n("won_amount"))} sub={`${n("won_count")} ${t(plural(n("won_count"), "oportunidad ganada", "oportunidades ganadas"))}`} tone="success" />
           <KpiTile label="Pipeline abierto" {...formatMillions(n("open_amount"))}
             sub={`${n("open_count")} ${t(plural(n("open_count"), "abierta · ponderado", "abiertas · ponderado"))} ${formatCompactCurrency(n("weighted_amount"))}`} />

@@ -10,8 +10,8 @@ import { AlVer } from "@/components/dashboard/AlVer";
 
 const PAD = { top: 30, right: 12, bottom: 44, left: 64 };
 // La línea del total: en la sala de mando, luz de hielo; fuera de ella, la tinta de la app.
-const TOTAL = "var(--ice-hi, var(--text))";
-const META = "var(--olive, var(--text))";
+const TOTAL = "var(--ice, var(--text))";
+const META = "var(--amber, var(--text))";
 
 type Bucket = { key: string; label: string; start: string; end: string; invoiced: number; backlog: number; opportunities: number; projected: number };
 
@@ -95,12 +95,12 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
   const when = (b: Bucket) => (b.start <= today && today <= b.end ? ` · ${t("Hoy")}` : b.start > today ? ` · ${t("proyección")}` : "");
 
   return (
-    <div>
+    <div className="sala-curva">
       <ul className="mb-3 flex flex-wrap gap-2 text-xs text-ink-2" aria-label={t("Leyenda")}>
         {REAL_LAYERS.map((l) => (
           <li key={l.key} className="chart-pastilla"><span className="h-2 w-2 rounded-full" style={{ background: layerBackground(l) }} />{t(l.label)}</li>
         ))}
-        <li className="chart-pastilla"><span className="h-[3px] w-4 rounded-full" style={{ background: TOTAL }} />{t("Total proyectado")}</li>
+        <li className="chart-pastilla"><span className="h-[3px] w-4 rounded-full" style={{ background: "linear-gradient(90deg, var(--ice) 50%, var(--olive) 50%)" }} />{t("Total proyectado")}</li>
       </ul>
       <AlVer>
       <div className="relative" ref={box}>
@@ -128,7 +128,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
           </defs>
           {ticks.map((v) => (
             <g key={v}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth={1} />
+              <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth={1} strokeDasharray="2 4" />
               <text x={PAD.left - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--muted)">{formatCompactCurrency(v)}</text>
             </g>
           ))}
@@ -156,7 +156,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
                   </g>
                 </g>
                 <text x={x(i)} y={H - 24} fontSize={11} textAnchor="middle" fill={i === todayIndex ? "var(--text)" : "var(--muted)"} fontWeight={i === todayIndex ? 600 : 400}>{axisLabel(b)}</text>
-                {i === todayIndex && <text x={x(i)} y={H - 8} fontSize={10} textAnchor="middle" fill="var(--muted)">{t("Hoy")}</text>}
+                {i === todayIndex && <text x={x(i)} y={H - 8} fontSize={11} textAnchor="middle" fill={TOTAL}>{t("Hoy")}</text>}
               </g>
             );
           })}
@@ -169,12 +169,13 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
           {buckets.length > 1 && (
             <g className="chart-total sala-traza">
               {split > 0 && <polyline fill="none" stroke={TOTAL} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" points={buckets.slice(0, split + 1).map((_, i) => point(i)).join(" ")} />}
-              {split < last && <polyline fill="none" stroke={TOTAL} strokeWidth={2.5} strokeDasharray="1 7" strokeLinejoin="round" strokeLinecap="round" points={buckets.slice(split).map((_, k) => point(split + k)).join(" ")} />}
+              {split < last && <polyline fill="none" stroke="var(--olive)" strokeWidth={2.5} strokeDasharray="4 5" strokeLinejoin="round" strokeLinecap="round" points={buckets.slice(split).map((_, k) => point(split + k)).join(" ")} />}
             </g>
           )}
           {buckets.map((b, i) => (
             <g key={b.key}>
-              <circle className="chart-punto" style={{ "--i": i } as React.CSSProperties} cx={x(i)} cy={y(total(b))} r={hover === i ? 5.5 : 4.5} fill={TOTAL} stroke="var(--surface)" strokeWidth={2} />
+              {i === todayIndex && <circle cx={x(i)} cy={y(total(b))} r={10} fill={TOTAL} fillOpacity={0.18} stroke={TOTAL} strokeOpacity={0.5} />}
+              <circle className="chart-punto" style={{ "--i": i } as React.CSSProperties} cx={x(i)} cy={y(total(b))} r={hover === i ? 5.5 : 4.5} fill={i > split ? "var(--olive)" : TOTAL} stroke="var(--surface)" strokeWidth={2} />
               {((showValues && total(b) > 0) || hover === i) && (
                 <text x={x(i)} y={y(total(b)) - 11} fontSize={11.5} fontWeight={600} textAnchor="middle" fill="var(--text)" stroke="var(--surface)" strokeWidth={3} strokeOpacity={0.7} paintOrder="stroke">{formatCompactCurrency(total(b))}</text>
               )}
@@ -185,7 +186,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
           ))}
         </svg>
         {hover !== null && buckets[hover] && (
-          <div role="status" className="pointer-events-none absolute top-2 rounded-[10px] border border-line bg-surface px-3 py-2 text-xs shadow-sm"
+          <div role="status" className="pointer-events-none absolute top-2 max-w-full rounded-[10px] border border-line bg-surface px-3 py-2 text-xs shadow-sm"
             style={{ left: `clamp(0px, calc(${(x(hover) / W) * 100}% - 8rem), calc(100% - 16rem))`, width: "16rem" }}>
             <p className="mb-1 font-semibold text-ink">{buckets[hover].label}{when(buckets[hover])}</p>
             {REAL_LAYERS.map((l) => (

@@ -167,12 +167,12 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
     <div className={`sala sala-pronostico space-y-4 ${mono.variable}`}>
       <SalaEfectos />
       {/* Título y periodo en una sola barra, que en PC se queda a la vista al recorrer los tableros. */}
-      <div className="sala-filtros flex flex-wrap items-center justify-between gap-3" data-solo-pc>
+      <div className="sala-cabecera sala-filtros flex flex-wrap items-center justify-between gap-3" data-solo-pc>
         <div className="flex items-center gap-3">
           <span className="sala-marca" aria-hidden />
           <div>
             <p className="sala-mono"><Tr>Sala de mando comercial</Tr></p>
-            <h1 className="text-xl font-medium"><Tr>Pronóstico</Tr> · {periodLabel(type, start, locale)}</h1>
+            <h1 className="text-xl font-medium"><Tr>Pronóstico</Tr><span className="sala-periodo"> · {periodLabel(type, start, locale)}</span></h1>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -194,7 +194,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
       </div>
       {error && <p className="error-text">{error.message}</p>}
 
-      <h2 className="sala-mono pt-1"><Tr>Pronóstico real · SAP</Tr></h2>
+      <h2 className="sala-mono sala-origen pt-1"><Tr>Pronóstico real · SAP</Tr></h2>
       {/* Lo real de SAP y su composición son las consultas pesadas: el resto de la página se muestra sin esperarlas. */}
       <Suspense key={`${type}/${start}`} fallback={<div className="skeleton h-[34rem] w-full" aria-busy="true" aria-label={t("Cargando el pronóstico real")} />}>
         <RealPart type={type} start={start} end={end} userId={user.id} seesAll={seesAll} locale={locale}
@@ -541,25 +541,35 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
   return (
     <>
       <section className="space-y-4" aria-label={t("Pronóstico con lo real de SAP")}>
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="sala-cierre grid gap-4">
           {/* El protagonista: con cuánto cierra el periodo frente a su meta, en el mismo medidor de Indicadores. */}
-          <div className="glass flex flex-col p-5 text-center">
+          <div className="glass sala-total flex min-w-0 flex-col p-5 text-center">
             <p className="eyebrow text-left"><Tr>Pronóstico con lo real de SAP</Tr>{!seesAll && <span className="badge ml-2 normal-case tracking-normal"><Tr>Lo tuyo</Tr></span>}</p>
             <div className="my-auto py-2">
-            {realQuota
-              ? <div className="mt-2"><Medidor pct={real.total / realQuota} elapsed={0} tone={real.total >= realQuota ? "var(--olive)" : "var(--amber)"} label={t("Pronóstico frente a la meta")} /></div>
-              : <p className="sala-mono"><Tr>Pronóstico del periodo</Tr></p>}
-            <p className={`kpi-value ${realQuota ? "-mt-2" : "mt-2"}`} data-testid="pronostico-real">{formatMillions(real.total).value}<span className="kpi-unit"><Tr>Millones COP</Tr></span></p>
-            <p className="mt-1 text-xs font-medium" style={realQuota ? { color: real.total >= realQuota ? "var(--olive)" : "var(--amber)" } : undefined}>
               {realQuota
-                ? <>{formatPercent((real.total / realQuota) * 100)} {t("de la meta de")} {formatCompactCurrency(realQuota)}{real.total < realQuota && <> · {t("faltan")} {formatCompactCurrency(realQuota - real.total)}</>}</>
-                : <span className="text-muted">{t(filtered ? "Con filtros: la meta es del total y no se compara" : "Sin meta definida")}</span>}
-            </p>
-            <p className="mx-auto mt-3 max-w-[52ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
+                ? <div className="mt-2"><Medidor pct={real.total / realQuota} elapsed={0} tone={real.total >= realQuota ? "var(--olive)" : "var(--amber)"} label={t("Pronóstico frente a la meta")} /></div>
+                : <p className="sala-mono"><Tr>Pronóstico del periodo</Tr></p>}
+              <p className={`kpi-value ${realQuota ? "-mt-2" : "mt-2"}`} data-testid="pronostico-real">{formatMillions(real.total).value}<span className="kpi-unit"><Tr>Millones COP</Tr></span></p>
+              <p className="mt-1 text-xs font-medium" style={realQuota ? { color: real.total >= realQuota ? "var(--olive)" : "var(--amber)" } : undefined}>
+                {realQuota
+                  ? <>{formatPercent((real.total / realQuota) * 100)} {t("de la meta de")} {formatCompactCurrency(realQuota)}{real.total < realQuota && <> · {t("faltan")} {formatCompactCurrency(realQuota - real.total)}</>}</>
+                  : <span className="text-muted">{t(filtered ? "Con filtros: la meta es del total y no se compara" : "Sin meta definida")}</span>}
+              </p>
             </div>
+            <p className="sala-nota mx-auto mt-3 max-w-[52ch] text-xs text-muted"><Tr>Lo ya facturado, más los pedidos y entregas que faltan por facturar, más las oportunidades abiertas, cada valor en la fecha en que se convierte en factura; y la proyección estadística de Canal Distribución y B2C.</Tr></p>
           </div>
 
-          <div className="glass min-w-0 p-5">
+          <div className="glass sala-trayectoria min-w-0 p-5">
+            <h2 className="card-title"><Tr>Cómo se llega al cierre</Tr></h2>
+            <div className="mt-3">
+              <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va en naranja y se reparte en los días hábiles que le quedan a cada mes.</Tr>
+            </p>
+          </div>
+
+          <div className="glass sala-composicion min-w-0 p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="card-title"><Tr>De qué está hecho el pronóstico</Tr></h2>
               <p className="text-xs text-muted"><Tr>De lo más seguro a lo menos</Tr></p>
@@ -574,7 +584,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
               </span>
               {realQuota ? <span className="absolute -top-1 h-7 w-0.5 rounded" style={{ left: `${Math.min(100, (realQuota / realScale) * 100)}%`, background: "var(--olive)", boxShadow: "0 0 6px var(--olive)" }} title={t("Meta")} /> : null}
             </div>
-            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {REAL_LAYERS.map((l) => (
                 <div key={l.key} className="sala-ficha">
                   <dt className="sala-mono flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: layerBackground(l) }} /><Tr>{l.label}</Tr></dt>
@@ -668,16 +678,6 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
           </details>
         )}
           </div>
-        </div>
-
-        <div className="glass p-5">
-          <h2 className="card-title"><Tr>Cómo se llega al cierre</Tr></h2>
-          <div className="mt-3">
-            <RealForecastChart days={realDays} today={realToday} quota={realQuota} mode={type === "month" ? "weeks" : "months"} />
-          </div>
-        <p className="mt-2 text-xs text-muted">
-          <Tr>En un mes, cada barra es lo acumulado al cierre de la semana; en trimestre y año, lo que se factura en cada mes. La línea es el total: continua hasta hoy y punteada en lo proyectado. Lo facturado después del último archivo de ventas se toma de las facturas de SAP. Lo que ya debía haberse facturado se cuenta hoy, salvo lo vencido hace más de 30 días, que va en «Atrasado por revisar». Los pedidos y entregas abiertos son todos los de SAP, sean o no cuentas del CRM. La proyección estadística va en naranja y se reparte en los días hábiles que le quedan a cada mes.</Tr>
-          </p>
         </div>
       </section>
 

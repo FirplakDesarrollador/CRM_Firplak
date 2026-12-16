@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useId } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -110,21 +110,30 @@ export function Medidor({ pct, elapsed, tone, label }: { pct: number; elapsed: n
   const lleno = Math.max(0, Math.min(1, pct));
   const [x0, y0] = punto(0), [x1, y1] = punto(1);
   const arco = `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${R} ${R} 0 1 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
-  const MARCAS = 44;
+  const MARCAS = 80;
+  const luz = useId();
   return (
     <svg className="sala-medidor" viewBox="0 0 240 168" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)} aria-label={label}>
+      <defs>
+        <linearGradient id={luz} x1="0" y1="1" x2="1" y2="0">
+          <stop stopColor="#348bc9" />
+          <stop offset="0.6" stopColor="#86d7ff" />
+          <stop offset="1" stopColor={tone} />
+        </linearGradient>
+      </defs>
+      <path className="sala-escala" d={arco} transform="translate(120 118) scale(.85) translate(-120 -118)" />
       {Array.from({ length: MARCAS + 1 }, (_, i) => {
         const f = i / MARCAS;
-        const [ax, ay] = punto(f, R + 13), [bx, by] = punto(f, R + (i % 11 === 0 ? 22 : 18));
+        const [ax, ay] = punto(f, R + 13), [bx, by] = punto(f, R + (i % 4 === 0 ? 22 : 17));
         return <line key={i} className="marca" data-on={f <= lleno && lleno > 0 ? "" : undefined} x1={ax.toFixed(1)} y1={ay.toFixed(1)} x2={bx.toFixed(1)} y2={by.toFixed(1)} />;
       })}
       <path className="pista" d={arco} />
-      {lleno > 0 && <path className="valor" d={arco} stroke={tone} strokeDasharray={`${(lleno * largo).toFixed(1)} 1000`} />}
+      {lleno > 0 && <path className="valor" d={arco} stroke={`url(#${luz})`} strokeDasharray={`${(lleno * largo).toFixed(1)} 1000`} />}
       {elapsed > 0 && elapsed < 1 && (() => {
         const [ax, ay] = punto(elapsed, R - 10), [bx, by] = punto(elapsed, R + 10);
         return <line className="ritmo" x1={ax.toFixed(1)} y1={ay.toFixed(1)} x2={bx.toFixed(1)} y2={by.toFixed(1)}><title>{`Ritmo esperado: ${formatPercent(elapsed * 100)}`}</title></line>;
       })()}
-      <text x={CX} y={CY + 4} textAnchor="middle" fontSize="38" fontWeight="300" fill="var(--heading)" className="num">{formatPercent(pct * 100)}</text>
+      <text x={CX} y={CY + 4} textAnchor="middle" fontSize="42" fontWeight="300" fill="var(--heading)" className="num">{formatPercent(pct * 100)}</text>
     </svg>
   );
 }
@@ -193,7 +202,7 @@ export async function Mision({ type, start, rows, userId, owner, market = null, 
   const status = !main ? null : pct >= 1 ? "Meta cumplida" : elapsed >= 1 ? "Meta no cumplida" : elapsed <= 0 ? "Aún no inicia" : pct >= elapsed - 0.0001 ? "A buen ritmo" : "Por debajo del ritmo esperado";
 
   return (
-    <section className="glass p-5" aria-label={t("Meta de ventas")}>
+    <section className="glass sala-mision min-w-0 p-5" aria-label={t("Meta de ventas")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="eyebrow">
           <Tr>{mine ? "Mi meta de ventas" : usdGoal ? "Meta del mercado internacional" : "Meta de ventas de la compañía"}</Tr>
@@ -222,7 +231,7 @@ export async function Mision({ type, start, rows, userId, owner, market = null, 
           </div>
         )}
         {hasSap && (
-          <div className="min-w-0 space-y-2.5" data-testid="ritmo-mes">
+          <div className="sala-ritmo min-w-0 space-y-2.5" data-testid="ritmo-mes">
             <p className="sala-mono"><Tr>Ritmo de</Tr> {monthName} · <Tr>facturación de SAP</Tr></p>
             <p className="sala-fila"><span className="text-sm text-ink-2"><Tr>Facturado en el mes</Tr></span><span className="num text-lg font-medium">{money(billed)}</span></p>
             <p className="sala-fila">
