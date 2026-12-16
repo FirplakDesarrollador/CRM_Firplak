@@ -396,6 +396,20 @@ test.describe("ventas reales de SAP", () => {
     await expect(admin.getByTestId("mapa-franja-top")).toContainText("Tolima Grande");
     await admin.getByTestId("filtro-mercado-nacional").click();
     await expect(admin.getByTestId("mapa-franja")).toContainText("Mercado internacional");
+    // «Reiniciar» devuelve el mapa a su inicio de un solo toque: sin zona, fuera de Colombia y sin filtro nacional.
+    await abrirMapa(admin);
+    await expect(mapa.getByTestId("mapa-reiniciar")).toHaveCount(0);
+    await expect(async () => {
+      await mapa.getByTestId("mapa-colombia").click();
+      await expect(mapa.getByRole("heading", { name: "Ventas facturadas por zona" })).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await mapa.getByTestId("mapa-zona").filter({ hasText: "Tolima Grande" }).click();
+    await expect(admin.getByTestId("filtro-mercado-nacional")).toBeVisible();
+    await mapa.getByTestId("mapa-reiniciar").click();
+    await expect(mapa.getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
+    await expect(admin.getByTestId("filtro-mercado-nacional")).toHaveCount(0);
+    await expect(mapa.getByTestId("mapa-reiniciar")).toHaveCount(0);
+    await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
     await expect(ventas.getByText(/facturas · 3 clientes/)).toBeVisible();
   });
 

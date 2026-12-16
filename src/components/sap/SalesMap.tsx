@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCompactUsd, formatCurrency, formatDate } from "@/lib/format";
@@ -172,18 +172,36 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
   const profileNow = profile && profile.key === placeKeyNow ? profile.data : null;
   const globePoints = useMemo(() => points.map((c) => ({ key: c.key, norm: c.norm, rank: c.rank, value: c.value, share: pct(c.value, total), lon: c.lon, lat: c.lat, span: c.span })), [points, total]);
 
+  // «Reiniciar»: lo mismo que «Volver a América» o soltar el país, más el acercamiento hecho a mano.
+  const [restarts, setRestarts] = useState(0);
+  const canRestart = Boolean(current || home);
+  const restart = () => {
+    setRestarts((n) => n + 1);
+    if (home) onHome(false);
+    else onSelect(null);
+  };
   return (
     <div className={`mapa-hud relative grid gap-x-5 gap-y-3 overflow-hidden rounded-2xl p-5 shadow-lg lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] ${focus ? "mapa-foco xl:grid-cols-[22rem_minmax(0,1fr)_22rem] xl:items-start" : ""}`}
       style={{ background: "radial-gradient(120% 90% at 30% 20%, #0f2a42 0%, #081420 55%, #04090f 100%)", color: "#d5e3ed" }}>
       {loading && <span className="mapa-cargando absolute inset-x-0 top-0 h-[2px]" aria-hidden />}
       <div className={`pointer-events-none relative z-10 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2 ${focus ? "xl:col-span-3" : ""}`}>
         <h3 className="text-base font-medium" style={{ color: C.text }}>{home ? <Tr>Ventas facturadas por zona</Tr> : <Tr>Ventas facturadas por país</Tr>}</h3>
-        <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: home ? C.home : C.line }}>{home ? <Tr>Mercado nacional</Tr> : <Tr>Mercado internacional</Tr>}</span>
+        <span className="flex items-center gap-3">
+          {/* Vuelve al inicio del mapa de una vez: sin país ni zona, fuera de Colombia y con el globo en su vista general. */}
+          {canRestart && (
+            <button type="button" onClick={restart} title={t("Volver al inicio del mapa")} data-testid="mapa-reiniciar"
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] tracking-wide transition-colors hover:bg-[rgba(127,208,255,0.16)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff]"
+              style={{ color: C.text, borderColor: "rgba(127,208,255,.35)", background: "rgba(127,208,255,.07)" }}>
+              <RotateCcw size={12} aria-hidden /> <Tr>Reiniciar</Tr>
+            </button>
+          )}
+          <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: home ? C.home : C.line }}>{home ? <Tr>Mercado nacional</Tr> : <Tr>Mercado internacional</Tr>}</span>
+        </span>
       </div>
       {/* En pantallas anchas el globo llena todo el panel (va detrás, a todo el ancho) y este hueco le guarda el sitio:
           a la izquierda en la vista general y en el centro, entre las dos fichas, cuando hay un país o una zona elegidos. */}
       <div className={`grid min-w-0 xl:h-[36rem] ${focus ? "xl:order-2" : ""}`}>
-        <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} focus={focus} />
+        <SalesGlobe points={globePoints} total={total} selected={selected} onSelect={pick} home={globeHome} focus={focus} restart={restarts} />
       </div>
 
       {/* En pantallas anchas las cifras van siempre en una ficha de vidrio: al acercar el globo, lo que pasa por detrás

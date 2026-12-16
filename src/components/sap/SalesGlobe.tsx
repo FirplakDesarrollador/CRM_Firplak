@@ -239,10 +239,12 @@ const shortest = (from: number, to: number) => from + ((((to - from) % 360) + 54
  * mece apenas; se detiene al acercar el cursor, y no se mueve si la persona pidió menos movimiento.
  * Con `home`, Colombia también se puede tocar: el globo se acerca y la muestra por zonas comerciales.
  */
-export function SalesGlobe({ points, total, selected, onSelect, home, focus = false }: {
+export function SalesGlobe({ points, total, selected, onSelect, home, focus = false, restart = 0 }: {
   points: GlobePoint[]; total: number; selected: string | null; onSelect: (key: string | null) => void; home?: GlobeHome;
   /** En pantallas anchas el globo llena todo el panel; con `focus` (hay un país o una zona elegidos) se corre al centro. */
   focus?: boolean;
+  /** Al cambiar, el globo suelta el acercamiento hecho a mano y vuelve a su vista general. */
+  restart?: number;
 }) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
@@ -295,6 +297,9 @@ export function SalesGlobe({ points, total, selected, onSelect, home, focus = fa
     lastTouch.current = performance.now();
   };
   const resetZoom = () => { manual.current = null; setHandZoom(null); lastTouch.current = -1e9; };
+  const [seenRestart, setSeenRestart] = useState(restart);
+  if (seenRestart !== restart) { setSeenRestart(restart); setHandZoom(null); }
+  useEffect(() => { manual.current = null; lastTouch.current = -1e9; }, [restart]);
   // La rueda acerca y aleja. Si la persona venía bajando por la página y el cursor pasa por el globo, la página sigue
   // su camino: solo acerca cuando el gesto empieza sobre el globo (o es un pellizco del trackpad, que llega con Ctrl).
   useEffect(() => {

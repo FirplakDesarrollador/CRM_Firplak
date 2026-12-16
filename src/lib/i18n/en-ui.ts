@@ -1788,6 +1788,8 @@ export const UI_EN: Record<string, string> = {
   "de la venta": "of sales",
   "De la venta": "Of sales",
   "Explorar el mapa": "Explore the map",
+  "Reiniciar": "Reset",
+  "Volver al inicio del mapa": "Back to the start of the map",
   "Contraer el mapa": "Collapse the map",
   "Colombia, en verde, es el mercado nacional: su porcentaje es sobre toda la venta; tócala para verla por zonas.": "Colombia, in green, is the domestic market: its percentage is of all sales; tap it to see it by zone.",
   "Ver por zonas": "View by zone",
