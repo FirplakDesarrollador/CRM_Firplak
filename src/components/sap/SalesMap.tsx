@@ -170,6 +170,9 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el lugar y los filtros entran por su texto
   }, [placeKeyNow]);
   const profileNow = profile && profile.key === placeKeyNow ? profile.data : null;
+  // La participación de cada cliente se calcula en la misma moneda en que se muestra su venta: con dólares a la
+  // vista, dividir los pesos daba otro porcentaje (cada factura lleva su propia TRM) que el del tablero de clientes.
+  const rowsUsd = inUsd && rows !== "loading" && rows.length > 0 && rows.every((r) => r.usd !== null && r.usd !== undefined);
   const globePoints = useMemo(() => points.map((c) => ({ key: c.key, norm: c.norm, rank: c.rank, value: c.value, share: pct(c.value, total), lon: c.lon, lat: c.lat, span: c.span })), [points, total]);
 
   // «Reiniciar»: lo mismo que «Volver a América» o soltar el país, más el acercamiento hecho a mano.
@@ -367,7 +370,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                     <span className="num text-[10px] opacity-70" style={{ color: C.line }}>{String(i + 1).padStart(2, "0")}</span>
                     <span className="truncate" style={{ color: "#d5e3ed" }} title={properName(groupName(r.names ?? []) || r.key)}>{properName(groupName(r.names ?? []) || r.key)}{r.branches > 1 && <span className="ml-2 text-[11px]" style={{ color: C.dim }}>{r.branches} {t("sucursales")}</span>}</span>
                     <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }} title={formatCurrency(r.amount)}>{inUsd && r.usd !== null ? formatCompactUsd(r.usd) : formatCompactCurrency(r.amount)}</span>
-                    <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{pct(r.amount, current.amount)}</span>
+                    <span className="num whitespace-nowrap text-right font-semibold" style={{ color: C.text }}>{rowsUsd ? pct(Number(r.usd), current.value) : pct(r.amount, current.amount)}</span>
                     {(() => { const b = basisOf(inUsd, r.amount, r.usd, r.prev, r.prev_usd); return <RowGrowth now={b.now} prev={b.prev} basis={basis} />; })()}
                   </li>
                 ))}
