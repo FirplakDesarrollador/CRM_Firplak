@@ -241,6 +241,11 @@ Fases 1 a 26 (ver la tabla de módulos del README) más los ajustes de noviembre
 
 ## 6. Pendientes
 
+### Velocidad y navegación (2026-12-16)
+- **Guardar el resultado del pronóstico (`forecast_real_bundle`): descartado por Luis el 2026-12-16** («no lo veo necesario, veo más grande el riesgo»). Tarda ≈ 1 s y no se guarda nunca, pero no bloquea Inicio (llega aparte) y siempre muestra el dato fresco. No volver a proponerlo salvo que Luis lo pida.
+- **Pestañas de la ficha y el gesto de volver** (observación de Luis, 2026-12-16): al cambiar de pestaña en una cuenta, oportunidad o prospecto, cada pestaña queda en el historial y el gesto de volver recorre las pestañas en vez de regresar a la lista como estaba filtrada. Luis ve las pestañas como navegación dentro del registro, no como pantallas nuevas. Propuesta: que las pestañas reemplacen la entrada del historial (`replace` en el enlace de `Tabs.tsx`). Pendiente de su visto bueno.
+- Sin causa identificada: episodio del 2026-12-16 a las 7:00 a. m. con consultas triviales de 2 a 8 s. Sin medir: el tramo entre el celular y el servidor.
+
 ### SAP por agente (en curso, 2026-11-14)
 - **Usuario técnico del agente creado en producción el 2026-11-14** (por SQL, con el visto bueno de Luis): perfil
   «Integración SAP», sin rol, sin correo enviado. Su contraseña se generó al azar en el Mac de Luis y quedó solo en el
