@@ -102,6 +102,11 @@ function projector(view: View, size: number, cx = size / 2, cy = size / 2) {
 type Part = { x: number; y: number; z: number; olive: boolean; a: number; d: number; w: number };
 /** La entrada del globo en un instante: opacidad de los contornos y de las marcas, y las partículas (si las hay). */
 type Intro = { t: number; coast: number; marks: number; parts: Part[] | null };
+// Paralelos y meridianos precalculados para que giren con el mapa.
+const graticule = [
+  ...Array.from({ length: 18 }, (_, i) => toVecs(Array.from({ length: 61 }, (_, j) => [i * 20, j * 3 - 90]).flat(), 1)),
+  ...Array.from({ length: 9 }, (_, i) => toVecs(Array.from({ length: 121 }, (_, j) => [j * 3, i * 20 - 80]).flat(), 1)),
+];
 const INTRO_SECONDS = 1.1;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const easeOut = (v: number) => 1 - Math.pow(1 - clamp01(v), 3);
@@ -137,11 +142,11 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
   // Atmósfera y esfera.
   if (view.k < 1.5) {
     const atm = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.12);
-    atm.addColorStop(0, `rgba(${C.glow},0)`); atm.addColorStop(0.5, `rgba(${C.glow},0.2)`); atm.addColorStop(1, `rgba(${C.glow},0)`);
+    atm.addColorStop(0, `rgba(${C.glow},0)`); atm.addColorStop(0.46, "rgba(51,157,255,0.52)"); atm.addColorStop(1, `rgba(${C.glow},0)`);
     ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2); ctx.fill();
   }
   const body = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.05, cx, cy, r);
-  body.addColorStop(0, "#1b4466"); body.addColorStop(0.55, "#0c2238"); body.addColorStop(1, "#050d16");
+  body.addColorStop(0, "#204568"); body.addColorStop(0.62, "#0f2a45"); body.addColorStop(0.94, "#061321"); body.addColorStop(1, "#24537b");
   ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
   const lines = (list: Vecs[], color: string, width: number) => {
@@ -158,12 +163,12 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
   };
   if (geo && (!intro || intro.coast > 0)) {
     if (intro) ctx.globalAlpha = intro.coast;
-    lines(geo.coasts, "rgba(150,205,240,0.8)", 0.85);
+    lines(graticule, "rgba(142,204,255,0.14)", 0.65);
+    lines(geo.coasts, "rgba(150,205,240,0.72)", 0.85);
     lines(geo.home, `rgba(${C.home},0.85)`, 0.9);
     ctx.globalAlpha = 1;
   }
-  // En el panel ancho el país elegido se enciende: contorno y relleno tenue. La tierra va solo con sus contornos, sin
-  // malla de puntos (pedido de Luis, 15 dic 2026).
+  // En escritorio se ilumina el contorno del país elegido.
   if (frame.wide && geo && (!intro || intro.coast > 0)) {
     if (lit && lit.mix > 0.01) {
       const v = lit.ring;
@@ -182,7 +187,7 @@ function drawGlobe(ctx: CanvasRenderingContext2D, size: number, view: View, geo:
     ctx.fillStyle = shade; ctx.fillRect(0, 0, w, tall0);
   }
   ctx.restore();
-  ctx.strokeStyle = `rgba(${C.glow},0.45)`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "rgba(179,229,255,0.78)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
   if (view.k < 1.3) {
     ctx.setLineDash([2, 5]); ctx.strokeStyle = `rgba(${C.glow},0.16)`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(cx, cy, r * 1.05, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([14, 40]); ctx.strokeStyle = `rgba(${C.glow},0.1)`; ctx.beginPath(); ctx.arc(cx, cy, r * 1.085, 0, Math.PI * 2); ctx.stroke();
@@ -371,7 +376,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home, focus = fa
           it.parts = lite ? null : [...sampleParts(geo.current.coasts, 4300, false), ...sampleParts(geo.current.home, 160, true)];
           it.state = "run"; it.t0 = now;
         }
-        const at = it.state === "run" ? (now - it.t0) / 1000 : 0;
+        const at = it.state === "run" ? (now - it.t0) / (px < 480 ? 650 : 1000) : 0;
         if (busy || at >= INTRO_SECONDS) {
           it.state = "done"; it.parts = null;
           setEntered(true);
@@ -570,7 +575,7 @@ export function SalesGlobe({ points, total, selected, onSelect, home, focus = fa
             <g key={region.key} aria-hidden="true">
               <circle cx={ax} cy={ay} r="2" fill="#f2f9ff" />
               <path d={`M${ax},${ay} L${ax + ox},${ay + oy} h${right ? 10 : -10}`} fill="none" stroke={`rgb(${C.home})`} strokeOpacity="0.75" strokeWidth="0.7" />
-              <text x={ax + ox + (right ? 15 : -15)} y={ay + oy + (narrow ? 4 : -2)} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={Math.max(11, 13 * s)} fontWeight="600"
+              <text x={ax + ox + (right ? 15 : -15)} y={ay + oy + (narrow ? 4 : -2)} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={Math.max(12, 14 * s)} fontWeight="600"
                 style={{ paintOrder: "stroke", stroke: "#06101a", strokeWidth: 3, strokeOpacity: 0.7 }}>{region.share}</text>
               {!narrow && <text x={ax + ox + (right ? 15 : -15)} y={ay + oy + 10} textAnchor={right ? "start" : "end"} fill={`rgb(${C.home})`} fontSize={Math.max(6.5, 7.5 * s)} letterSpacing="0.12em"
                 style={{ paintOrder: "stroke", stroke: "#06101a", strokeWidth: 3, strokeOpacity: 0.7 }}>{region.key.toUpperCase()}</text>}
@@ -591,8 +596,8 @@ export function SalesGlobe({ points, total, selected, onSelect, home, focus = fa
               {overview && (
                 <>
                   <path d={`M${hx},${hy} L${hx + ox},${hy + oy} h12`} fill="none" stroke={`rgb(${C.home})`} strokeOpacity="0.7" strokeWidth="0.7" />
-                  <text x={hx + ox + 18} y={hy + oy - 2} fill={`rgb(${C.home})`} fontSize={Math.max(11, 13 * s)} fontWeight="600">{home.share}</text>
-                  <text x={hx + ox + 18} y={hy + oy + 11} fill={`rgb(${C.home})`} fillOpacity="0.85" fontSize={Math.max(7, 7.5 * s)} letterSpacing="0.14em">COLOMBIA</text>
+                  <text x={hx + ox + 18} y={hy + oy - 2} fill={`rgb(${C.home})`} fontSize={Math.max(12, 14 * s)} fontWeight="600">{home.share}</text>
+                  <text x={hx + ox + 18} y={hy + oy + 11} fill={`rgb(${C.home})`} fillOpacity="0.85" fontSize={Math.max(9, 10 * s)} letterSpacing="0.14em">COLOMBIA</text>
                 </>
               )}
             </g>
@@ -625,8 +630,8 @@ export function SalesGlobe({ points, total, selected, onSelect, home, focus = fa
               {overview && (
                 <g aria-hidden="true">
                   <path d={`M${x},${y} L${lx},${ly} h${right ? 12 : -12}`} fill="none" stroke={`rgb(${C.glow})`} strokeOpacity="0.6" strokeWidth="0.7" />
-                  <text x={lx + (right ? 18 : -18)} y={ly - 2} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={Math.max(11, 13 * s)} fontWeight="600">{c.share}</text>
-                  <text x={lx + (right ? 18 : -18)} y={ly + 11} textAnchor={right ? "start" : "end"} fill={C.soft} fontSize={Math.max(7, 7.5 * s)} letterSpacing="0.14em">{c.key.toUpperCase()}</text>
+                  <text x={lx + (right ? 18 : -18)} y={ly - 2} textAnchor={right ? "start" : "end"} fill={C.text} fontSize={Math.max(12, 14 * s)} fontWeight="600">{c.share}</text>
+                  <text x={lx + (right ? 18 : -18)} y={ly + 11} textAnchor={right ? "start" : "end"} fill={C.soft} fontSize={Math.max(9, 10 * s)} letterSpacing="0.14em">{c.key.toUpperCase()}</text>
                 </g>
               )}
               {beside && (

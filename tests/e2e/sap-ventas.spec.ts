@@ -520,6 +520,35 @@ test.describe("ventas reales de SAP", () => {
     }).toPass({ timeout: 5000 });
   });
 
+  test("en el celular la barra de filtros va en un renglón y «Quitar filtros» queda siempre a la vista", async ({ browser }) => {
+    subirVentas();
+    const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce", viewport: { width: 390, height: 800 }, hasTouch: true })).newPage();
+    await admin.goto("/indicadores");
+    const ventas = admin.getByRole("region", { name: "Ventas reales (SAP)" });
+    for (const lista of ["Ventas facturadas por familia de productos", "Ventas facturadas por zona", "Ventas facturadas por asesor"]) {
+      await ventas.getByRole("list", { name: lista }).getByRole("button").first().click();
+    }
+    const barra = admin.locator(".sala-filtros[data-tablero]");
+    await expect(barra).toContainText("Viendo solo");
+    const quitar = barra.getByRole("button", { name: "Quitar filtros" });
+    const medidas = async () => barra.evaluate((el) => {
+      const b = el.getBoundingClientRect(), q = el.querySelector(".sala-quitar")!.getBoundingClientRect();
+      return { alto: b.height, desborda: el.scrollWidth > el.clientWidth, izq: q.left - b.left, altoQuitar: q.height };
+    });
+    // Un solo renglón que se desliza; «Quitar filtros» va primero, con área táctil de 44 px.
+    let m = await medidas();
+    expect(m.alto).toBeLessThan(60);
+    expect(m.desborda).toBe(true);
+    expect(m.izq).toBeLessThan(16);
+    expect(m.altoQuitar).toBeGreaterThanOrEqual(44);
+    // Al deslizar las etiquetas hasta el final, sigue en su sitio y sirve.
+    await barra.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    m = await medidas();
+    expect(m.izq).toBeLessThan(16);
+    await quitar.click();
+    await expect(ventas.getByText("Viendo solo")).toHaveCount(0);
+  });
+
   test("el periodo personalizado no se pierde al elegir primero una fecha final anterior al inicio", async ({ browser }) => {
     subirVentas();
     const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();

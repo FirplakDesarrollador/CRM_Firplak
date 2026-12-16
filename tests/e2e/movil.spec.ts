@@ -278,3 +278,22 @@ test("en el celular la etapa de la oportunidad se elige en una lista desplegable
   const ancho = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(ancho[0]).toBeLessThanOrEqual(ancho[1]);
 });
+
+test("la barra inferior es una píldora con una sola pestaña activa; con «Más» abierto solo «Más» queda activo", async ({ page }) => {
+  await page.goto("/cuentas");
+  const barra = page.locator("nav.dock");
+  await expect(barra).toBeVisible();
+  // Forma de píldora y pestañas con área táctil de al menos 44 px.
+  expect(parseFloat(await barra.evaluate((el) => getComputedStyle(el).borderTopLeftRadius))).toBeGreaterThan(100);
+  for (const alto of await barra.locator("li > a, li > button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(alto).toBeGreaterThanOrEqual(44);
+  const activas = barra.locator(".dock-active");
+  await expect(activas).toHaveCount(1);
+  await expect(activas).toContainText("Cuentas");
+  // «Más» abierto: la selección pasa a «Más» y Cuentas deja de verse activa; al cerrar, vuelve.
+  await barra.getByRole("button").last().click();
+  await expect(activas).toHaveCount(1);
+  await expect(activas).toContainText("Más");
+  await barra.getByRole("button").last().click();
+  await expect(activas).toContainText("Cuentas");
+});
+

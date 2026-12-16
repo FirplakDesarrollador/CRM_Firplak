@@ -185,7 +185,7 @@ export function RealForecastChart({ days, today, quota, mode }: { days: RealDay[
           ))}
         </svg>
         {hover !== null && buckets[hover] && (
-          <div role="status" className="pointer-events-none absolute top-2 rounded-[10px] border border-line bg-surface px-3 py-2 text-xs shadow-sm"
+          <div role="status" className="pointer-events-none absolute top-2 max-w-full rounded-[10px] border border-line bg-surface px-3 py-2 text-xs shadow-sm"
             style={{ left: `clamp(0px, calc(${(x(hover) / W) * 100}% - 8rem), calc(100% - 16rem))`, width: "16rem" }}>
             <p className="mb-1 font-semibold text-ink">{buckets[hover].label}{when(buckets[hover])}</p>
             {REAL_LAYERS.map((l) => (

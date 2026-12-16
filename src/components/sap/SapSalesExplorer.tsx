@@ -389,7 +389,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
               <button key={`${f.dimension}:${f.key}`} type="button" className="badge badge-info inline-flex items-center gap-1" onClick={() => toggle(f.dimension, f.key)}
                 aria-label={`${t("Quitar filtro")} ${f.label}`}>{f.label} <X size={12} aria-hidden /></button>
             ))}
-            <button type="button" className="link text-sm" onClick={clearAll}><Tr>Quitar filtros</Tr></button>
+            <button type="button" className="link sala-quitar text-sm" onClick={clearAll}><Tr>Quitar filtros</Tr></button>
           </>
         )}
       </div>
@@ -531,7 +531,7 @@ export function SapSalesExplorer({ initial, initialHealth = null, from, to, owne
               <span className="text-xs text-muted"><Tr>Últimos 7 días de cada mes</Tr></span>
             </div>
             <div className="p-4">
-              <p className="kpi-value"><span className="num">{Math.round(lateAll * 100)} %</span><span className="kpi-unit"><Tr>de la venta se factura en la última semana del mes</Tr></span></p>
+              <p className="kpi-value"><span className="num">{Math.round(lateAll * 100)} %</span><span className="kpi-unit max-w-full whitespace-normal leading-snug max-sm:mt-1 max-sm:ml-0 max-sm:block"><Tr>de la venta se factura en la última semana del mes</Tr></span></p>
               <ul className="mt-4 grid grid-cols-6 gap-x-1 gap-y-3" aria-label={t("Carga de fin de mes")}>
                 {closed.map((m) => {
                   const share = lateShare(m), heavy = share >= 0.4;

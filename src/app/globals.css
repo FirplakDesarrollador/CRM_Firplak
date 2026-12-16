@@ -252,7 +252,7 @@
   --glass-sheen: transparent;
 }
 
-/* Barra superior, módulos y dock: vidrio navy en claro y negro en oscuro. */
+/* Barra superior y módulos: vidrio navy en claro y negro en oscuro. */
 .shell-chrome {
   --bg: #000000;
   --surface: #0e1011; /* menús, diálogos y capas que deben tapar lo de abajo */
@@ -1124,24 +1124,12 @@ svg.lucide {
   background: linear-gradient(160deg, rgba(164, 182, 90, 0.5), rgba(95, 114, 41, 0.42));
 }
 /* Módulos: sin íconos, para que todos quepan desde 1280. Por debajo se desplazan, con barra fina y borde difuminado. */
-/* En tema oscuro, la barra y el dock pasan de navy a negro. */
+/* En tema oscuro, la barra pasa de navy a negro. */
 :root[data-theme="dark"] .shell-chrome {
   --surface: #0e1011;
 }
 :root[data-theme="dark"] .shell-chrome.shell-bar {
   background: rgba(0, 0, 0, 0.84);
-}
-:root[data-theme="dark"] .dock {
-  --dock-a: rgba(22, 24, 26, 0.2);
-  --dock-b: rgba(8, 9, 10, 0.3);
-  --dock-luz: 0.74;
-  --dock-tinta: rgba(255, 255, 255, 0.94);
-  --dock-halo: 0 1px 2px rgba(5, 13, 21, 0.55), 0 0 8px rgba(5, 13, 21, 0.3);
-  --dock-borde: rgba(255, 255, 255, 0.3);
-}
-:root[data-theme="dark"][data-glass="clear"] .dock {
-  --dock-a: rgba(22, 24, 26, 0.06);
-  --dock-b: rgba(8, 9, 10, 0.14);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .shell-chrome {
@@ -1149,18 +1137,6 @@ svg.lucide {
   }
   :root:not([data-theme="light"]) .shell-chrome.shell-bar {
     background: rgba(0, 0, 0, 0.84);
-  }
-  :root:not([data-theme="light"]) .dock {
-    --dock-a: rgba(22, 24, 26, 0.2);
-    --dock-b: rgba(8, 9, 10, 0.3);
-    --dock-luz: 0.74;
-    --dock-tinta: rgba(255, 255, 255, 0.94);
-    --dock-halo: 0 1px 2px rgba(5, 13, 21, 0.55), 0 0 8px rgba(5, 13, 21, 0.3);
-    --dock-borde: rgba(255, 255, 255, 0.3);
-  }
-  :root:not([data-theme="light"])[data-glass="clear"] .dock {
-    --dock-a: rgba(22, 24, 26, 0.06);
-    --dock-b: rgba(8, 9, 10, 0.14);
   }
 }
 
@@ -1171,11 +1147,7 @@ svg.lucide {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root[data-glass="solid"] .shell-chrome.shell-bar,
-:root[data-glass="solid"] .dock {
-  --dock-tinta: rgba(255, 255, 255, 0.94);
-  --dock-halo: none;
-  --dock-borde: rgba(255, 255, 255, 0.22);
+:root[data-glass="solid"] .shell-chrome.shell-bar {
   background: var(--surface);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -1229,88 +1201,112 @@ svg.lucide {
   display: block;
 }
 
-/* Dock flotante del celular. */
-/* Vidrio líquido: deja ver, difuminado, lo que pasa por debajo. El tinte navy se conserva para que los
-   nombres en claro se lean sobre cualquier contenido. Sigue la preferencia de vidrio: «Medio» (por defecto),
-   «Transparente» (más abierto y con menos desenfoque) y «Sólido» (sin transparencia, más abajo). */
+/* La barra móvil hereda la paleta de la página, incluida la sala de mando.
+   El margen inferior deja libre la línea de inicio y los botones fijos de los formularios. */
 .dock {
-  --dock-a: rgba(255, 255, 255, 0.34);
-  --dock-b: rgba(255, 255, 255, 0.18);
-  --dock-blur: 16px;
-  --dock-luz: 1.03;
-  --dock-tinta: #172c40;
-  --dock-halo: 0 0 6px rgba(255, 255, 255, 0.9), 0 0 2px rgba(255, 255, 255, 0.8);
-  --dock-borde: rgba(255, 255, 255, 0.7);
-  /* Tres capas: el brillo de arriba, el reflejo que cruza el vidrio y el tinte. */
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0) 60%),
-    radial-gradient(120% 90% at 12% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%),
-    linear-gradient(170deg, var(--dock-a), var(--dock-b));
-  border: 1px solid var(--dock-borde);
-  border-radius: 24px;
+  --dock-blur: 12px;
+  --dock-tint: 48%;
+  --dock-selection: color-mix(in srgb, var(--text) 9%, transparent);
+  --dock-height: 4rem;
+  --dock-extra: clamp(0.25rem, 10vw - 2rem, 0.75rem);
+  inset-inline: max(min(5vw, 1.25rem), env(safe-area-inset-left), env(safe-area-inset-right));
+  bottom: max(0.5rem, calc(env(safe-area-inset-bottom, 0px) - 0.5rem));
+  max-width: 30rem;
+  margin-inline: auto;
+  padding: 0.25rem;
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 999px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 0 14px rgba(255, 255, 255, 0.07),
-    0 16px 32px -14px rgba(5, 13, 21, 0.5),
-    0 2px 6px rgba(5, 13, 21, 0.14);
-  /* El fondo se oscurece con el filtro y no con pintura: así sigue viéndose lo que pasa por debajo. */
-  -webkit-backdrop-filter: blur(var(--dock-blur)) saturate(190%) brightness(var(--dock-luz));
-  backdrop-filter: blur(var(--dock-blur)) saturate(190%) brightness(var(--dock-luz));
-  transition: transform 0.34s var(--ease), opacity 0.26s var(--ease);
+    inset 0 0 0 1px var(--border),
+    inset 0 1px 1px var(--glass-sheen),
+    0 0.25rem 1rem color-mix(in srgb, var(--ink-900) 7%, transparent);
+  transition: transform 0.26s var(--ease), opacity 0.2s var(--ease);
+}
+/* El fondo oscuro de la sala aporta el tinte azul de la barra de iOS. */
+:root:where(:has(.sala)):not([data-glass="solid"]) .dock {
+  --dock-material: var(--navy-600);
+  --dock-selection: color-mix(in srgb, var(--bg) 52%, transparent);
 }
 :root[data-glass="clear"] .dock {
-  --dock-a: rgba(255, 255, 255, 0.16);
-  --dock-b: rgba(255, 255, 255, 0.07);
-  --dock-blur: 8px;
+  --dock-blur: 9px;
+  --dock-tint: 32%;
 }
-/* Sobre vidrio, los módulos inactivos van casi blancos: el gris de la barra opaca se perdía sobre páginas claras. */
-.dock .text-muted {
-  color: var(--dock-tinta);
-  text-shadow: var(--dock-halo);
+:root[data-glass="minimal"]:not(:has(.sala)) .dock {
+  --dock-tint: 68%;
 }
-/* Al bajar por la página la barra se va por debajo; al subir, vuelve. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:not([data-glass="solid"]) .dock {
+    background: color-mix(in srgb, var(--dock-material, var(--surface)) var(--dock-tint), transparent);
+    -webkit-backdrop-filter: blur(var(--dock-blur)) saturate(155%);
+    backdrop-filter: blur(var(--dock-blur)) saturate(155%);
+  }
+}
 .dock[data-oculta="true"] {
-  transform: translateY(calc(100% + 1.5rem));
+  transform: translateY(calc(100% + env(safe-area-inset-bottom, 0px) + 1.5rem));
   opacity: 0;
   pointer-events: none;
 }
-/* El módulo en el que se está: todo el bloque (ícono y nombre) con un tinte, no solo el ícono. Decisiones de Luis sobre
-   maquetas (13 nov 2026): en claro la barra es navy y el tinte es blanco (el oliva translúcido se veía apagado sobre el
-   azul); en oscuro la barra es casi negra y el tinte es oliva. */
-.dock li > .dock-active {
-  height: calc(3.5rem - 10px);
-  margin: 5px 4px;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 16px 12px 16px 12px;
-  background: rgba(255, 255, 255, 0.5);
-  box-shadow: 0 1px 4px rgba(23, 44, 64, 0.14);
-  color: #172c40;
+.dock ul {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  isolation: isolate;
+}
+.dock li > :is(a, button) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  width: 100%;
+  height: calc(var(--dock-height) - 0.5rem);
+  border-radius: 999px;
+  color: inherit;
+  font-size: min(0.68rem, 3vw);
+  line-height: 1.1;
   font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease, transform 0.18s var(--ease);
 }
-/* En «Sólido» la barra sigue siendo navy: el módulo activo vuelve al tinte blanco sobre azul. */
-:root[data-glass="solid"] .dock li > .dock-active {
-  border-color: rgba(255, 255, 255, 0.42);
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: none;
-  color: #ffffff;
+.dock li > :is(a, button):active {
+  transform: scale(0.94);
 }
-:root[data-theme="dark"] .dock li > .dock-active {
-  border-color: rgba(183, 196, 127, 0.5);
-  background: rgba(164, 182, 90, 0.16);
-  box-shadow: none;
-  color: #cdd89a;
+.dock svg {
+  width: 1.625rem;
+  height: 1.625rem;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .dock li > .dock-active {
-    border-color: rgba(183, 196, 127, 0.5);
-    background: rgba(164, 182, 90, 0.16);
-    box-shadow: none;
-    color: #cdd89a;
+.dock li > .dock-active {
+  color: var(--accent);
+  background: var(--dock-selection);
+}
+
+/* Una sola selección móvil, también si el rol tiene menos de cinco accesos.
+   Sin :has() queda el fondo individual de la pestaña activa. */
+@supports selector(:has(*)) {
+  .dock ul { padding-inline: calc(var(--dock-extra) / 2); }
+  .dock li > .dock-active { background: transparent; }
+  .dock ul:has(li:nth-child(2) > .dock-active) { --dock-pos: 1; }
+  .dock ul:has(li:nth-child(3) > .dock-active) { --dock-pos: 2; }
+  .dock ul:has(li:nth-child(4) > .dock-active) { --dock-pos: 3; }
+  .dock ul:has(li:nth-child(5) > .dock-active) { --dock-pos: 4; }
+  /* El indicador gana margen a ambos lados del texto y permanece dentro de la barra en los extremos. */
+  .dock ul::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    left: 0;
+    width: calc((100% - var(--dock-extra)) / var(--dock-count) + var(--dock-extra));
+    border-radius: 999px;
+    background: var(--dock-selection);
+    transform: translateX(calc((100% - var(--dock-extra)) * var(--dock-pos, 0)));
+    opacity: 0;
+    transition: transform 0.26s var(--ease), opacity 0.15s ease;
   }
-}
-.dock li > button.dock-active {
-  width: calc(100% - 8px);
+  .dock ul:has(.dock-active)::before { opacity: 1; }
 }
 
 @keyframes glass-preview-deriva {
@@ -1357,22 +1353,16 @@ svg.lucide {
   .glass,
   .glass-preview-card,
   .kanban-column,
-  .dock,
   .shell-chrome.shell-bar {
     background: var(--surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .dock {
-    --dock-tinta: rgba(255, 255, 255, 0.94);
-    --dock-halo: none;
-    --dock-borde: rgba(255, 255, 255, 0.22);
-  }
-  .dock li > .dock-active {
-    border-color: rgba(255, 255, 255, 0.42);
-    background: rgba(255, 255, 255, 0.16);
-    box-shadow: none;
-    color: #ffffff;
+  :root:not([data-glass="solid"]) .dock {
+    --dock-selection: color-mix(in srgb, var(--text) 12%, transparent);
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -1701,38 +1691,29 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .mapa-cargando { animation: none; background-size: 100% 100%; opacity: 0.6; }
 }
 
-/* Los marcos de instrumento (tableros de ventas, fichas de telemetría y fichas del mapa) ya no marcan las esquinas:
-   Luis las quitó el 15 dic 2026 porque cargaban la pantalla. Queda la variable, vacía, para quienes la pintan. */
-.sala .glass::after, .sala .card::after, .sala-ficha, .mapa-ficha {
-  --marco: none;
-}
-/* Fichas a los lados del globo cuando hay un país o una zona elegidos (solo en pantallas anchas): vidrio oscuro con
-   las cuatro esquinas marcadas en luz. */
+/* Fichas de vidrio oscuro a ambos lados del globo en escritorio. */
 @media (min-width: 1280px) {
   .mapa-ficha {
-    --esq: #7fd0ff;
-    align-self: start;
+    align-self: center;
     max-height: 36rem;
     overflow-y: auto;
     padding: 1.1rem 1.15rem 1rem;
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(111, 180, 224, 0.2);
+    border: 1px solid rgba(156, 214, 255, 0.28);
     border-radius: 14px;
-    background:
-      var(--marco),
-      linear-gradient(160deg, rgba(14, 40, 64, 0.62), rgba(5, 16, 28, 0.74));
+    background: linear-gradient(160deg, rgba(14, 40, 64, 0.62), rgba(5, 16, 28, 0.74));
     box-shadow: inset 0 0 50px rgba(127, 208, 255, 0.04);
-    animation: mapa-ficha-entra 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: mapa-ficha-entra 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
-  .mapa-ficha-oliva { --esq: #c5d59a; border-color: rgba(197, 213, 154, 0.24); }
+  .mapa-ficha-oliva { border-color: rgba(197, 213, 154, 0.24); }
   aside.mapa-ficha { animation-name: mapa-ficha-entra-der; }
   /* Vista general (sin país ni zona elegidos): la ficha ocupa su columna completa y crece con la lista. */
-  .mapa-ficha-general { max-height: none; overflow: visible; animation-name: mapa-ficha-entra-der; }
+  .mapa-ficha-general { align-self: start; max-height: none; overflow: visible; animation-name: mapa-ficha-entra-der; }
 }
 /* En pantallas más anchas las fichas ganan ancho: caben el nombre del cliente, su valor, participación y crecimiento. */
 @media (min-width: 1400px) {
-  .mapa-foco { grid-template-columns: 25rem minmax(0, 1fr) 25rem; }
+  .mapa-foco { grid-template-columns: min(28%, 25rem) minmax(0, 1fr) min(28%, 25rem); }
 }
 @keyframes mapa-ficha-entra { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes mapa-ficha-entra-der { from { opacity: 0; transform: translateX(24px); } }
@@ -1855,20 +1836,8 @@ tr[data-peek] > td { background: var(--brand-soft); }
 /* La barra, el dock y los logos, como en el tema oscuro. */
 :root:has(.sala) .shell-chrome { --surface: #0b1622; }
 :root:has(.sala) .shell-chrome.shell-bar { background: rgba(2, 7, 12, 0.84); }
-:root:has(.sala) .dock {
-  --dock-a: rgba(22, 24, 26, 0.2);
-  --dock-b: rgba(8, 9, 10, 0.3);
-  --dock-luz: 0.74;
-  --dock-tinta: rgba(255, 255, 255, 0.94);
-  --dock-halo: 0 1px 2px rgba(5, 13, 21, 0.55), 0 0 8px rgba(5, 13, 21, 0.3);
-  --dock-borde: rgba(255, 255, 255, 0.3);
-}
-:root:has(.sala) .dock li > .dock-active {
-  border-color: rgba(183, 196, 127, 0.5);
-  background: rgba(164, 182, 90, 0.16);
-  box-shadow: none;
-  color: #cdd89a;
-}
+:root:has(.sala) .brand-backdrop-logo { opacity: 0.085; }
+:root:has(.sala) .fondo-animado { opacity: 0.45; }
 :root:has(.sala) .logo-on-light { display: none; }
 :root:has(.sala) .logo-on-dark { display: block; }
 
@@ -1917,7 +1886,7 @@ tr[data-peek] > td { background: var(--brand-soft); }
 /* Marco de instrumento: su propio radio y un brillo frío hacia adentro, solo en los paneles de primer nivel. Las
    esquinas marcadas y la malla de puntos del fondo se quitaron (Luis, 15 dic 2026): cargaban la pantalla. */
 .sala .glass,
-.sala .card { --esq: rgba(127, 208, 255, 0.85); border-radius: 14px; box-shadow: var(--glass-shadow, none), inset 0 0 46px rgba(127, 208, 255, 0.045); }
+.sala .card { border-radius: 14px; box-shadow: var(--glass-shadow, none), inset 0 0 46px rgba(127, 208, 255, 0.045); }
 .sala .glass:hover { border-radius: 14px; }
 .sala .glass::after,
 .sala .card::after {
@@ -1942,13 +1911,13 @@ tr[data-peek] > td { background: var(--brand-soft); }
    transformación, así que las cifras se leen derechas. Solo en pantallas de escritorio. */
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   .sala .glass,
-  .sala .card { animation: sala-aterriza 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .sala .card { animation: sala-aterriza 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
   .sala :nth-child(even) > .glass, .sala :nth-child(even) > .card,
   .sala .glass:nth-child(even), .sala .card:nth-child(even) { animation-name: sala-aterriza-der; animation-delay: 0.08s; }
   .sala .glass .glass, .sala .card .card, .sala .glass .card, .sala .card .glass { animation: none; }
 }
-@keyframes sala-aterriza { from { opacity: 0; transform: perspective(1100px) translate3d(-18px, 26px, -90px) rotateX(13deg) rotateY(11deg); } }
-@keyframes sala-aterriza-der { from { opacity: 0; transform: perspective(1100px) translate3d(18px, 26px, -90px) rotateX(13deg) rotateY(-11deg); } }
+@keyframes sala-aterriza { from { opacity: 0; transform: perspective(1100px) translate3d(-8px, 10px, -24px) rotateX(4deg) rotateY(3deg); } }
+@keyframes sala-aterriza-der { from { opacity: 0; transform: perspective(1100px) translate3d(8px, 10px, -24px) rotateX(4deg) rotateY(-3deg); } }
 
 /* Píldoras de estado de la cabecera. */
 .sala-pill {
@@ -2060,16 +2029,12 @@ tr[data-peek] > td { background: var(--brand-soft); }
   gap: 0.25rem;
   min-width: 0;
   padding: 0.85rem 0.95rem;
-  --esq: rgba(127, 208, 255, 0.7);
-  --el: 9px;
   border-radius: 14px;
   border: 1px solid var(--border);
-  background:
-    var(--marco),
-    var(--surface-2);
+  background: var(--surface-2);
 }
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
-  .sala-ficha { animation: sala-aterriza 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .sala-ficha { animation: sala-aterriza 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
   .sala-ficha:nth-child(even) { animation-name: sala-aterriza-der; animation-delay: 0.08s; }
   .glass .sala-ficha, .card .sala-ficha { animation: none; }
 }
@@ -2093,6 +2058,74 @@ tr[data-peek] > td { background: var(--brand-soft); }
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
+/* Fondo del globo y fichas de país. */
+.mapa-hud {
+  background:
+    radial-gradient(ellipse at 48% 45%, #1129417a, transparent 68%),
+    radial-gradient(1px 1px at 12% 32%, #bde7ff9c, transparent) 0 0 / 83px 121px,
+    radial-gradient(1px 1px at 70% 62%, #a4ceffb3, transparent) 0 0 / 159px 107px,
+    radial-gradient(1.3px 1.3px at 55% 22%, #a4ceff73, transparent) 0 0 / 197px 183px,
+    linear-gradient(160deg, #081625, #040b14);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.mapa-ficha h4 { letter-spacing: -0.02em; }
+@media (max-width: 767px) {
+  .sala-periodo { display: block; margin-top: 0.15rem; font-size: 0.94rem; font-weight: 400; color: var(--text-2); }
+  .sala-cabecera .sala-marca { height: 2rem; width: 2rem; flex: none; }
+  .sala-cabecera > div:last-child { width: 100%; gap: 0.4rem; }
+  .sala-cabecera :is(select, input) {
+    flex: 1 1 8rem;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.75rem;
+    padding-inline: 0.65rem 1.65rem;
+    text-overflow: ellipsis;
+  }
+  .sala-filtros .segmented + div { gap: 0.25rem; }
+  .sala-filtros .segmented ~ div:last-child { width: 100%; }
+  .sala-filtros .btn { padding-inline: 0.6rem; min-height: 2.6rem; }
+  .sala-cabecera .segmented { flex: 1 0 auto; }
+  .sala-cabecera .segmented .btn { flex: 1; padding-inline: 0.45rem; }
+  .sala-resumen .glass { overflow-wrap: anywhere; }
+  .sala .mapa-hud { padding: 1rem; }
+  .mapa-hud .mapa-ficha > button { min-height: 2.75rem; }
+  .mapa-hud .mapa-ficha [aria-live] { padding: 0.75rem; margin-top: 0.25rem; }
+  .mapa-hud .mapa-ficha dl { column-gap: 1rem; margin-top: 0.5rem; }
+  .mapa-hud .mapa-ficha dl dt { letter-spacing: 0.03em; }
+  .mapa-hud .mapa-ficha h4 { font-size: 1.25rem; }
+  .sala .mapa-hud { row-gap: 0.4rem; }
+  /* Mantener el encabezado del globo debajo de la franja de selección. */
+  .sala-filtros[data-tablero] { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; white-space: nowrap; }
+  .sala-filtros[data-tablero] > * { flex: none; }
+  /* «Quitar filtros» va primero y se queda fijo: las etiquetas se deslizan por detrás y la salida siempre se ve. */
+  .sala-filtros[data-tablero] > .sala-quitar {
+    order: -1;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-height: 2.75rem;
+    margin-block: -0.5rem;
+    margin-left: -0.75rem;
+    margin-right: 0.5rem;
+    padding-inline: 0.75rem 0.6rem;
+    border-radius: 1rem 0 0 1rem;
+    background: rgb(8, 18, 28);
+    box-shadow: 10px 0 12px -6px rgb(8, 18, 28);
+  }
+  .sala-filtros[data-tablero] ~ section:has(.mapa-hud) { padding-top: 3rem; }
+}
+@media (max-width: 360px) {
+  .sala-filtros .segmented + div { flex: 1; }
+  .sala-filtros .segmented + div .btn:not(.btn-icon) { flex: 1; }
+  .sala-cabecera select { font-size: 0.79rem; }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .sala .sala-medidor .valor { animation-duration: 0.56s; }
+  .sala .sala-traza { animation-duration: 0.62s; }
+  .sala-ritmo, .sala-resumen, .sala-composicion { animation: sala-aparece 0.32s ease-out 0.08s backwards; }
+}
+@keyframes sala-aparece { from { opacity: 0.3; transform: translateY(5px); } }
+
 /* Gráficas de Pronóstico: las columnas suben como las de Indicadores y las líneas llevan su luz. */
 @media (prefers-reduced-motion: no-preference) {
   .chart-pila { transform-box: fill-box; transform-origin: bottom; animation: chart-sube 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 45ms) backwards; }
@@ -2147,10 +2180,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .sala-cielo { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; opacity: 0.7; }
 @media (prefers-reduced-motion: no-preference) {
   .sala-vivo { animation: sala-late 2.4s ease-in-out infinite; }
-  .sala-medidor .valor { animation: sala-arco 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .sala-medidor .valor { animation: sala-arco 0.72s cubic-bezier(0.2, 0.7, 0.2, 1) 90ms backwards; }
   .sala-aro .valor { animation: sala-arco 1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   /* La línea de las fichas se descubre de izquierda a derecha con un recorte, no con guiones: así siempre queda continua. */
-  .sala-traza { animation: sala-descubre 1.1s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+  .sala-traza { animation: sala-descubre 0.75s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
   /* Tableros de Pronóstico: las capas de cada fila avanzan desde la izquierda, una fila tras otra, y la rueda se
      descubre girando desde las 12. En el celular entran todas a la vez, sin escalonar. */
   .sala-avanza { transform-origin: left; animation: chart-avanza 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 45ms) backwards; }
@@ -2232,10 +2265,9 @@ tr[data-peek] > td { background: var(--brand-soft); }
   border-radius: var(--radius);
   box-shadow: var(--glass-shadow);
 }
-/* La barra y el dock dejan sus colores propios (navy) y toman los del tema. */
+/* La barra deja sus colores propios (navy) y toma los del tema. */
 :root[data-glass="minimal"]:not(:has(.sala)) header.shell-chrome,
-:root[data-glass="minimal"]:not(:has(.sala)) nav.shell-chrome,
-:root[data-glass="minimal"]:not(:has(.sala)) .dock.shell-chrome {
+:root[data-glass="minimal"]:not(:has(.sala)) nav.shell-chrome {
   --bg: inherit;
   --surface: inherit;
   --surface-2: inherit;
@@ -2314,22 +2346,6 @@ tr[data-peek] > td { background: var(--brand-soft); }
 @media (prefers-color-scheme: dark) {
   :root[data-glass="minimal"]:not(:has(.sala)):not([data-theme="light"]) header.shell-chrome .logo-on-light { display: none; }
   :root[data-glass="minimal"]:not(:has(.sala)):not([data-theme="light"]) header.shell-chrome .logo-on-dark { display: block; }
-}
-:root[data-glass="minimal"]:not(:has(.sala)) .dock {
-  --dock-tinta: var(--text-2);
-  --dock-halo: none;
-  --dock-borde: var(--border);
-  background: color-mix(in srgb, var(--barra-min) 86%, transparent);
-  box-shadow: var(--shadow-md);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-}
-:root[data-glass="minimal"]:not(:has(.sala)) .dock li > .dock-active {
-  border-color: transparent;
-  border-radius: 14px;
-  background: var(--surface-3);
-  box-shadow: none;
-  color: var(--heading);
 }
 /* App instalada en iPhone: la franja de la hora toma el color de la barra clara. */
 @media (display-mode: standalone) {

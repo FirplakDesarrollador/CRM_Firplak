@@ -222,7 +222,7 @@ export async function Mision({ type, start, rows, userId, owner, market = null, 
           </div>
         )}
         {hasSap && (
-          <div className="min-w-0 space-y-2.5" data-testid="ritmo-mes">
+          <div className="sala-ritmo min-w-0 space-y-2.5" data-testid="ritmo-mes">
             <p className="sala-mono"><Tr>Ritmo de</Tr> {monthName} · <Tr>facturación de SAP</Tr></p>
             <p className="sala-fila"><span className="text-sm text-ink-2"><Tr>Facturado en el mes</Tr></span><span className="num text-lg font-medium">{money(billed)}</span></p>
             <p className="sala-fila">

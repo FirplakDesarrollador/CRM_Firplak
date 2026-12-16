@@ -406,7 +406,7 @@ La silueta recurrente es la A de la marca Firplak: dos trazos diagonales con un 
 
 ## Components
 
-Los controles son directos y táctiles; el vidrio y el movimiento quedan en las tarjetas y el fondo. Los íconos son Lucide con trazo de 1.5.
+Los controles son directos y táctiles; el vidrio y el movimiento quedan en las tarjetas y el fondo. Los íconos son Lucide con trazo de 1.5; la única excepción es la barra del celular, que dibuja sus cinco símbolos para poder rellenarlos cuando están activos.
 
 ### Buttons
 - **Shape:** esquinas de 14 px, alto de 2.25rem. La versión pequeña mide 1.9rem con esquinas de 11 px.
@@ -435,7 +435,7 @@ Los controles son directos y táctiles; el vidrio y el movimiento quedan en las 
 ### Navigation
 - **Barra y módulos:** vidrio del cromo con blur de 26 px, buscador central y botón «Nuevo» en oliva. Las pestañas son píldoras de texto; la activa se llena con un degradado oliva, y siempre queda a la vista aunque los módulos se desplacen.
 - **Dentro de un registro:** las mismas píldoras, con tinte oliva suave y línea interior.
-- **Móvil:** dock flotante a 12 px de los bordes, con esquinas de 24 px, íconos de 20 px y etiquetas de 0.68rem. Es navy en claro y casi negro en oscuro. El módulo activo lleva todo el bloque (ícono y nombre) con un tinte de 16 %, borde y texto en seminegrita, con esquinas asimétricas de 16/12 px: **blanco en claro** (sobre el navy el oliva translúcido se veía apagado) y **oliva con texto #cdd89a en oscuro**; antes solo se marcaba el ícono (decisiones de Luis sobre maquetas, 13 nov 2026). «Más» abre una hoja opaca con una grilla de tres columnas.
+- **Móvil:** barra flotante con forma de píldora, al estilo de las pestañas de iOS (aprobada por Luis el 16 dic 2026 sobre la propuesta de Codex; reemplaza la del 13 nov 2026). Vidrio con el color de la página (azul de la sala en Indicadores y Pronóstico), alto de 4rem, íconos de 26 px y etiquetas de 0.68rem. La pestaña activa se marca con una sola selección redondeada que se desliza de una pestaña a otra, su ícono se rellena y toma el acento; al tocar, la pestaña baja a 0.94. Con «Más» abierto solo «Más» queda activo. Se aparta al bajar por la página y vuelve al subir. Los tokens `dock-*` del encabezado describen la barra anterior. Pendiente aparte: pestañas nativas de UIKit para la app de iPhone (rama `codex/diseno-visual`, requiere Xcode).
 
 ### Tablas
 - **Style:** texto de 0.86rem, encabezado fijo de 0.76rem en color atenuado, líneas finas entre filas y tinte oliva al pasar el cursor.

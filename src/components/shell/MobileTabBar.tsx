@@ -3,10 +3,53 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { X } from "lucide-react";
 import { OBJECT_ICONS } from "@/components/ui/icons";
 import { useT } from "@/lib/i18n/client";
 import type { NavItem } from "./nav";
+
+// Símbolos de la barra móvil. El relleno de la pestaña activa deja visibles los recortes.
+const tabSymbols: Record<string, (active: boolean) => React.ReactNode> = {
+  home: (active) => (
+    <>
+      <path d="M1.5 10.5 11 2.7a1.6 1.6 0 0 1 2 0l9.5 7.8" />
+      <path fill={active ? "currentColor" : "none"} d="M4 8.5v11A1.5 1.5 0 0 0 5.5 21H9v-7h6v7h3.5a1.5 1.5 0 0 0 1.5-1.5v-11L12 2z" />
+    </>
+  ),
+  accounts: (active) => (
+    <>
+      <path d="M3 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17H3ZM15 7h5a1 1 0 0 1 1 1v13h-6" />
+      <path fill="currentColor" stroke="none" fillRule="evenodd"
+        d={`${active ? "M3 3h12v4h6v14H3Z" : ""} M6 6h2v2H6z M10 6h2v2h-2z M6 11h2v2H6z M10 11h2v2h-2z M6 16h2v2H6z M10 16h2v2h-2z M17 11h2v2h-2z M17 16h2v2h-2z`} />
+    </>
+  ),
+  opportunities: (active) => (
+    <path fill={active ? "currentColor" : "none"} d="M3.5 3.5H7v17H3.5A2 2 0 0 1 1.5 18.5v-13a2 2 0 0 1 2-2Z M10 3.5h4v17h-4z M17 3.5h3.5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H17z" />
+  ),
+  activities: () => (
+    <>
+      <rect x="2.5" y="2.5" width="19" height="19" rx="3" />
+      <path d="M3 8h18" />
+      <path fill="currentColor" stroke="none" d="M3 5q0-2 2-2h14q2 0 2 2v3H3z M6 11h2v2H6z M11 11h2v2h-2z M16 11h2v2h-2z M6 16h2v2H6z M11 16h2v2h-2z M16 16h2v2h-2z" />
+    </>
+  ),
+  more: (active) => (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path fill="currentColor" stroke="none" fillRule="evenodd"
+        d={`${active ? "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z" : ""} M5.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z M10.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z M15.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z`} />
+    </>
+  ),
+};
+
+function TabIcon({ name, active }: { name: string; active: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {tabSymbols[name]?.(active)}
+    </svg>
+  );
+}
 
 // Accesos fijos de la barra inferior en el celular; el resto queda en «Más».
 const PRIMARY = ["/inicio", "/cuentas", "/oportunidades", "/actividades"];
@@ -43,6 +86,7 @@ export function MobileTabBar({ items }: { items: NavItem[] }) {
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   // Con «Más» abierto, o con el foco del teclado dentro (no el de un toque), la barra no se esconde.
   const [focused, setFocused] = useState(false);
+  const moreSelected = open || rest.some((i) => isActive(i.href));
   const hidden = useHiddenOnScrollDown(open || focused);
 
   return (
@@ -74,17 +118,17 @@ export function MobileTabBar({ items }: { items: NavItem[] }) {
       )}
       <nav aria-label={t("Navegación principal")} data-oculta={hidden ? "true" : undefined}
         onFocus={(e) => setFocused(e.target.matches(":focus-visible"))} onBlur={() => setFocused(false)}
-        className="shell-chrome dock fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-50 md:hidden">
-        <ul className="grid grid-cols-5">
+        className="dock fixed z-50 md:hidden">
+        <ul style={{ "--dock-count": primary.length + 1 } as React.CSSProperties}>
           {primary.map((item) => {
-            const Icon = OBJECT_ICONS[item.icon];
             const href = HREFS[item.href] ?? item.href;
             const active = isActive(item.href);
+            const selected = active && !open;
             return (
               <li key={item.href}>
                 <Link href={href} aria-current={active ? "page" : undefined} onClick={() => setOpen(false)}
-                  className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[0.68rem] no-underline ${active ? "dock-active" : "text-muted"}`}>
-                  {Icon && <Icon size={20} />}
+                  className={selected ? "dock-active" : undefined}>
+                  <TabIcon name={item.icon} active={selected} />
                   <span>{LABELS[item.href] ? t(LABELS[item.href]) : item.label}</span>
                 </Link>
               </li>
@@ -92,8 +136,8 @@ export function MobileTabBar({ items }: { items: NavItem[] }) {
           })}
           <li>
             <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-              className={`flex h-14 w-full flex-col items-center justify-center gap-0.5 text-[0.68rem] ${open || rest.some((i) => isActive(i.href)) ? "dock-active" : "text-muted"}`}>
-              <Menu size={20} />
+              className={moreSelected ? "dock-active" : undefined}>
+              <TabIcon name="more" active={moreSelected} />
               <span>{t("Más")}</span>
             </button>
           </li>

@@ -167,7 +167,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
     <div className={`sala sala-pronostico space-y-4 ${mono.variable}`}>
       <SalaEfectos />
       {/* Título y periodo en una sola barra, que en PC se queda a la vista al recorrer los tableros. */}
-      <div className="sala-filtros flex flex-wrap items-center justify-between gap-3" data-solo-pc>
+      <div className="sala-cabecera sala-filtros flex flex-wrap items-center justify-between gap-3" data-solo-pc>
         <div className="flex items-center gap-3">
           <span className="sala-marca" aria-hidden />
           <div>
@@ -559,7 +559,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
             </div>
           </div>
 
-          <div className="glass min-w-0 p-5">
+          <div className="glass sala-composicion min-w-0 p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="card-title"><Tr>De qué está hecho el pronóstico</Tr></h2>
               <p className="text-xs text-muted"><Tr>De lo más seguro a lo menos</Tr></p>

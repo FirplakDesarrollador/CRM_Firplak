@@ -14,7 +14,7 @@ import type { SalesGroup } from "./SapSalesTop";
 
 // Panel tipo centro de control, siempre oscuro (en tema claro y oscuro): navy de la app con líneas de luz azul y el
 // origen en oliva. Los colores son propios del panel, no del tema.
-export const C = { line: "#6fb4e0", glow: "#7fd0ff", text: "#f2f9ff", soft: "#9cbbd0", dim: "#7f97aa", home: "#c5d59a", up: "#9fe0b0", down: "#ffb4a8" };
+export const C = { line: "#8bd9ff", glow: "#89d8ff", text: "#f2f9ff", soft: "#afcce0", dim: "#a2b9ca", home: "#c5d59a", up: "#9fe0b0", down: "#ffb4a8" };
 
 export const norm = (name: string) => {
   const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\./g, "").toLowerCase().trim().replace(/\s+/g, " ");
@@ -151,7 +151,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
     share: pct(nationalTotal, allZones), active: home, regions, selected: currentZone?.key ?? null,
     onEnter: () => onHome(true), onSelect: onZone,
   } : undefined;
-  const label = "text-[10px] uppercase tracking-[0.18em]";
+  const label = "text-[11px] uppercase tracking-[0.12em]";
   // Con un país o una zona elegidos, en pantallas anchas el globo queda en el centro y las cifras en dos fichas a
   // los lados: a la izquierda la venta y los clientes, a la derecha la tendencia y las familias. En pantallas
   // angostas todo sigue como antes (la ficha de la derecha no se muestra).
@@ -185,7 +185,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
   };
   return (
     <div className={`mapa-hud relative grid gap-x-5 gap-y-3 overflow-hidden rounded-2xl p-5 shadow-lg lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] ${focus ? "mapa-foco xl:grid-cols-[22rem_minmax(0,1fr)_22rem] xl:items-start" : ""}`}
-      style={{ background: "radial-gradient(120% 90% at 30% 20%, #0f2a42 0%, #081420 55%, #04090f 100%)", color: "#d5e3ed" }}>
+      style={{ color: "#d5e3ed" }}>
       {loading && <span className="mapa-cargando absolute inset-x-0 top-0 h-[2px]" aria-hidden />}
       <div className={`pointer-events-none relative z-10 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:col-span-2 ${focus ? "xl:col-span-3" : ""}`}>
         <h3 className="text-base font-medium" style={{ color: C.text }}>{home ? <Tr>Ventas facturadas por zona</Tr> : <Tr>Ventas facturadas por país</Tr>}</h3>
@@ -198,7 +198,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               <RotateCcw size={12} aria-hidden /> <Tr>Reiniciar</Tr>
             </button>
           )}
-          <span className="text-[10px] uppercase tracking-[0.18em]" style={{ color: home ? C.home : C.line }}>{home ? <Tr>Mercado nacional</Tr> : <Tr>Mercado internacional</Tr>}</span>
+          <span className="text-[11px] uppercase tracking-[0.12em]" style={{ color: home ? C.home : C.line }}>{home ? <Tr>Mercado nacional</Tr> : <Tr>Mercado internacional</Tr>}</span>
         </span>
       </div>
       {/* En pantallas anchas el globo llena todo el panel (va detrás, a todo el ancho) y este hueco le guarda el sitio:
@@ -221,11 +221,11 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                 <p className="num mt-1 text-4xl font-light" style={{ color: C.text }} data-testid="mapa-total-nacional">{formatCurrency(Math.round(nationalTotal))}</p>
                 <dl className="my-4 flex flex-wrap gap-x-7 gap-y-2 border-b pb-4" style={{ borderColor: "rgba(197,213,154,.2)" }}>
                   {[[String(national.length), t(national.length === 1 ? "Zona" : "Zonas")], [pct(nationalTotal, allZones) || "—", t("De la venta del periodo")]].map(([v, l]) => (
-                    <div key={l}><dd className="num text-xl" style={{ color: C.text }}>{v}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{l}</dt></div>
+                    <div key={l}><dd className="num text-xl" style={{ color: C.text }}>{v}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}>{l}</dt></div>
                   ))}
                   {nationalGrowth && (
                     <div title={basis}><dd className="num text-xl" style={{ color: nationalGrowth.up ? C.up : C.down }}>{nationalGrowth.text}</dd>
-                      <dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>
+                      <dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>
                   )}
                 </dl>
                 <ul aria-label={t("Ventas facturadas por zona")} className="max-h-[26rem] overflow-y-auto pr-1">
@@ -246,7 +246,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                     </li>
                   ))}
                 </ul>
-                <p className="mt-3 text-[11px] leading-relaxed" style={{ color: C.dim }}>
+                <p className="mt-3 text-xs leading-relaxed" style={{ color: C.dim }}>
                   <Tr>Cada zona se pinta más intensa cuanto más pesa en la venta nacional; el porcentaje es su participación en ella. Elige una zona para ver sus principales clientes.</Tr>{" "}
                   <Tr>En constructores la zona es la de la ciudad de entrega, así que un mismo cliente puede vender en varias zonas.</Tr>
                 </p>
@@ -257,10 +257,10 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                   <p className={label} style={{ color: C.home }}><Tr>Zona seleccionada</Tr></p>
                   <h4 className="text-2xl" style={{ color: C.text }}>{properName(currentZone.key)}</h4>
                   <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
-                    <div className="xl:w-full"><dd className="num text-xl xl:text-[2.1rem] xl:font-light xl:leading-tight" style={{ color: C.text }}>{formatCurrency(Math.round(currentZone.amount))}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt></div>
-                    <div><dd className="num text-xl" style={{ color: C.text }} data-testid="mapa-zona-participacion">{pct(currentZone.amount, nationalTotal)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>De la venta nacional</Tr></dt></div>
-                    <div><dd className="num text-xl" style={{ color: C.text }}>{currentZone.customers}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{t(currentZone.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
-                    {zoneGrowth && <div title={basis}><dd className="num text-xl" style={{ color: zoneGrowth.up ? C.up : C.down }}>{zoneGrowth.text}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>}
+                    <div className="xl:w-full"><dd className="num text-xl xl:text-[2.1rem] xl:font-light xl:leading-tight" style={{ color: C.text }}>{formatCurrency(Math.round(currentZone.amount))}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt></div>
+                    <div><dd className="num text-xl" style={{ color: C.text }} data-testid="mapa-zona-participacion">{pct(currentZone.amount, nationalTotal)}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>De la venta nacional</Tr></dt></div>
+                    <div><dd className="num text-xl" style={{ color: C.text }}>{currentZone.customers}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}>{t(currentZone.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
+                    {zoneGrowth && <div title={basis}><dd className="num text-xl" style={{ color: zoneGrowth.up ? C.up : C.down }}>{zoneGrowth.text}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>}
                   </dl>
                 </div>
                 <p className={`mt-5 ${label}`} style={{ color: C.home }}><Tr>Principales clientes</Tr></p>
@@ -283,7 +283,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
           </>
         ) : !current ? (
           <>
-            <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Ventas del periodo</Tr></p>
+            <p className="text-[11px] uppercase tracking-[0.12em]" style={{ color: C.line }}><Tr>Ventas del periodo</Tr></p>
             <p className="num mt-1 text-4xl font-light" style={{ color: C.text }} data-testid="mapa-total">{exact(marketValue)}</p>
             {inUsd
               ? <p className="num text-xs" style={{ color: C.soft }}>{formatCompactCurrency(Number(intl?.amount ?? 0))} COP · <Tr>en dólares con la TRM del día de cada factura</Tr></p>
@@ -291,12 +291,12 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
             <dl className="my-4 flex flex-wrap gap-x-7 gap-y-2 border-b pb-4" style={{ borderColor: "rgba(111,180,224,.18)" }}>
               {[[String(items.length), t(items.length === 1 ? "País" : "Países")], [String(customers), t(customers === 1 ? "Cliente" : "Clientes")],
                 [pct(Number(intl?.amount ?? 0), grandTotal) || "—", t("De la venta del periodo")]].map(([v, l]) => (
-                <div key={l}><dd className="num text-xl" style={{ color: C.text }}>{v}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{l}</dt></div>
+                <div key={l}><dd className="num text-xl" style={{ color: C.text }}>{v}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}>{l}</dt></div>
               ))}
               {marketGrowth && (
                 <div title={basis} data-testid="mapa-crecimiento">
                   <dd className="num text-xl" style={{ color: marketGrowth.up ? C.up : C.down }}>{marketGrowth.text}</dd>
-                  <dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt>
+                  <dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt>
                 </div>
               )}
             </dl>
@@ -306,7 +306,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                 style={{ background: "rgba(197,213,154,.07)", borderColor: "rgba(197,213,154,.3)" }} title={formatCurrency(nationalTotal)}>
                 <span className="min-w-0">
                   <span className="block truncate font-medium" style={{ color: C.text }}>Colombia</span>
-                  <span className="block text-[10px] uppercase tracking-[0.14em]" style={{ color: C.home }}><Tr>Ver por zonas</Tr></span>
+                  <span className="block text-[11px] uppercase tracking-[0.09em]" style={{ color: C.home }}><Tr>Ver por zonas</Tr></span>
                 </span>
                 <span className="num whitespace-nowrap text-right" style={{ color: "#d5e3ed" }}>{formatCompactCurrency(nationalTotal)}</span>
                 <span className="text-right">
@@ -320,7 +320,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               {points.map((c) => (
                 <li key={c.key}>
                   <button type="button" onClick={() => pick(c.key)}
-                    className="grid w-full grid-cols-[1.4rem_minmax(0,1fr)_auto_2.6rem_3.1rem] items-center gap-2.5 rounded-md border-b px-1 py-1.5 text-left text-[13px] hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff] sm:grid-cols-[1.4rem_minmax(0,9rem)_minmax(1rem,1fr)_auto_2.6rem_3.1rem]"
+                    className="grid min-h-11 w-full grid-cols-[1.2rem_minmax(0,1fr)_auto_2.6rem_3.1rem] items-center gap-1.5 rounded-md border-b px-1 py-1.5 text-left text-sm sm:gap-2.5 xl:min-h-9 hover:bg-white/5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7fd0ff] sm:grid-cols-[1.4rem_minmax(0,9rem)_minmax(1rem,1fr)_auto_2.6rem_3.1rem]"
                     style={{ borderColor: "rgba(111,180,224,.08)" }} title={formatCurrency(c.amount)} aria-pressed={selected === c.key} data-testid="mapa-pais">
                     <span className="num text-[10px] opacity-70" style={{ color: C.line }}>{String(c.rank + 1).padStart(2, "0")}</span>
                     <span className="truncate" style={{ color: "#d5e3ed" }}>{c.key}</span>
@@ -335,7 +335,7 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-[11px] leading-relaxed" style={{ color: C.dim }}>
+            <p className="mt-3 text-xs leading-relaxed" style={{ color: C.dim }}>
               <Tr>Cada punto es un país donde vendemos; su tamaño y el porcentaje son su participación en la venta internacional.</Tr>{" "}
               <Tr>El último porcentaje de cada país es su crecimiento frente al periodo de comparación.</Tr>{" "}
               <Tr>Arrastra el globo para girarlo y usa la rueda del mouse, o pellizca, para acercarte; elige un país para ver sus principales clientes.</Tr>
@@ -348,20 +348,20 @@ export function SalesMap({ items, intl, grandTotal, usdFrom, basis, from, to, ow
               <ChevronLeft size={14} aria-hidden /> <Tr>Volver a América</Tr>
             </button>
             <div className="mt-3 rounded-xl border p-4 xl:border-0! xl:bg-transparent! xl:p-0!" style={{ background: "rgba(111,180,224,.07)", borderColor: "rgba(111,180,224,.22)" }} aria-live="polite">
-              <p className="text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>País seleccionado</Tr></p>
+              <p className="text-[11px] uppercase tracking-[0.12em]" style={{ color: C.line }}><Tr>País seleccionado</Tr></p>
               <h4 className="text-2xl" style={{ color: C.text }}>{current.key}</h4>
               <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
-                <div className="xl:w-full"><dd className="num text-xl xl:text-[2.1rem] xl:font-light xl:leading-tight" style={{ color: C.text }} title={formatCurrency(current.amount)} data-testid="mapa-pais-venta">{exact(current.value)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt>
+                <div className="xl:w-full"><dd className="num text-xl xl:text-[2.1rem] xl:font-light xl:leading-tight" style={{ color: C.text }} title={formatCurrency(current.amount)} data-testid="mapa-pais-venta">{exact(current.value)}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>Ventas del periodo</Tr></dt>
                   {inUsd && <dd className="num text-[11px] xl:text-xs" style={{ color: C.dim }}>{formatCompactCurrency(current.amount)} COP</dd>}</div>
-                <div><dd className="num text-xl" style={{ color: C.text }}>{pct(current.value, total)}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Participación</Tr></dt></div>
-                <div><dd className="num text-xl" style={{ color: C.text }}>{current.customers}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}>{t(current.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
+                <div><dd className="num text-xl" style={{ color: C.text }}>{pct(current.value, total)}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>Participación</Tr></dt></div>
+                <div><dd className="num text-xl" style={{ color: C.text }}>{current.customers}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}>{t(current.customers === 1 ? "Cliente" : "Clientes")}</dt></div>
                 {(() => { const g = growth(current.growthNow, current.growthPrev); return g ? (
-                  <div title={basis}><dd className="num text-xl" style={{ color: g.up ? C.up : C.down }}>{g.text}</dd><dt className="text-[10px] uppercase tracking-[0.14em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>
+                  <div title={basis}><dd className="num text-xl" style={{ color: g.up ? C.up : C.down }}>{g.text}</dd><dt className="text-[11px] uppercase tracking-[0.09em]" style={{ color: C.soft }}><Tr>Crecimiento</Tr></dt></div>
                 ) : null; })()}
               </dl>
               {current.lon === null && <p className="mt-2 text-[11px]" style={{ color: C.dim }}><Tr>Este país todavía no está ubicado en el globo.</Tr></p>}
             </div>
-            <p className="mt-5 text-[10px] uppercase tracking-[0.18em]" style={{ color: C.line }}><Tr>Principales clientes</Tr></p>
+            <p className="mt-5 text-[11px] uppercase tracking-[0.12em]" style={{ color: C.line }}><Tr>Principales clientes</Tr></p>
             {rows === "loading" ? <p className="py-3 text-xs" style={{ color: C.dim }}><Tr>Cargando…</Tr></p> : (
               <ul aria-label={`${t("Principales clientes")} · ${current.key}`}>
                 {rows.length === 0 && <li className="py-3 text-xs" style={{ color: C.dim }}><Tr>Sin ventas en el periodo.</Tr></li>}
@@ -395,7 +395,7 @@ function PlaceProfile({ data, usd, olive, basis }: { data: SalesPlaceProfile | n
   const locale = useLocale();
   const tone = olive ? C.home : C.glow;
   const money = usd ? formatCompactUsd : formatCompactCurrency;
-  const label = "text-[10px] uppercase tracking-[0.18em]";
+  const label = "text-[11px] uppercase tracking-[0.12em]";
   if (!data) return <p className="py-3 text-xs" style={{ color: C.dim }}><Tr>Cargando…</Tr></p>;
   // La tendencia va en dólares solo si cada mes con venta tiene TRM (en estos 12 meses y en los del año anterior); si no, en pesos.
   const trendUsd = usd && data.months.every((m) => (m.amount <= 0 || m.usd > 0) && (m.prev <= 0 || m.prev_usd > 0));
