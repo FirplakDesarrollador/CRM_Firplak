@@ -5,6 +5,7 @@ import { Check, Trophy, XCircle } from "lucide-react";
 import { moveOpportunityStage } from "@/lib/records/actions";
 import type { StageRow } from "@/lib/records/data";
 import { LossDialog } from "./LossDialog";
+import { PhaseSheet } from "@/components/records/PhaseSheet";
 
 import { Tr } from "@/components/ui/Tr";
 import { useValueLabel } from "@/lib/i18n/client";
@@ -39,16 +40,16 @@ export function StagePath({ opportunityId, stages, currentStageId, canEdit, loss
   return (
     <div className="border-t border-line px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        {/* En el celular la ruta horizontal no cabe junto a «Marcar ganada» y «Marcar perdida» (quedaba una sola etapa a
-            la vista): la etapa se elige en una lista desplegable. Desde sm, la ruta de siempre. */}
-        <div className="basis-full sm:hidden">
-          <label className="label" htmlFor={`etapa-${opportunityId}`}><Tr>Etapa</Tr></label>
-          <select id={`etapa-${opportunityId}`} className="select" value={closed ? "" : stageId} disabled={!canEdit || pending}
-            onChange={(e) => { if (e.target.value && e.target.value !== stageId) move(e.target.value); }}>
-            {closed && <option value="">{current ? valueLabel(current.name) : "—"}</option>}
-            {open.map((s) => <option key={s.id} value={s.id}>{valueLabel(s.name)} · {s.probability}%</option>)}
-          </select>
-        </div>
+        {/* En el celular la ruta horizontal no cabe junto a «Marcar ganada» y «Marcar perdida»: una fila con la etapa
+            actual que abre todas las etapas abiertas, con su probabilidad, en una hoja. Desde sm, la ruta de siempre. */}
+        <PhaseSheet className="basis-full sm:hidden" title="Etapa" current={stageId} readOnly={!canEdit} busy={pending}
+          currentLabel={current ? valueLabel(current.name) : undefined}
+          tone={current?.category === "lost" ? "danger" : current?.category === "won" ? "success" : undefined}
+          onPick={(id) => move(id)}
+          phases={open.map((s, i) => ({
+            key: s.id, label: valueLabel(s.name), hint: `${s.probability}%`,
+            done: (!closed && i < currentIndex) || (closed && current?.category === "won"),
+          }))} />
         <ol className="hidden min-w-0 flex-1 overflow-x-auto rounded-full bg-surface-3 p-1 sm:flex" aria-label="Etapas">
           {open.map((s, i) => {
             const isCurrent = s.id === stageId;

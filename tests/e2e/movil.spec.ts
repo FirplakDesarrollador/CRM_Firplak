@@ -263,26 +263,32 @@ test("en el celular la etapa de la oportunidad se elige en una lista desplegable
   await page.locator("main").getByRole("button", { name: /^Guardar/ }).click();
   await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}/);
 
-  // La ruta horizontal no se muestra: en su lugar hay una lista con todas las etapas abiertas y su probabilidad.
+  // La ruta horizontal no se muestra: una fila con la etapa actual abre todas las etapas abiertas, con su probabilidad, en una hoja.
   await expect(page.getByRole("list", { name: "Etapas" })).toBeHidden();
-  const etapa = page.locator('select[id^="etapa-"]');
-  await expect(etapa).toBeVisible();
-  const opciones = await etapa.locator("option").allTextContents();
-  expect(opciones.length).toBeGreaterThan(2);
-  expect(opciones.every((o) => /· \d+%$/.test(o))).toBe(true);
+  const fila = page.getByTestId("fase-movil").getByRole("button", { name: /^Etapa/ });
+  await expect(fila).toBeVisible();
   // «Marcar ganada» y «Marcar perdida» caben completas debajo.
   for (const boton of ["Marcar ganada", "Marcar perdida"]) await expect(page.getByRole("button", { name: boton })).toBeInViewport();
+  await fila.click();
+  const hoja = page.getByRole("dialog", { name: "Etapa" });
+  await expect(hoja).toBeVisible();
+  const opciones = hoja.getByRole("button");
+  expect(await opciones.count()).toBeGreaterThan(2);
+  for (const texto of await opciones.allTextContents()) expect(texto).toMatch(/\d+%/);
+  await expect(hoja.locator("[aria-current]")).toHaveCount(1);
+  expect((await opciones.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
-  // Elegir otra etapa la mueve, y sigue ahí al recargar.
-  const destino = opciones[2];
+  // Elegir otra etapa la mueve, cierra la hoja y sigue ahí al recargar.
+  const destino = (await opciones.nth(2).locator(".fase-nombre").textContent())!;
   await Promise.all([
     page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/oportunidades/")),
-    etapa.selectOption({ label: destino }),
+    opciones.nth(2).click(),
   ]);
+  await expect(hoja).toBeHidden();
   await expect(page.locator(".error-text")).toHaveCount(0);
-  await expect(page.locator('select[id^="etapa-"] option:checked')).toHaveText(destino);
+  await expect(fila.locator(".fase-valor")).toHaveText(destino);
   await page.reload();
-  await expect(page.locator('select[id^="etapa-"] option:checked')).toHaveText(destino);
+  await expect(fila.locator(".fase-valor")).toHaveText(destino);
   const ancho = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(ancho[0]).toBeLessThanOrEqual(ancho[1]);
 });
@@ -572,3 +578,29 @@ test("al abrir una ficha sale su silueta de carga, y al cambiar de pestaña dent
   expect(await vista()).toBe(false);
 });
 
+
+test("cotización en celular: el estado es una fila que abre los pasos en una hoja; elegir uno lo cambia", async ({ page }) => {
+  await page.goto("/cotizaciones?q=COT-1004");
+  await page.locator("a[href^='/cotizaciones/']").filter({ hasText: "COT-1004", visible: true }).first().click();
+  await expect(page).toHaveURL(/\/cotizaciones\/[0-9a-f-]{36}/);
+
+  // La ruta horizontal de computador no aparece ni hay desborde lateral.
+  await expect(page.getByRole("list", { name: "Estado" })).toBeHidden();
+  const fila = page.getByTestId("fase-movil").getByRole("button", { name: /^Estado/ });
+  await expect(fila).toBeVisible();
+  const antes = (await fila.locator(".fase-valor").textContent())!;
+  await fila.click();
+  const hoja = page.getByRole("dialog", { name: "Estado" });
+  await expect(hoja).toBeVisible();
+  await expect(hoja.getByRole("button")).toHaveCount(7);
+  await expect(hoja.locator("[aria-current]")).toContainText(antes);
+  await expect(hoja.locator("[aria-current]")).toBeDisabled();
+
+  const destino = antes === "En revisión" ? "Borrador" : "En revisión";
+  await hoja.getByRole("button", { name: destino }).click();
+  await expect(hoja).toBeHidden();
+  await expect(fila.locator(".fase-valor")).toHaveText(destino);
+  await expect(page.locator(".error-text")).toHaveCount(0);
+  const ancho = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  expect(ancho[0]).toBeLessThanOrEqual(ancho[1]);
+});

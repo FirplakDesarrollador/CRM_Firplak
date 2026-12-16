@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { setStatus } from "@/lib/records/phase2-actions";
 
 import { useValueLabel } from "@/lib/i18n/client";
+import { PhaseSheet } from "./PhaseSheet";
 import { useConfirm, type ConfirmRequest } from "@/components/ui/ConfirmDialog";
 /**
  * Estados con consecuencias que no se deshacen con otro clic: antes de cambiar, se confirma diciendo qué pasa.
@@ -60,10 +61,27 @@ export function StatusPath({ object, id, options, current, canEdit, negative = [
   const [notice, setNotice] = useState<string | null>(null);
   const index = options.indexOf(value);
   const [dialog, ask] = useConfirm();
+  const pick = async (option: string) => {
+    const consequence = CONSEQUENCES[object]?.[option];
+    if (consequence && !(await ask(consequence))) return;
+    start(async () => {
+      setError(null);
+      setNotice(null);
+      setValue(option);
+      const res = await setStatus(object, id, option);
+      if (res.message) (res.ok ? setNotice : setError)(res.message);
+    });
+  };
 
   return (
-    <div className="border-t border-line px-5 py-3">
-      <ol className="flex overflow-x-auto rounded-full bg-surface-3 p-1" aria-label="Estado">
+    <div className="border-t border-line px-5 py-3 max-md:px-3 max-md:py-1.5">
+      {/* En el celular los pasos no caben en fila: una fila con el estado actual que abre la lista en una hoja. */}
+      <PhaseSheet className="md:hidden" title="Estado" current={value} readOnly={!canEdit} busy={pending} onPick={pick}
+        phases={options.map((option, i) => ({
+          key: option, label: valueLabel(option), danger: negative.includes(option),
+          done: i < index && !negative.includes(value),
+        }))} />
+      <ol className="hidden overflow-x-auto rounded-full bg-surface-3 p-1 md:flex" aria-label="Estado">
         {options.map((option, i) => {
           const isCurrent = option === value;
           const done = i < index && !negative.includes(value);
@@ -73,17 +91,7 @@ export function StatusPath({ object, id, options, current, canEdit, negative = [
               <button
                 type="button"
                 disabled={!canEdit || pending || isCurrent}
-                onClick={async () => {
-                  const consequence = CONSEQUENCES[object]?.[option];
-                  if (consequence && !(await ask(consequence))) return;
-                  start(async () => {
-                    setError(null);
-                    setNotice(null);
-                    setValue(option);
-                    const res = await setStatus(object, id, option);
-                    if (res.message) (res.ok ? setNotice : setError)(res.message);
-                  });
-                }}
+                onClick={() => pick(option)}
                 className={`flex h-8 w-full items-center justify-center gap-1 truncate rounded-full px-3 text-xs font-medium transition ${
                   bad
                     ? "bg-danger text-[var(--cream-50)]"
