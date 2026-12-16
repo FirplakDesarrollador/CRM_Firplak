@@ -50,6 +50,7 @@ export default async function ContactDetailPage({ params, searchParams }: PagePr
         row={row}
         title={`${row.salutation ? `${row.salutation} ` : ""}${row.full_name}`}
         badges={flags.map((f) => <span key={f} className="badge badge-warning">{f}</span>)}
+        primary={access.canEdit && <Link href={`${path}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
         actions={
           <>
             {typeof row.mobile === "string" && row.mobile && (
@@ -61,7 +62,7 @@ export default async function ContactDetailPage({ params, searchParams }: PagePr
             {can(user.access, "opportunities", "create") && (
               <Link href={`/oportunidades/nueva?contact=${id}${accountId ? `&account=${accountId}` : ""}`} className="btn"><Plus size={15} /> <Tr>Oportunidad</Tr></Link>
             )}
-            {access.canEdit && <Link href={`${path}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+            {access.canEdit && <Link href={`${path}/editar`} className="btn btn-primary solo-escritorio"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
             {access.canDelete && <DeleteButton object="contacts" id={id} label={`el contacto “${row.full_name}”`} />}
           </>
         }
@@ -72,7 +73,7 @@ export default async function ContactDetailPage({ params, searchParams }: PagePr
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="min-w-0 space-y-4">
           <div className="card">
-            <Tabs basePath={path} active={tab} tabs={[{ key: "relacionado", label: "Relacionado" }, { key: "detalles", label: "Detalles" }, { key: "historial", label: "Historial de cambios" }]} />
+            <Tabs basePath={path} active={tab} tabs={[{ key: "relacionado", label: "Relacionado" }, { key: "detalles", label: "Detalles" }, { key: "historial", label: "Historial de cambios", short: "Historial" }]} />
           </div>
           {tab === "historial" ? (
             <FieldHistory object="contacts" recordId={id} />

@@ -12,8 +12,10 @@ import type { T } from "@/lib/i18n";
 import { GlobalSearch } from "./GlobalSearch";
 import { NotificationBell, type NotificationItem } from "./NotificationBell";
 import { UnsentLink } from "./UnsentLink";
+import { InnerBar } from "./InnerBar";
+import type { NavItem } from "./nav";
 
-export function AppHeader({ user, notifications, unread, t }: { user: CurrentUser; notifications: NotificationItem[]; unread: number; t: T }) {
+export function AppHeader({ user, notifications, unread, t, items }: { user: CurrentUser; notifications: NotificationItem[]; unread: number; t: T; items: NavItem[] }) {
   const quick = [
     { href: "/prospectos/nuevo", label: t("Prospecto"), icon: "leads", ok: can(user.access, "leads", "create") },
     { href: "/cuentas/nueva", label: t("Cuenta"), icon: "accounts", ok: can(user.access, "accounts", "create") },
@@ -27,17 +29,19 @@ export function AppHeader({ user, notifications, unread, t }: { user: CurrentUse
   // translúcida): --safe-top (globals.css) baja la cabecera bajo esa franja. En Safari y Chrome vale 0.
   return (
     <header className="shell-chrome shell-bar sticky top-0 z-30 pt-[var(--safe-top)]">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 sm:px-6">
-        <Link href="/inicio" className="toque flex-none no-underline" aria-label="Inicio">
+      <div className="relative mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 sm:px-6">
+        <InnerBar items={items} />
+        <Link href="/inicio" className="shell-logo toque flex-none no-underline" aria-label="Inicio">
           <span className="hidden sm:inline-flex"><Logo height={30} /></span>
           <span className="inline-flex sm:hidden"><LogoMark size={28} /></span>
         </Link>
-        <div className="flex min-w-0 flex-1 justify-center px-2">
+        <div className="shell-buscar flex min-w-0 flex-1 justify-center px-2">
           <Suspense fallback={<div className="input h-11 max-w-xl rounded-full bg-surface-2 md:h-9" />}>
             <GlobalSearch />
           </Suspense>
         </div>
         {quick.length > 0 && (
+          <div className="shell-crear">
           <Dropdown label="Crear" className="btn btn-primary btn-icon sm:w-auto sm:px-3" trigger={<><Plus size={16} /><span className="hidden sm:inline">{t("Nuevo")}</span></>}>
             <p className="px-2.5 pb-1 pt-1.5 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-muted">{t("Crear")}</p>
             {quick.map((q) => {
@@ -49,6 +53,7 @@ export function AppHeader({ user, notifications, unread, t }: { user: CurrentUse
               );
             })}
           </Dropdown>
+          </div>
         )}
         <UnsentLink userId={user.id} />
         <NotificationBell items={notifications} unread={unread} />

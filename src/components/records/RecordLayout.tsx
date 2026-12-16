@@ -16,7 +16,7 @@ import { RecordHeader } from "./RecordHeader";
 import { BackToList } from "./ListMemory";
 import { Tabs } from "./Tabs";
 
-type Tab = { key: string; label: string; count?: number; content: React.ReactNode };
+type Tab = { key: string; label: string; short?: string; count?: number; content: React.ReactNode };
 
 /** Ficha de registro estándar: cabecera, pestañas (Relacionado / Detalles / …) y panel de actividad. */
 export async function RecordLayout({
@@ -25,6 +25,7 @@ export async function RecordLayout({
   title,
   badges,
   actions,
+  primary,
   headerExtra,
   tabs = [],
   activeTab,
@@ -36,6 +37,7 @@ export async function RecordLayout({
   title: string;
   badges?: React.ReactNode;
   actions?: React.ReactNode;
+  primary?: React.ReactNode;
   headerExtra?: React.ReactNode;
   tabs?: Tab[];
   activeTab?: string;
@@ -55,14 +57,14 @@ export async function RecordLayout({
       ? [{ key: "aprobaciones", label: "Aprobaciones", count: approvals.requests.length, content: <ApprovalHistory requests={approvals.requests} /> }]
       : []),
     { key: "detalles", label: "Detalles", content: <DetailSections def={def} row={row} /> },
-    { key: "historial", label: "Historial de cambios", content: <FieldHistory object={def.key} recordId={row.id} /> },
+    { key: "historial", label: "Historial de cambios", short: "Historial", content: <FieldHistory object={def.key} recordId={row.id} /> },
   ];
   const current = allTabs.find((t) => t.key === activeTab) ?? allTabs[0];
 
   return (
     <div className="space-y-4">
       <BackToList path={def.path} />
-      <RecordHeader def={def} row={row} title={title} badges={badges} actions={actions}>
+      <RecordHeader def={def} row={row} title={title} badges={badges} actions={actions} primary={primary}>
         {headerExtra}
         {approvals && <ApprovalBar object={def.key} recordId={row.id} path={basePath} {...approvals} />}
       </RecordHeader>
@@ -72,7 +74,7 @@ export async function RecordLayout({
         <div className="min-w-0 space-y-4">
           {allTabs.length > 1 && (
             <div className="card">
-              <Tabs basePath={basePath} active={current.key} tabs={allTabs.map(({ key, label, count }) => ({ key, label, count }))} />
+              <Tabs basePath={basePath} active={current.key} tabs={allTabs.map(({ key, label, short, count }) => ({ key, label, short, count }))} />
             </div>
           )}
           {current.content}

@@ -1276,6 +1276,75 @@ svg.lucide {
   opacity: 0;
   pointer-events: none;
 }
+/* ── Celular: pantallas internas y fichas ─────────────────────────────────────────────────────────────
+   Barra superior con flecha de volver y título (InnerBar), y acciones de la ficha como una principal más «Más»
+   (RecordActions). En computador la barra interna no existe y las acciones son la fila de botones de siempre. */
+.barra-interna { display: none; }
+.acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.acciones-principal, .acciones-mas { display: none; }
+.acciones-resto { display: contents; color: inherit; }
+.acciones-lista { display: contents; }
+@media (max-width: 767.98px) {
+  .barra-interna { display: flex; align-items: center; gap: 0.125rem; min-width: 0; flex: 1; margin-left: -0.75rem; }
+  .barra-atras { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 999px; color: inherit; }
+  .barra-atras:active { background: var(--surface-3); }
+  .barra-titulo { min-width: 0; line-height: 1.15; }
+  .barra-titulo span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.0625rem; font-weight: 600; }
+  .barra-titulo small { display: block; font-size: 0.75rem; color: var(--muted); }
+  .shell-bar:has(.barra-interna) :is(.shell-logo, .shell-crear) { display: none; }
+  /* El buscador queda como ícono; al tocarlo ocupa toda la barra. */
+  .shell-bar:has(.barra-interna) .shell-buscar { flex: none; width: 44px; padding: 0; }
+  .shell-bar:has(.barra-interna) .shell-buscar:not(:focus-within) input { padding: 0; color: transparent; background: transparent; border-color: transparent; box-shadow: none; cursor: pointer; }
+  .shell-bar:has(.barra-interna) .shell-buscar:not(:focus-within) input::placeholder { color: transparent; }
+  .shell-bar:has(.barra-interna) .shell-buscar:not(:focus-within) svg { left: 50%; width: 21px; height: 21px; margin-left: -10.5px; color: inherit; }
+  .shell-bar:has(.barra-interna) .shell-buscar:focus-within { position: absolute; inset-inline: 0.75rem; width: auto; z-index: 1; }
+  .shell-bar:has(.barra-interna):has(.shell-buscar:focus-within) .shell-buscar ~ *,
+  .shell-bar:has(.barra-interna):has(.shell-buscar:focus-within) .barra-interna { visibility: hidden; }
+
+  .acciones { width: 100%; flex-wrap: nowrap; }
+  .acciones-principal { display: block; flex: 1; min-width: 0; }
+  .acciones-principal > *, .acciones-principal .btn { width: 100%; }
+  .acciones-mas { display: inline-flex; flex: none; }
+  .acciones:not(:has(.acciones-principal)) .acciones-mas { flex: 1; }
+  /* Sin nada que mostrar en la hoja, «Más» no aparece. */
+  .acciones-mas:not(:has(~ .acciones-resto .acciones-lista > :not(.solo-escritorio))) { display: none; }
+  .acciones-resto { display: none; }
+  .acciones-resto.acciones-en-linea { display: block; position: static; order: 3; width: 100%; margin: 0; padding: 0; color: inherit; background: none; border: 0; }
+  .acciones:has(.acciones-en-linea) { flex-wrap: wrap; }
+  .acciones-resto:popover-open {
+    display: block;
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 80dvh;
+    margin: 0;
+    padding: 0.5rem 0.75rem calc(env(safe-area-inset-bottom, 0px) + 1rem);
+    overflow-y: auto;
+    color: var(--text);
+    background: var(--surface);
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 22px 22px 0 0;
+    box-shadow: var(--shadow-lg);
+    animation: hoja-sube 0.26s var(--ease);
+  }
+  .acciones-resto:popover-open::before { content: ""; display: block; width: 2.4rem; height: 4px; margin: 0.15rem auto 0.5rem; border-radius: 2px; background: var(--border-strong); }
+  .acciones-resto::backdrop { background: rgb(0 0 0 / 0.5); }
+  .acciones-lista { display: flex; flex-direction: column; }
+  .acciones-lista > * { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+  .acciones-lista > * + * { border-top: 1px solid var(--border); }
+  .acciones-lista > .btn { flex-direction: row; align-items: center; border-radius: 0; }
+  .acciones-lista .btn { width: 100%; height: 52px; justify-content: flex-start; gap: 0.75rem; padding-inline: 0.75rem; font-size: 1rem; font-weight: 500; color: var(--text); background: none; border: 0; box-shadow: none; }
+  .acciones-lista .btn.text-danger { color: var(--danger); }
+  .acciones-lista .btn svg { width: 20px; height: 20px; flex: none; }
+  .acciones-lista .accion-texto { display: inline; }
+  .acciones-lista .solo-escritorio { display: none; }
+  /* Pestañas de la ficha: borde difuminado a la derecha que avisa que hay más. */
+  .tabs-ficha { padding-right: 2rem; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent); scrollbar-width: none; }
+}
+@keyframes hoja-sube { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .acciones-resto:popover-open { animation: none; } }
 /* Formularios: en el celular la barra de guardar queda sola abajo y las pestañas se ocultan mientras se edita.
    Sin `:has()` las pestañas siguen y la barra de guardar flota encima, como antes. */
 .form-barra { bottom: 0; }

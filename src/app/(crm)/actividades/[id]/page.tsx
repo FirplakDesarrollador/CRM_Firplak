@@ -27,9 +27,10 @@ export default async function ActivityDetailPage({ params }: PageProps<"/activid
         row={row}
         title={String(row.subject)}
         badges={<span className={`badge ${status === "completed" ? "badge-success" : status === "cancelled" ? "" : "badge-warning"}`}>{ACTIVITY_STATUSES[status]}</span>}
+        primary={access.canEdit && <Link href={`/actividades/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
         actions={
           <>
-            {access.canEdit && <Link href={`/actividades/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+            {access.canEdit && <Link href={`/actividades/${id}/editar`} className="btn btn-primary solo-escritorio"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
             {access.canDelete && <DeleteButton object="activities" id={id} label="esta actividad" />}
           </>
         }

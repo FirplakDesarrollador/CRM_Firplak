@@ -28,7 +28,7 @@ export function DeleteButton({ object, id, label, warning }: { object: ObjectKey
         }}
       >
         {/* Botón discreto (texto en rojo, sin borde) y en el celular solo el ícono: no compite con «Editar». */}
-        <Trash2 size={15} /> <span className="hidden sm:inline"><Tr>{pending ? "Eliminando…" : "Eliminar"}</Tr></span>
+        <Trash2 size={15} /> <span className="accion-texto hidden sm:inline"><Tr>{pending ? "Eliminando…" : "Eliminar"}</Tr></span>
       </button>
       {dialog}
       {error && <span className="error-text">{error}</span>}

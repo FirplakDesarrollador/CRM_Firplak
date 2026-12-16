@@ -36,10 +36,11 @@ export default async function CaseDetailPage({ params, searchParams }: PageProps
       basePath={`/casos/${id}`}
       activeTab={typeof sp.tab === "string" ? sp.tab : undefined}
       badges={<span className={`badge ${PRIORITY_TONE[priority] ?? ""}`}>Prioridad {priority.toLowerCase()}</span>}
+      primary={access.canEdit && <Link href={`/casos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
       actions={
         <>
           {row.contact_id ? <Link href={`/correo/nuevo?caso=${id}`} className="btn"><Mail size={15} /> <Tr>Enviar correo</Tr></Link> : null}
-          {access.canEdit && <Link href={`/casos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+          {access.canEdit && <Link href={`/casos/${id}/editar`} className="btn btn-primary solo-escritorio"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
           {access.canDelete && <DeleteButton object="cases" id={id} label={`el caso ${row.case_number}`} />}
         </>
       }

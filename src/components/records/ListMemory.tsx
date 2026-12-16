@@ -38,7 +38,7 @@ export function BackToList({ path }: { path: string }) {
     }
   }, [path]);
   return (
-    <Link href={href} className="toque inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink">
+    <Link href={href} className="toque inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink max-md:hidden">
       <ChevronLeft size={16} /> {t("Volver a la lista")}
     </Link>
   );

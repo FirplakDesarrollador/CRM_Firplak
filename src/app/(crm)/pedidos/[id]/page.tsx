@@ -57,10 +57,11 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
       basePath={`/pedidos/${id}`}
       activeTab={typeof sp.tab === "string" ? sp.tab : undefined}
       badges={draft ? <span className="badge badge-warning"><Tr>Productos editables</Tr></span> : null}
+      primary={access.canEdit && <Link href={`/pedidos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
       actions={
         <>
           <Link href={`/imprimir/pedido/${id}`} target="_blank" className="btn"><Printer size={15} /> <Tr>Imprimir / PDF</Tr></Link>
-          {access.canEdit && <Link href={`/pedidos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+          {access.canEdit && <Link href={`/pedidos/${id}/editar`} className="btn btn-primary solo-escritorio"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
           {/* Lo decide el permiso «Eliminar» del perfil; un pedido que ya salió de borrador lo advierte antes. */}
           {access.canDelete && (
             <DeleteButton object="orders" id={id} label={`el pedido ${row.order_number}`}

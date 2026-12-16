@@ -83,20 +83,29 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
           {order && <Link href={`/pedidos/${order.id}`} className="badge badge-info no-underline"><Tr>Pedido</Tr> {order.order_number}</Link>}
         </>
       }
+      primary={canOrder ? (
+          <ActionForm action={createOrderFromQuote.bind(null, id)} className="flex flex-col items-end gap-1">
+          <SubmitButton className="btn btn-primary" pendingText="Creando…"><ClipboardList size={15} /> <Tr>Crear pedido</Tr></SubmitButton>
+        </ActionForm>
+      ) : canRenew ? (
+        <ActionForm action={renewQuote.bind(null, id)} className="flex flex-col items-end gap-1">
+          <SubmitButton className="btn btn-primary" pendingText="Renovando…"><RefreshCw size={15} /> <Tr>Renovar</Tr></SubmitButton>
+        </ActionForm>
+      ) : access.canEdit && <Link href={`/cotizaciones/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
       actions={
         <>
           {canOrder && (
-            <ActionForm action={createOrderFromQuote.bind(null, id)} className="flex flex-col items-end gap-1">
+            <ActionForm action={createOrderFromQuote.bind(null, id)} className="solo-escritorio flex flex-col items-end gap-1">
               <SubmitButton className="btn btn-primary" pendingText="Creando…"><ClipboardList size={15} /> <Tr>Crear pedido</Tr></SubmitButton>
             </ActionForm>
           )}
           {canRenew && (
-            <ActionForm action={renewQuote.bind(null, id)} className="flex flex-col items-end gap-1">
+            <ActionForm action={renewQuote.bind(null, id)} className={`flex flex-col items-end gap-1 ${canOrder ? "" : "solo-escritorio"}`}>
               <SubmitButton className="btn btn-primary" pendingText="Renovando…"><RefreshCw size={15} /> <Tr>Renovar</Tr></SubmitButton>
             </ActionForm>
           )}
           <Link href={`/imprimir/cotizacion/${id}`} target="_blank" className="btn"><Printer size={15} /> <Tr>Imprimir / PDF</Tr></Link>
-          {access.canEdit && <Link href={`/cotizaciones/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+          {access.canEdit && <Link href={`/cotizaciones/${id}/editar`} className={`btn btn-primary ${canOrder || canRenew ? "" : "solo-escritorio"}`}><Pencil size={15} /> <Tr>Editar</Tr></Link>}
           {access.canDelete && <DeleteButton object="quotes" id={id} label={`la cotización ${row.quote_number}`} />}
         </>
       }

@@ -58,10 +58,13 @@ export default async function ProductDetailPage({ params, searchParams }: PagePr
       basePath={`/productos/${id}`}
       activeTab={typeof sp.tab === "string" ? sp.tab : undefined}
       badges={<>{isKit && <span className="badge badge-brand"><Tr>Kit</Tr></span>}{row.is_active ? null : <span className="badge"><Tr>Inactivo</Tr></span>}</>}
+      primary={row.is_active
+        ? <AddToCart id={id} name={String(row.name)} code={(row.product_code as string | null) ?? null} className="btn btn-primary" />
+        : access.canEdit && <Link href={`/productos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
       actions={
         <>
-          {row.is_active && <AddToCart id={id} name={String(row.name)} code={(row.product_code as string | null) ?? null} />}
-          {access.canEdit && <Link href={`/productos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+          {row.is_active && <AddToCart id={id} name={String(row.name)} code={(row.product_code as string | null) ?? null} className="btn solo-escritorio" />}
+          {access.canEdit && <Link href={`/productos/${id}/editar`} className={`btn btn-primary ${row.is_active ? "" : "solo-escritorio"}`}><Pencil size={15} /> <Tr>Editar</Tr></Link>}
           {access.canDelete && <DeleteButton object="products" id={id} label={`el producto “${row.name}”`} />}
         </>
       }

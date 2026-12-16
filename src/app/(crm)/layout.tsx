@@ -35,7 +35,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       {/* Primer elemento con Tab: salta la cabecera y los 17 módulos directo al contenido. */}
       <a href="#contenido" className="skip-link">{t("Saltar al contenido")}</a>
       <BrandBackdrop />
-      <AppHeader user={user} notifications={notifications ?? []} unread={unread ?? 0} t={t} />
+      <AppHeader user={user} notifications={notifications ?? []} unread={unread ?? 0} t={t} items={navItems(user.access, t)} />
       <div className="hidden md:block"><NavTabs groups={navGroups(user.access, t)} /></div>
       {!user.isActive && (
         <div className="mx-auto max-w-[1600px] px-4 pt-4 sm:px-6">

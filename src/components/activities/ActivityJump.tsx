@@ -6,9 +6,9 @@ import { Tr } from "@/components/ui/Tr";
  * registrar una visita, llamada o tarea sin recorrer las listas relacionadas. En escritorio el panel ya está
  * a la vista a la derecha.
  */
-export function ActivityJump() {
+export function ActivityJump({ className = "" }: { className?: string }) {
   return (
-    <a href="#actividad" className="btn w-full justify-center xl:hidden">
+    <a href="#actividad" className={`btn w-full justify-center xl:hidden ${className}`}>
       <CalendarPlus size={15} /> <Tr>Registrar actividad</Tr>
     </a>
   );

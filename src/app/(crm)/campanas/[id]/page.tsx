@@ -51,10 +51,11 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
       title={String(row.name)}
       basePath={`/campanas/${id}`}
       activeTab={typeof sp.tab === "string" ? sp.tab : undefined}
+      primary={access.canEdit && <Link href={`/campanas/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
       actions={
         <>
           {can(user.access, "leads", "create") && <Link href={`/prospectos/nuevo?campaign=${id}`} className="btn"><Plus size={15} /> <Tr>Prospecto</Tr></Link>}
-          {access.canEdit && <Link href={`/campanas/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+          {access.canEdit && <Link href={`/campanas/${id}/editar`} className="btn btn-primary solo-escritorio"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
           {access.canDelete && <DeleteButton object="campaigns" id={id} label={`la campaña “${row.name}”`} />}
         </>
       }

@@ -72,6 +72,8 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
   const closeIn = !row.is_closed ? relativeDays(String(row.close_date), locale) : null;
   const late = !row.is_closed && String(row.close_date) < todayISO();
 
+  const canQuote = !row.is_closed && can(user.access, "quotes", "create");
+
   return (
     <div className="space-y-4">
       <RecordHeader
@@ -89,13 +91,16 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
             {closeIn && <span className={`badge ${late ? "badge-danger" : "badge-info"}`}>{late ? t("Cierre vencido") : `${t("Cierra:")} ${closeIn.toLowerCase()}`}</span>}
           </>
         }
+        primary={canQuote
+          ? <Link href={`/cotizaciones/nueva?opportunity=${id}`} className="btn btn-primary"><FileText size={15} /> <Tr>Nueva cotización</Tr></Link>
+          : access.canEdit && <Link href={`${path}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
         actions={
           <>
             {row.contact_id ? <Link href={`/correo/nuevo?oportunidad=${id}`} className="btn"><Mail size={15} /> <Tr>Enviar correo</Tr></Link> : null}
-            {!row.is_closed && can(user.access, "quotes", "create") && (
-              <Link href={`/cotizaciones/nueva?opportunity=${id}`} className="btn"><FileText size={15} /> <Tr>Nueva cotización</Tr></Link>
+            {canQuote && (
+              <Link href={`/cotizaciones/nueva?opportunity=${id}`} className="btn solo-escritorio"><FileText size={15} /> <Tr>Nueva cotización</Tr></Link>
             )}
-            {access.canEdit && <Link href={`${path}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+            {access.canEdit && <Link href={`${path}/editar`} className={`btn btn-primary ${canQuote ? "" : "solo-escritorio"}`}><Pencil size={15} /> <Tr>Editar</Tr></Link>}
             {access.canDelete && <DeleteButton object="opportunities" id={id} label={`la oportunidad “${row.name}”`} />}
           </>
         }
@@ -113,10 +118,10 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
               { key: "detalles", label: "Detalles" },
               { key: "cotizaciones", label: "Cotizaciones", count: quoteRows.length },
               ...(can(user.access, "orders", "read") ? [{ key: "pedidos", label: "Pedidos", count: orderRows.length }] : []),
-              { key: "equipo", label: "Equipo y reparto" },
+              { key: "equipo", label: "Equipo y reparto", short: "Equipo" },
               { key: "documentos", label: "Documentos" },
-              { key: "historial", label: "Historial de etapas", count: history.data?.length ?? 0 },
-              { key: "cambios", label: "Historial de cambios" },
+              { key: "historial", label: "Historial de etapas", short: "Etapas", count: history.data?.length ?? 0 },
+              { key: "cambios", label: "Historial de cambios", short: "Cambios" },
             ]} />
           </div>
           {tab === "cambios" ? (

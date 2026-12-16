@@ -949,6 +949,8 @@ export const UI_EN: Record<string, string> = {
   "No hay artículos de SAP con ese filtro.": "No SAP items match that filter.",
   "Necesitas permiso para crear y editar productos.": "You need permission to create and edit products.",
   "Más módulos": "More modules",
+  "Más acciones": "More actions",
+  Cambios: "Changes",
   "Navegación principal": "Main navigation",
   "Más": "More",
   "Cerrar": "Close",

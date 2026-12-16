@@ -308,9 +308,13 @@ test("en el celular los botones, campos y la barra superior miden 44 px, y las a
   // Formulario: campos, selectores y botones.
   await page.goto("/cuentas/nueva");
   for (const sel of ["main .input", "main select.select", "main .btn:not(.btn-sm)"]) expect(await alto(sel)).toBeGreaterThanOrEqual(44);
-  // Barra superior: buscar, crear y menú de usuario.
+  // Barra superior de una pantalla interna: volver, buscar y menú de usuario.
+  for (const sel of ["header .barra-atras", "header input[aria-label='Búsqueda global']", "header button:has(.avatar)"]) expect(await alto(sel)).toBeGreaterThanOrEqual(44);
+  // En una lista, la barra completa: buscar, crear y menú de usuario.
+  await page.goto("/cuentas");
   for (const sel of ["header input[aria-label='Búsqueda global']", "header .btn-icon", "header button:has(.avatar)"]) expect(await alto(sel)).toBeGreaterThanOrEqual(44);
-  // «Volver» se ve igual, pero su área de toque llega a 44 px.
+  // Un enlace pequeño («Volver a la lista» de Ajustar precios) se ve igual, pero su área de toque llega a 44 px.
+  await page.goto("/productos/ajustar-precios");
   const area = (sel: string) => page.locator(sel).first().evaluate((e) => ({ propio: e.getBoundingClientRect().height, toque: parseFloat(getComputedStyle(e, "::after").height) }));
   const volver = await area("main a.toque");
   expect(volver.propio).toBeLessThan(30);
@@ -373,3 +377,73 @@ test("en el celular toda la tarjeta del Pipeline abre la oportunidad y el select
   await expect(page.getByRole("heading", { name: nombre }).first()).toBeVisible();
 });
 
+
+test("en el celular las pantallas internas cambian la barra superior: volver, título y buscador como ícono", async ({ page }) => {
+  const interna = page.getByTestId("barra-interna");
+  // En una lista no hay barra interna: logo, buscador grande y «+».
+  await page.goto("/cotizaciones");
+  await expect(interna).toHaveCount(0);
+  await expect(page.locator("header .shell-logo")).toBeVisible();
+  // En la ficha: flecha de volver, número del registro y su tipo; sin logo ni «+».
+  await page.locator("main [data-fila] a", { hasText: "COT-1002" }).click();
+  await expect(interna).toBeVisible();
+  await expect(interna).toContainText("COT-1002");
+  await expect(interna).toContainText("Cotización");
+  await expect(page.locator("header .shell-logo")).toBeHidden();
+  await expect(page.locator("header .shell-crear")).toBeHidden();
+  await expect(page.getByRole("link", { name: "Volver a la lista" })).toBeHidden();
+  // El buscador es un ícono de 44 px que al tocarlo ocupa la barra.
+  const buscador = page.getByLabel("Búsqueda global");
+  expect((await page.locator("header .shell-buscar").boundingBox())!.width).toBeLessThanOrEqual(48);
+  await buscador.click();
+  expect((await page.locator("header .shell-buscar").boundingBox())!.width).toBeGreaterThan(300);
+  await buscador.blur();
+  // La flecha vuelve a la lista.
+  await interna.getByRole("link", { name: "Volver" }).click();
+  await expect(page).toHaveURL(/\/cotizaciones(\?.*)?$/);
+  await expect(interna).toHaveCount(0);
+  // En un formulario, el título va en la barra y la flecha lleva a donde iría «Cancelar».
+  await page.goto("/cuentas/nueva");
+  await expect(interna).toContainText("Nueva cuenta");
+  await expect(interna.getByRole("link", { name: "Volver" })).toHaveAttribute("href", "/cuentas");
+});
+
+test("en el celular la ficha deja una acción principal y «Más» abre las demás en una hoja", async ({ page }) => {
+  await page.goto("/cuentas");
+  await page.locator("main [data-fila] a").first().click();
+  const acciones = page.locator(".acciones");
+  // Una sola acción destacada, a lo ancho, y «Más» al lado.
+  const principal = acciones.locator(".acciones-principal").getByRole("link", { name: "Registrar actividad" });
+  await expect(principal).toBeVisible();
+  const mas = acciones.getByRole("button", { name: "Más" });
+  expect((await principal.boundingBox())!.width).toBeGreaterThan((await mas.boundingBox())!.width * 1.5);
+  // Las demás no se ven hasta abrir la hoja.
+  const hoja = page.getByRole("dialog", { name: "Más acciones" });
+  await expect(hoja).toBeHidden();
+  await mas.click();
+  await expect(hoja).toBeVisible();
+  for (const nombre of ["Oportunidad", "Contacto", "Editar"]) await expect(hoja.getByRole("link", { name: nombre })).toBeVisible();
+  const eliminar = hoja.getByRole("button", { name: /Eliminar/ });
+  await expect(eliminar).toContainText("Eliminar");
+  // Filas altas, y la hoja pegada al borde inferior.
+  // (La hoja sube con una animación: se espera a que llegue.)
+  await expect.poll(async () => {
+    const caja = (await hoja.boundingBox())!;
+    return Math.abs(caja.y + caja.height - page.viewportSize()!.height);
+  }).toBeLessThan(2);
+  expect((await eliminar.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  // Eliminar pide confirmación sin cerrar la hoja; «Volver» no borra nada.
+  await eliminar.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Volver" }).click();
+  await expect(hoja).toBeVisible();
+  // Tocar fuera la cierra.
+  await page.mouse.click(180, 60);
+  await expect(hoja).toBeHidden();
+  // Un enlace de la hoja navega y la hoja no queda abierta.
+  await mas.click();
+  await hoja.getByRole("link", { name: "Editar" }).click();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}\/editar/);
+  // Las pestañas usan el nombre corto.
+  await page.goBack();
+  await expect(page.getByRole("tab", { name: "Historial", exact: true })).toBeAttached();
+});

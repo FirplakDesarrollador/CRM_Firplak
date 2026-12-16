@@ -2,7 +2,7 @@ import { CustomerRequestStrip } from "@/components/customers/CustomerRequestStri
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Pencil, Plus } from "lucide-react";
+import { CalendarPlus, Pencil, Plus } from "lucide-react";
 import { RecordHeader } from "@/components/records/RecordHeader";
 import { ApprovalStrip } from "@/components/records/RecordLayout";
 import { TerritoryHint } from "@/components/territories/TerritoryHint";
@@ -89,6 +89,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         row={row}
         title={String(row.name)}
         badges={<>{row.business_unit === "CEFI" && <span className="badge badge-accent" data-testid="unidad-cefi" title={t("Unidad de negocio: CEFI")}>CEFI</span>}{row.rating ? <span className={`badge ${row.rating === "Caliente" ? "badge-accent" : row.rating === "Templada" ? "" : "badge-info"}`}><Val>{String(row.rating)}</Val></span> : null}</>}
+        primary={<a href="#actividad" className="btn btn-primary"><CalendarPlus size={15} /> <Tr>Registrar actividad</Tr></a>}
         actions={
           <>
             {can(user.access, "opportunities", "create") && (
@@ -129,14 +130,14 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         </Alert>
       )}
 
-      <ActivityJump />
+      <ActivityJump className="max-md:hidden" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="min-w-0 space-y-4">
           <div className="card">
             <Tabs basePath={path} active={tab} tabs={[
               { key: "relacionado", label: "Relacionado" }, { key: "entregas", label: "Puntos de entrega" }, { key: "equipo", label: "Equipo" }, { key: "documentos", label: "Documentos" },
               ...(showSap ? [{ key: "sap", label: "SAP" }] : []),
-              { key: "detalles", label: "Detalles" }, { key: "historial", label: "Historial de cambios" },
+              { key: "detalles", label: "Detalles" }, { key: "historial", label: "Historial de cambios", short: "Historial" },
             ]} />
           </div>
           {tab === "historial" ? (

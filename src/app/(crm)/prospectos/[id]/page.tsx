@@ -35,6 +35,7 @@ export default async function LeadDetailPage({ params, searchParams }: PageProps
     supabase.from("campaign_members").select("id, status, created_at, campaign:campaigns!campaign_members_campaign_id_fkey(id, name, status)").eq("lead_id", id),
   ]);
   const converted = Boolean(row.is_converted);
+  const canConvert = !converted && access.canEdit && can(user.access, "accounts", "create") && can(user.access, "contacts", "create");
   const status = String(row.status);
 
   return (
@@ -45,16 +46,19 @@ export default async function LeadDetailPage({ params, searchParams }: PageProps
       basePath={`/prospectos/${id}`}
       activeTab={typeof sp.tab === "string" ? sp.tab : undefined}
       badges={converted ? <span className="badge badge-success"><Tr>Convertido</Tr></span> : null}
+      primary={canConvert
+        ? <Link href={`/prospectos/${id}/convertir`} className="btn btn-primary"><ArrowRightLeft size={15} /> <Tr>Convertir</Tr></Link>
+        : !converted && access.canEdit && <Link href={`/prospectos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
       actions={
         <>
           {typeof row.mobile === "string" && row.mobile && (
             <a href={`https://wa.me/${row.mobile.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="btn"><Phone size={15} /> <Tr>WhatsApp</Tr></a>
           )}
           {typeof row.email === "string" && row.email && !converted && <Link href={`/correo/nuevo?prospecto=${id}`} className="btn"><Mail size={15} /> <Tr>Enviar correo</Tr></Link>}
-          {!converted && access.canEdit && can(user.access, "accounts", "create") && can(user.access, "contacts", "create") && (
-            <Link href={`/prospectos/${id}/convertir`} className="btn btn-primary"><ArrowRightLeft size={15} /> <Tr>Convertir</Tr></Link>
+          {canConvert && (
+            <Link href={`/prospectos/${id}/convertir`} className="btn btn-primary solo-escritorio"><ArrowRightLeft size={15} /> <Tr>Convertir</Tr></Link>
           )}
-          {!converted && access.canEdit && <Link href={`/prospectos/${id}/editar`} className="btn"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
+          {!converted && access.canEdit && <Link href={`/prospectos/${id}/editar`} className={`btn ${canConvert ? "" : "solo-escritorio"}`}><Pencil size={15} /> <Tr>Editar</Tr></Link>}
           {access.canDelete && <DeleteButton object="leads" id={id} label={`el prospecto “${row.full_name}”`} />}
         </>
       }

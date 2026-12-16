@@ -11,6 +11,7 @@ import { editableFields } from "@/lib/records/form";
 import { saveRecord } from "@/lib/records/actions";
 import { makeT } from "@/lib/i18n";
 import { getLocale } from "@/lib/i18n/server";
+import { BarInfo } from "@/components/shell/InnerBar";
 import { RecordForm } from "./RecordForm";
 
 export async function RecordFormPage({
@@ -63,10 +64,12 @@ export async function RecordFormPage({
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <Link href={cancelHref} className="toque inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink">
+      {/* En el celular el título y «Volver» van en la barra superior. */}
+      <BarInfo title={title} back={cancelHref} />
+      <Link href={cancelHref} className="toque inline-flex items-center gap-1 text-sm font-semibold text-muted no-underline hover:text-ink max-md:hidden">
         <ChevronLeft size={16} /> {t("Volver")}
       </Link>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-md:sr-only">
         <ObjectIcon object={object} />
         <h1 className="text-xl font-medium">{title}</h1>
       </div>
