@@ -34,14 +34,15 @@ const subirVentas = () => {
   });
 };
 
-// En pantallas anchas el mapa vive en una franja compacta: se abre al centro al tocarla y se cierra con la X.
+// En pantallas anchas el mapa vive en una franja compacta: al tocarla se extiende en su sitio, y se contrae con su botón.
 const abrirMapa = async (page: Page) => {
   await page.getByTestId("mapa-franja").click();
-  await expect(page.getByRole("dialog", { name: /Ventas facturadas por/ })).toBeVisible();
+  await expect(page.getByTestId("mapa-abierto").locator(".mapa-hud")).toBeVisible();
 };
 const cerrarMapa = async (page: Page) => {
   await page.getByTestId("mapa-cerrar").click();
-  await expect(page.getByTestId("mapa-velo")).toHaveCount(0);
+  await expect(page.getByTestId("mapa-abierto")).toHaveCount(0);
+  await expect(page.getByTestId("mapa-franja")).toBeVisible();
 };
 
 // En «Clientes que más compraron» la fila del cliente filtra los demás tableros y su flecha abre las sucursales.
@@ -178,15 +179,19 @@ test.describe("ventas reales de SAP", () => {
     const asesores = ventas.getByRole("list", { name: "Ventas facturadas por asesor" });
     await expect(asesores.getByRole("listitem").filter({ hasText: "Luis Demo" })).toContainText("79 %");
     await expect(asesores.getByRole("listitem").filter({ hasText: "Camila Asesora" })).toContainText("21 %");
-    // Al tocar la franja el mapa se abre al centro, sobre un velo; es un panel por sí solo, con su título adentro.
+    // Al tocar la franja el mapa se extiende en su mismo sitio: no es una ventana encima, los tableros siguen debajo
+    // y la página lo encuadra completo entre las barras.
     await abrirMapa(admin);
-    const abierto = admin.getByRole("dialog", { name: "Ventas facturadas por país" });
+    const abierto = admin.getByTestId("mapa-abierto");
     await expect(abierto.getByRole("heading", { name: "Ventas facturadas por país" })).toBeVisible();
-    const caja = (await abierto.boundingBox())!, pantalla = admin.viewportSize()!;
-    expect(Math.abs(caja.x + caja.width / 2 - pantalla.width / 2)).toBeLessThan(12);
-    // Se cierra con Esc y el foco vuelve a la franja; se vuelve a abrir para seguir.
+    await expect(franja).toHaveCount(0);
+    await expect(admin.getByRole("dialog")).toHaveCount(0);
+    expect((await abierto.boundingBox())!.height).toBeGreaterThan(400);
+    await expect(abierto).toBeInViewport({ ratio: 0.95 });
+    expect((await ventas.getByRole("heading", { name: "Ventas facturadas por mes" }).boundingBox())!.y).toBeGreaterThan((await abierto.boundingBox())!.y + 400);
+    // Se contrae con Esc y el foco vuelve a la franja; se vuelve a extender para seguir.
     await admin.keyboard.press("Escape");
-    await expect(admin.getByTestId("mapa-velo")).toHaveCount(0);
+    await expect(abierto).toHaveCount(0);
     await expect(franja).toBeFocused();
     await abrirMapa(admin);
     // Ventas por país sobre el globo, solo mercado internacional: un punto por país con su participación.
@@ -208,10 +213,15 @@ test.describe("ventas reales de SAP", () => {
     // El punto del mapa también abre el país.
     await mapa.getByRole("button", { name: "Panamá, 100 %" }).click();
     await expect(ventas.getByRole("list", { name: "Principales clientes · Panamá" })).toBeVisible();
+    // Con el mapa extendido los tableros de abajo se siguen pudiendo tocar; al contraerlo, lo elegido se conserva y
+    // la franja lo nombra.
+    await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
+    await cerrarMapa(admin);
+    await expect(franja).toContainText("Panamá");
+    await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();
+    await abrirMapa(admin);
     await ventas.getByRole("button", { name: "Volver a América" }).click();
-    // También se cierra tocando afuera, sobre el velo.
-    await admin.getByTestId("mapa-velo").click({ position: { x: 4, y: 4 } });
-    await expect(admin.getByTestId("mapa-velo")).toHaveCount(0);
+    await cerrarMapa(admin);
     // Filtro de mercado: Internacional deja solo Exterior; Nacional lo quita (y conserva «Excluido»).
     await admin.getByLabel("Mercado", { exact: true }).selectOption("internacional");
     await expect(ventas.getByText(/1 facturas · 1 clientes/)).toBeVisible();

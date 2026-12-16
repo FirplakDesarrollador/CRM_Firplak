@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Maximize2, X } from "lucide-react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
 import { formatCompactCurrency, formatCompactUsd, formatCurrency } from "@/lib/format";
@@ -28,17 +28,20 @@ const subscribeWide = (cb: () => void) => { const m = window.matchMedia(WIDE); m
 const still = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * El mapa de ventas en pantallas anchas (aprobado por Luis sobre la maqueta `globo-tarjeta.html`, 15 dic 2026): en la
- * página queda una franja baja con una tierra pequeña y las cifras clave; al tocarla, el mapa crece hasta el centro de
- * la pantalla y ahí hace su entrada. El mapa grande no se monta mientras esté cerrado. Se cierra con la X, con Esc o
- * tocando afuera. En pantallas angostas no cambia nada: el mapa sigue en la página.
+ * El mapa de ventas en pantallas anchas: en la página queda una franja baja con una tierra pequeña y las cifras clave;
+ * al tocarla se extiende en su mismo sitio hasta el mapa completo, que ahí hace su entrada. No es una ventana encima:
+ * Luis la descartó (15 dic 2026) porque tapaba los tableros que el mapa filtra. El mapa grande no se monta mientras
+ * esté contraído. Se contrae con su botón o con Esc, y lo elegido sigue filtrando. En pantallas angostas no cambia
+ * nada: el mapa sigue en la página.
  */
-export function SalesMapCard({ items, zones, intl, grandTotal, basis, home, selected, loading = false, children }: {
+export function SalesMapCard({ items, zones, intl, grandTotal, basis, home, selected, loading = false, onOpen, children }: {
   items: SalesSlice[]; zones: SalesSlice[]; intl: SalesSummary["intl"]; grandTotal: number; basis: string;
   /** Mercado nacional abierto en el mapa: la franja resume las zonas en vez de los países. */
   home: boolean;
   /** País o zona elegidos en el mapa, para decirlo en la franja. */
   selected: string | null; loading?: boolean;
+  /** Avisa que se va a extender, para que la página lo encuadre. */
+  onOpen?: () => void;
   /** El mapa completo (`SalesMap`). */
   children: React.ReactNode;
 }) {
@@ -74,29 +77,33 @@ export function SalesMapCard({ items, zones, intl, grandTotal, basis, home, sele
       ...(selected ? [] : [[pct(Number(intl?.amount ?? 0), grandTotal) || "—", t("De la venta")] as [string, string]])];
   const targets = useMemo(() => (byZone ? [] : items.map((i) => COUNTRY_LL[norm(i.key)]).filter(Boolean).slice(0, 14).map((l) => unit(l[0], l[1]))), [byZone, items]);
 
-  // Abierto: la caja crece desde la franja hasta su sitio en el centro; el fondo no se desplaza; Esc cierra.
+  // Extendido: el mapa se descubre de arriba hacia abajo desde el alto de la franja; Esc lo contrae.
+  const wasOpen = useRef(false);
   useLayoutEffect(() => {
-    if (!open) return;
-    const from = strip.current?.getBoundingClientRect(), el = panel.current;
-    if (from && el && !still()) {
-      const to = el.getBoundingClientRect();
-      el.animate([
-        { transformOrigin: "top left", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, opacity: 0.35 },
-        { transformOrigin: "top left", transform: "none", opacity: 1 },
-      ], { duration: 520, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    if (!open) {
+      if (wasOpen.current) strip.current?.focus({ preventScroll: true });
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
+    const el = panel.current;
+    if (el && !still()) {
+      el.animate([{ clipPath: "inset(0 0 calc(100% - 168px) 0 round 1rem)", opacity: 0.5 }, { clipPath: "inset(0 0 0 0 round 1rem)", opacity: 1 }],
+        { duration: 480, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
     }
     closeBtn.current?.focus({ preventScroll: true });
-    const root = document.documentElement, before = root.style.overflow;
-    root.style.overflow = "hidden";
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element | null)?.closest?.("input, select, textarea, [role=dialog], [role=listbox], [role=menu]")) return;
+      setOpen(false);
+    };
     window.addEventListener("keydown", key);
-    const back = strip.current;
-    return () => { root.style.overflow = before; window.removeEventListener("keydown", key); back?.focus({ preventScroll: true }); };
+    return () => window.removeEventListener("keydown", key);
   }, [open]);
+  const expand = () => { onOpen?.(); setOpen(true); };
 
   return (
     <>
-      <button type="button" ref={strip} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open} data-testid="mapa-franja"
+      {!open && <button type="button" ref={strip} onClick={expand} aria-expanded={false} data-testid="mapa-franja"
         aria-label={`${t(byZone ? "Ventas facturadas por zona" : "Ventas facturadas por país")}: ${t("Explorar el mapa")}`}
         className="mapa-franja relative hidden w-full items-center gap-7 overflow-hidden rounded-2xl pr-7 text-left xl:grid" style={{ color: "#d5e3ed" }}>
         {loading && <span className="mapa-cargando absolute inset-x-0 top-0 h-[2px]" aria-hidden />}
@@ -136,13 +143,11 @@ export function SalesMapCard({ items, zones, intl, grandTotal, basis, home, sele
         <span className="mapa-franja-abrir inline-flex items-center gap-2.5 whitespace-nowrap rounded-full px-4 py-2.5 text-[13px]" style={{ color: C.text }}>
           <Tr>Explorar el mapa</Tr> <Maximize2 size={14} aria-hidden />
         </span>
-      </button>
+      </button>}
       {open ? (
-        <div className="mapa-velo" onClick={() => setOpen(false)} data-testid="mapa-velo">
-          <div ref={panel} className="mapa-abierto" role="dialog" aria-modal="true" aria-label={t(byZone ? "Ventas facturadas por zona" : "Ventas facturadas por país")} onClick={(e) => e.stopPropagation()}>
-            <button type="button" ref={closeBtn} onClick={() => setOpen(false)} aria-label={t("Cerrar el mapa")} title={`${t("Cerrar el mapa")} (Esc)`} className="mapa-cerrar" data-testid="mapa-cerrar"><X size={17} aria-hidden /></button>
-            {children}
-          </div>
+        <div ref={panel} className="mapa-abierto" data-testid="mapa-abierto">
+          <button type="button" ref={closeBtn} onClick={() => setOpen(false)} aria-expanded aria-label={t("Contraer el mapa")} title={`${t("Contraer el mapa")} (Esc)`} className="mapa-cerrar" data-testid="mapa-cerrar"><Minimize2 size={15} aria-hidden /></button>
+          {children}
         </div>
       ) : !wide ? <div className="xl:hidden">{children}</div> : null}
     </>

@@ -1738,7 +1738,7 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .mapa-ficha { animation: none; }
 }
 
-/* Mapa de ventas en pantallas anchas: una franja baja en la página y, al tocarla, el mapa completo al centro. */
+/* Mapa de ventas en pantallas anchas: una franja baja en la página que, al tocarla, se extiende en su sitio al mapa completo. */
 .mapa-franja {
   grid-template-columns: 168px minmax(0, 1.1fr) minmax(0, 1.25fr) auto;
   height: 168px;
@@ -1751,21 +1751,7 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .mapa-franja:focus-visible { border-color: rgba(127, 208, 255, 0.55); box-shadow: 0 0 0 1px rgba(127, 208, 255, 0.18), 0 18px 50px rgba(0, 0, 0, 0.45); outline: none; }
 .mapa-franja-abrir { border: 1px solid rgba(127, 208, 255, 0.4); background: rgba(127, 208, 255, 0.08); }
 .mapa-franja:hover .mapa-franja-abrir { background: rgba(127, 208, 255, 0.18); }
-.mapa-velo {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  display: grid;
-  place-items: center;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 1.25rem;
-  background: rgba(2, 6, 12, 0.74);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  animation: mapa-velo-entra 0.4s ease-out both;
-}
-.mapa-abierto { position: relative; width: min(1440px, 100%); border-radius: 1rem; box-shadow: 0 40px 120px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(127, 208, 255, 0.3); }
+.mapa-abierto { position: relative; }
 .mapa-cerrar {
   position: absolute;
   right: 0.9rem;
@@ -1783,8 +1769,6 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .mapa-cerrar:hover, .mapa-cerrar:focus-visible { background: rgba(127, 208, 255, 0.2); outline: none; }
 /* El rótulo del mercado le deja su sitio al botón de cerrar. */
 .mapa-abierto .mapa-hud > div:first-of-type { padding-right: 2.9rem; }
-@keyframes mapa-velo-entra { from { background: rgba(2, 6, 12, 0); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }
-@media (prefers-reduced-motion: reduce) { .mapa-velo { animation: none; } }
 
 /* Solo brillo, sin cambiar de tamaño: el punto es un botón y su borde no debe moverse. */
 @keyframes mapa-pulso {
