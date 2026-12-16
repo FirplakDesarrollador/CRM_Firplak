@@ -99,10 +99,10 @@ test.describe("cotización corta y pedido completo", () => {
     await tipologia("Tipología de Cocina U - Apto B", "200000", "2");
     const fila = (texto: string) => page.getByRole("listitem").filter({ hasText: texto });
     // Con una unidad, el unitario neto y el total coinciden.
-    await expect(fila("Tipología de Cocina L").getByText("$75,000")).toHaveCount(2);
+    await expect(fila("Tipología de Cocina L").getByText("$75,000").filter({ visible: true })).toHaveCount(2);
     await expect(fila("Tipología de Cocina U - Apto B").getByTestId("unitario-neto")).toContainText("$150,000");
     await expect(fila("Tipología de Cocina L").getByText("A medida")).toBeVisible();
-    await expect(fila("Tipología de Cocina U - Apto B").getByText("$300,000")).toBeVisible();
+    await expect(fila("Tipología de Cocina U - Apto B").getByText("$300,000").filter({ visible: true })).toBeVisible();
     await page.getByRole("button", { name: "Producto del catálogo" }).click();
     await expect(async () => {
       await page.locator("#ql-product").fill("DEMO-MB-060");

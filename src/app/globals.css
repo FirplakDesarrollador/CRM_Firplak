@@ -1284,6 +1284,8 @@ svg.lucide {
 .acciones-principal, .acciones-mas { display: none; }
 .acciones-resto { display: contents; color: inherit; }
 .acciones-lista { display: contents; }
+/* Líneas de cotización y pedido: en computador la hoja no existe y sus celdas siguen en la cuadrícula de la fila. */
+.linea-hoja { display: contents; color: inherit; }
 @media (max-width: 767.98px) {
   .barra-interna { display: flex; align-items: center; gap: 0.125rem; min-width: 0; flex: 1; margin-left: -0.75rem; }
   .barra-atras { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 999px; color: inherit; }
@@ -1311,7 +1313,7 @@ svg.lucide {
   .acciones-resto { display: none; }
   .acciones-resto.acciones-en-linea { display: block; position: static; order: 3; width: 100%; margin: 0; padding: 0; color: inherit; background: none; border: 0; }
   .acciones:has(.acciones-en-linea) { flex-wrap: wrap; }
-  .acciones-resto:popover-open {
+  :is(.acciones-resto, .linea-hoja):popover-open {
     display: block;
     position: fixed;
     inset: auto 0 0 0;
@@ -1329,8 +1331,8 @@ svg.lucide {
     box-shadow: var(--shadow-lg);
     animation: hoja-sube 0.26s var(--ease);
   }
-  .acciones-resto:popover-open::before { content: ""; display: block; width: 2.4rem; height: 4px; margin: 0.15rem auto 0.5rem; border-radius: 2px; background: var(--border-strong); }
-  .acciones-resto::backdrop { background: rgb(0 0 0 / 0.5); }
+  :is(.acciones-resto, .linea-hoja):popover-open::before { content: ""; display: block; width: 2.4rem; height: 4px; margin: 0.15rem auto 0.5rem; border-radius: 2px; background: var(--border-strong); }
+  :is(.acciones-resto, .linea-hoja)::backdrop { background: rgb(0 0 0 / 0.5); }
   .acciones-lista { display: flex; flex-direction: column; }
   .acciones-lista > * { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
   .acciones-lista > * + * { border-top: 1px solid var(--border); }
@@ -1340,11 +1342,51 @@ svg.lucide {
   .acciones-lista .btn svg { width: 20px; height: 20px; flex: none; }
   .acciones-lista .accion-texto { display: inline; }
   .acciones-lista .solo-escritorio { display: none; }
+  /* Líneas: una fila compacta por producto; la edición va en la hoja. */
+  .linea-fila { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 44px; padding: 0; color: inherit; background: none; border: 0; font: inherit; text-align: left; }
+  .linea-hoja { display: none; }
+  .linea-hoja.linea-en-linea { display: block; margin-top: 0.5rem; }
+  .linea-hoja:popover-open { padding-inline: 1rem; }
+  .linea-hoja:popover-open > div:first-child { margin-bottom: 0.75rem; }
+  .linea-hoja:popover-open > div:first-child > p:first-child { font-size: 1.0625rem; white-space: normal; }
+  .linea-hoja form { gap: 0.75rem 0.625rem; }
+  .linea-hoja .input { height: 44px; }
+  .linea-cantidad { grid-column: span 3; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: end; gap: 0.5rem; }
+  .linea-cantidad > label { order: 1; }
+  .linea-cantidad > button { width: 48px; padding: 0; justify-content: center; }
+  .linea-cantidad > button:last-child { order: 2; }
+  .linea-cantidad .input { font-size: 1.0625rem; font-weight: 600; }
+  .linea-hoja form > label:nth-of-type(1) { grid-column: span 2; }
+  .linea-acciones { width: 100%; gap: 0.5rem; margin-top: 0.25rem; }
+  .linea-acciones .btn { height: 44px; font-size: 0.9375rem; }
+  .linea-acciones > .btn:first-child, .linea-acciones > :first-child .btn { flex: 1; }
+  .linea-acciones > :first-child { flex: 1; }
   /* Pestañas de la ficha: borde difuminado a la derecha que avisa que hay más. */
   .tabs-ficha { padding-right: 2rem; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent); scrollbar-width: none; }
 }
 @keyframes hoja-sube { from { transform: translateY(100%); } }
-@media (prefers-reduced-motion: reduce) { .acciones-resto:popover-open { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.acciones-resto, .linea-hoja):popover-open { animation: none; } }
+/* Formularios largos por partes (RecordForm con `phoneForm`). En computador las secciones quedan como tarjetas;
+   en el celular las secciones se deshacen y cada campo se ordena por su parte: cabecera, campos y cierre forman
+   una tarjeta, y una parte plegada es solo su cabecera. */
+.form-partes { display: flex; flex-direction: column; gap: 1.25rem; }
+.form-parte-cab, .form-parte-pie { display: none; }
+@media (min-width: 768px) { .form-partes [data-parte] { order: 0 !important; } }
+@media (max-width: 767.98px) {
+  .form-partes { gap: 0; }
+  .form-partes > section, .form-partes > section > .grid { display: contents; }
+  .form-partes > section > .card-header { display: none; }
+  .form-parte-cab, .form-partes [data-parte], .form-parte-pie { background: linear-gradient(150deg, var(--card-hi), var(--card-lo)); border: 1px solid var(--glass-border); }
+  .form-parte-cab { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 54px; margin-top: 0.75rem; padding: 0 1rem; font: inherit; font-size: 1rem; font-weight: 600; color: var(--text); text-align: left; border-bottom-color: var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+  .form-parte-cab:first-child { margin-top: 0; }
+  .form-parte-cab small { margin-left: auto; font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
+  .form-parte-cab svg { flex: none; color: var(--muted); transition: transform 0.2s var(--ease); }
+  .form-parte-cab[data-cerrada] { border-bottom-color: var(--glass-border); border-radius: var(--radius); }
+  .form-parte-cab[data-cerrada] svg { transform: rotate(-90deg); }
+  .form-partes [data-parte] { padding: 0.5rem 1rem; border-block: 0; }
+  .form-partes [data-parte][data-cerrada] { display: none; }
+  .form-parte-pie { display: block; height: 0.5rem; border-top: 0; border-radius: 0 0 var(--radius) var(--radius); }
+}
 /* Formularios: en el celular la barra de guardar queda sola abajo y las pestañas se ocultan mientras se edita.
    Sin `:has()` las pestañas siguen y la barra de guardar flota encima, como antes. */
 .form-barra { bottom: 0; }

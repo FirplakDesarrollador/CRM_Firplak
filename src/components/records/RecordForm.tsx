@@ -9,10 +9,11 @@ import { Fmt } from "@/components/ui/Fmt";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { FieldInput, type FieldInputContext, type FieldLinks } from "./FieldInput";
 import { useFormDraft } from "./useFormDraft";
+import { ChevronDown } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 
 type Props = {
-  def: Pick<ObjectDef, "sections" | "label">;
+  def: Pick<ObjectDef, "sections" | "label" | "phoneForm">;
   fields: FieldDef[];
   record: Record<string, unknown> | null;
   ctx: FieldInputContext;
@@ -145,6 +146,34 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
     return saved?.id === id ? saved : null;
   };
 
+  // Celular: «Lo esencial» abierto y el resto plegado por partes (`.form-partes` en globals.css). Cada campo sigue en
+  // su sección (así queda en computador); en el celular las secciones se deshacen y el orden lo da la parte.
+  const phone = def.phoneForm;
+  const parts: { key: string; label: string }[] = [];
+  const partOf = new Map<string, string>();
+  if (phone) {
+    const essential = new Set(phone.essential);
+    parts.push({ key: "esencial", label: "Lo esencial" });
+    (phone.groups ?? []).forEach((g, i) => parts.push({ key: `g${i}`, label: g.label }));
+    def.sections.forEach((s) => parts.push({ key: `s-${s.key}`, label: s.label }));
+    for (const f of fields) {
+      const group = (phone.groups ?? []).findIndex((g) => g.fields.includes(f.name));
+      partOf.set(f.name, f.required || essential.has(f.name) ? "esencial" : group >= 0 ? `g${group}` : `s-${f.section ?? "info"}`);
+    }
+  }
+  const [openParts, setOpenParts] = useState<Set<string>>(() => new Set());
+  // Una parte con un error de validación se muestra abierta aunque esté plegada.
+  const hasError = (key: string) => Object.keys(state.errors ?? {}).some((name) => partOf.get(name) === key);
+  const isOpen = (key: string) => key === "esencial" || openParts.has(key) || hasError(key);
+  const togglePart = (key: string) => setOpenParts((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const visible = (f: FieldDef) => (!f.formCurrency || f.formCurrency === currency) && (!f.formChannel || f.formChannel === channel)
+    && (!f.formWhen || (flags[f.formWhen] ?? ["true", "on"].includes(currentValue(f.formWhen))));
+  const filled = (f: FieldDef) => !["", "false"].includes(currentValue(f.name));
+
   const drop = () => {
     setPickedChannel(null);
     setPickedCurrency(null);
@@ -200,17 +229,38 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
       {extra}
       {/* Al recuperar o descartar un borrador los campos se montan de nuevo con sus valores iniciales. */}
       <Fragment key={mount}>
+      <div className={phone ? "form-partes" : "contents"}>
+      {parts.map((part, i) => {
+        const partFields = fields.filter((f) => partOf.get(f.name) === part.key && visible(f));
+        if (!partFields.length) return null;
+        const open = isOpen(part.key);
+        const count = ctx.isNew ? `${partFields.length} ${t(partFields.length === 1 ? "campo" : "campos")}`
+          : `${partFields.filter(filled).length} ${t("de")} ${partFields.length} ${t("con datos")}`;
+        return (
+          <Fragment key={part.key}>
+            {part.key === "esencial" ? (
+              <p className="form-parte-cab" style={{ order: i * 10 }}>{t(part.label)}</p>
+            ) : (
+              <button type="button" className="form-parte-cab" style={{ order: i * 10 }} aria-expanded={open} data-cerrada={open ? undefined : ""}
+                onClick={() => togglePart(part.key)}>
+                <span>{t(part.label)}</span><small>{count}</small><ChevronDown size={18} aria-hidden="true" />
+              </button>
+            )}
+            {open && <span className="form-parte-pie" style={{ order: i * 10 + 2 }} aria-hidden="true" />}
+          </Fragment>
+        );
+      })}
       {def.sections.map((section) => {
-        const sectionFields = fields.filter((f) => (f.section ?? "info") === section.key && (!f.formCurrency || f.formCurrency === currency)
-          && (!f.formChannel || f.formChannel === channel)
-          && (!f.formWhen || (flags[f.formWhen] ?? ["true", "on"].includes(currentValue(f.formWhen)))));
+        const sectionFields = fields.filter((f) => (f.section ?? "info") === section.key && visible(f));
         if (!sectionFields.length) return null;
         return (
           <section key={section.key} className="card">
             <div className="card-header"><h2 className="card-title">{section.label}</h2></div>
             <div className="grid gap-x-5 gap-y-4 p-4 sm:grid-cols-2">
               {sectionFields.map((field) => (
-                <div key={field.name} className={field.wide ? "sm:col-span-2" : undefined}>
+                <div key={field.name} className={field.wide ? "sm:col-span-2" : undefined}
+                  {...(phone ? { "data-parte": partOf.get(field.name), "data-cerrada": isOpen(partOf.get(field.name)!) ? undefined : "",
+                    style: { order: parts.findIndex((x) => x.key === partOf.get(field.name)) * 10 + 1 } } : {})}>
                   <FieldInput
                     field={field}
                     ctx={ctx}
@@ -231,6 +281,7 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
           </section>
         );
       })}
+      </div>
       </Fragment>
       {/* En el celular, mientras el formulario está abierto se oculta la barra de pestañas y esta queda sola abajo
           (regla `.form-barra` en globals.css). Desde md vuelve al borde. */}

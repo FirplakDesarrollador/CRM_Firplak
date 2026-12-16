@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Fragment, useActionState, useEffect, useRef, useState } from "react";
+import { ChevronRight, Minus, Plus, Trash2 } from "lucide-react";
 import { addQuoteLine, removeQuoteLine, updateQuoteLine } from "@/lib/records/phase2-actions";
 import { addOrderLine, removeOrderLine, updateOrderLine } from "@/lib/orders/actions";
 import { LookupInput } from "@/components/records/LookupInput";
@@ -62,14 +62,67 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
     const price = parseAmount(String(data.get("unit_price") ?? ""));
     const discount = parseAmount(String(data.get("discount") ?? "")) ?? 0;
     if (price !== null) setNet(netUnitPrice(price, discount));
+    const quantity = parseAmount(String(data.get("quantity") ?? ""));
+    if (price !== null && quantity !== null) setLiveTotal(Math.round(quantity * netUnitPrice(price, discount)));
   };
+  // Celular: la línea es una fila compacta y se edita en una hoja desde abajo (`.linea-hoja` en globals.css).
+  const sheet = useRef<HTMLDivElement>(null);
+  // Navegador sin `popover`: la edición se despliega dentro de la fila.
+  const [inline, setInline] = useState(false);
+  // Total de la línea con lo que se está escribiendo, antes de guardar (solo se muestra en la hoja).
+  const [liveTotal, setLiveTotal] = useState<number | null>(null);
+  const openSheet = () => (sheet.current?.showPopover ? sheet.current.showPopover() : setInline((v) => !v));
+  // Botones − y +: cambian el campo como si se escribiera, para que el formato y los totales lo sigan.
+  const step = (delta: number) => {
+    const el = document.getElementById(formId)?.querySelector<HTMLInputElement>('[name="quantity"]');
+    if (!el) return;
+    const next = Math.max(1, (parseAmount(el.value) ?? 0) + delta);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, String(next));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  // Cerrar la hoja sin guardar descarta lo escrito: la fila vuelve a abrir con lo guardado.
+  const [epoch, setEpoch] = useState(0);
+  const onSheetToggle = (e: React.ToggleEvent<HTMLDivElement>) => {
+    if (e.newState !== "closed" || !dirty) return;
+    setEpoch((n) => n + 1);
+    setDirty(false);
+    setLiveTotal(null);
+    setNet(netUnitPrice(Number(line.unit_price), Number(line.discount)));
+  };
+  // Al guardar bien, la hoja se cierra.
+  useEffect(() => {
+    if (!state.message && sheet.current?.matches?.(":popover-open")) sheet.current.hidePopover();
+  }, [state]);
   const [seenState, setSeenState] = useState(state);
   if (state !== seenState) {
     setSeenState(state);
-    if (!state.message) setDirty(false);
+    if (!state.message) {
+      setDirty(false);
+      setLiveTotal(null);
+    }
   }
+  const summary = (
+    <>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block font-medium leading-snug">{line.description ?? line.product?.name}</span>
+        <span className="num mt-0.5 block text-[0.8125rem] font-normal text-muted">
+          {formatNumber(line.quantity)} × {formatCurrency(line.unit_price, currency)}{Number(line.discount) ? ` · −${formatNumber(line.discount)} %` : ""}
+        </span>
+        {line.delivery_date && <span className="block text-xs font-normal text-muted"><Tr>Entrega</Tr>: <Fmt date={line.delivery_date} /></span>}
+        {(line.not_listed || line.offline_list_price != null) && (
+          <span className="mt-1 flex flex-wrap gap-1">
+            {line.not_listed && <span className="badge badge-warning"><Tr>No codificado</Tr></span>}
+            {line.offline_list_price != null && <span className="badge badge-info"><Tr>Cotizado sin señal</Tr></span>}
+          </span>
+        )}
+      </span>
+      <span className="num flex-none font-semibold">{formatCurrency(line.line_total, currency)}</span>
+    </>
+  );
   return (
-    <li className={`grid gap-2 px-4 py-3 md:items-center ${COLS}`}>
+    <li className={`linea grid gap-2 px-4 py-3 md:items-center ${COLS}`}>
+      <div ref={sheet} popover={canEdit ? "auto" : undefined} className={`linea-hoja ${inline ? "linea-en-linea" : ""}`} onToggle={onSheetToggle}>
+      <Fragment key={epoch}>
       <div className="min-w-0">
         <p className="truncate font-medium">{line.description ?? line.product?.name}</p>
         <p className="text-xs text-muted">
@@ -101,10 +154,14 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
           Desde md, «contents» los vuelve celdas de la tabla (los títulos están en la cabecera). */}
       {canEdit ? (
         <form id={formId} action={action} onInput={onLineInput} className="grid grid-cols-3 gap-2 md:contents">
-          <label className="block md:contents">
-            <span className="label md:hidden"><Tr>Cantidad</Tr></span>
-            <AmountInput name="quantity" aria-label="Cantidad" defaultValue={line.quantity} className="input num h-8 text-center" />
-          </label>
+          <div className="linea-cantidad md:contents">
+            <label className="block md:contents">
+              <span className="label md:hidden"><Tr>Cantidad</Tr></span>
+              <AmountInput name="quantity" aria-label="Cantidad" defaultValue={line.quantity} className="input num h-8 text-center" />
+            </label>
+            <button type="button" className="btn md:hidden" aria-label={t("Una unidad menos")} onClick={() => step(-1)}><Minus size={18} aria-hidden="true" /></button>
+            <button type="button" className="btn md:hidden" aria-label={t("Una unidad más")} onClick={() => step(1)}><Plus size={18} aria-hidden="true" /></button>
+          </div>
           <label className="block md:contents">
             <span className="label md:hidden"><Tr>Precio unit.</Tr></span>
             <AmountInput name="unit_price" aria-label="Precio unitario" defaultValue={line.unit_price} className="input num h-8 text-right" />
@@ -120,13 +177,14 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
             </p>
             <p className="num text-right font-medium">
               <span className="mr-1.5 text-xs font-normal text-muted md:hidden"><Tr>Total</Tr></span>
-              {formatCurrency(line.line_total, currency)}
+              <span className="max-md:hidden">{formatCurrency(line.line_total, currency)}</span>
+              <span className="md:hidden" data-testid="total-en-hoja">{formatCurrency(liveTotal ?? line.line_total, currency)}</span>
             </p>
-            <div className="flex items-center justify-end gap-1">
+            <div className="linea-acciones flex items-center justify-end gap-1">
               <SubmitButton className={`btn btn-sm ${dirty ? "btn-primary" : ""}`} pendingText="…" title={dirty ? t("Esta línea tiene cambios sin guardar") : undefined}><Tr>Guardar</Tr></SubmitButton>
               <ConfirmSubmit formAction={del} className="btn btn-sm btn-ghost text-danger" aria-label="Quitar línea"
                 message="¿Quitar esta línea?" confirmLabel="Quitar">
-                <Trash2 size={14} />
+                <Trash2 size={14} /> <span className="md:hidden"><Tr>Quitar</Tr></span>
               </ConfirmSubmit>
             </div>
           </div>
@@ -147,7 +205,17 @@ function LineRow({ line, canEdit, kind, currency, partial }: { line: QuoteLine; 
           <span className="hidden md:block" />
         </div>
       )}
-      {(state.message || delState.message) && <p className="error-text md:col-span-7">{state.message ?? delState.message}</p>}
+      </Fragment>
+      {/* En el celular el error sale dentro de la hoja, que es lo que está a la vista. */}
+      {(state.message || delState.message) && <p className="error-text mt-2 md:hidden" role="alert">{state.message ?? delState.message}</p>}
+      </div>
+      {/* Fila compacta del celular: va después de la hoja para que en computador el primer texto sea el de la fila real. */}
+      {canEdit ? (
+        <button type="button" className="linea-fila md:hidden" aria-haspopup="dialog" onClick={openSheet}>
+          {summary}<ChevronRight size={18} className="flex-none text-muted" aria-hidden="true" />
+        </button>
+      ) : <div className="linea-fila md:hidden">{summary}</div>}
+      {(state.message || delState.message) && <p className="error-text max-md:hidden md:col-span-7">{state.message ?? delState.message}</p>}
     </li>
   );
 }
@@ -163,6 +231,8 @@ export function QuoteLines({ quoteId, lines, canEdit, kind = "quote", currency =
   // Entregas parciales: alguna línea tiene su propia fecha de entrega.
   const partial = kind === "quote" && lines.some((l) => l.delivery_date);
   const [free, setFree] = useState(allowFree);
+  // Celular: el formulario de agregar se abre con un botón, para que la lista de líneas quede a la vista.
+  const [adding, setAdding] = useState(false);
   const custom = allowFree && free;
   useEffect(() => {
     if (state.ok) formRef.current?.reset();
@@ -184,8 +254,15 @@ export function QuoteLines({ quoteId, lines, canEdit, kind = "quote", currency =
         {/* La clave lleva la fecha: al mover una entrega desde el panel, el campo de la línea toma la fecha nueva. */}
         {lines.map((line) => <LineRow key={`${line.id}-${line.delivery_date ?? ""}`} line={line} canEdit={canEdit} kind={kind} currency={currency} partial={partial} />)}
       </ul>
+      {canEdit && !adding && (
+        <div className="border-t border-line p-3 md:hidden">
+          <button type="button" className="btn btn-primary w-full justify-center" onClick={() => setAdding(true)}>
+            <Plus size={15} /> <Tr>{allowFree ? "Agregar producto o tipología" : "Agregar producto"}</Tr>
+          </button>
+        </div>
+      )}
       {canEdit && (
-        <form ref={formRef} action={action} className={`grid grid-cols-3 gap-2 border-t border-line bg-surface-2 px-4 py-4 md:items-end ${COLS}`}>
+        <form ref={formRef} action={action} className={`grid grid-cols-3 gap-2 border-t border-line bg-surface-2 px-4 py-4 md:items-end ${adding ? "" : "max-md:hidden"} ${COLS}`}>
           {allowFree && (
             <div className="col-span-3 flex flex-wrap gap-1 md:col-span-7" role="group" aria-label={t("Qué se agrega")}>
               <button type="button" className={`btn btn-sm ${custom ? "btn-primary" : ""}`} aria-pressed={custom} onClick={() => setFree(true)}><Tr>Tipología a medida</Tr></button>

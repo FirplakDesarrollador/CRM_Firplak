@@ -110,6 +110,11 @@ export type ObjectDef = {
   defaultSort: { field: string; dir: "asc" | "desc" };
   highlightFields: string[];
   sections: { key: string; label: string }[];
+  /**
+   * Formulario en el celular: «Lo esencial» abierto (los obligatorios más estos campos) y el resto plegado por
+   * partes. `groups` parte una sección larga; lo que no se nombra queda en la parte de su sección.
+   */
+  phoneForm?: { essential: string[]; groups?: { label: string; fields: string[] }[] };
   fields: FieldDef[];
 };
 

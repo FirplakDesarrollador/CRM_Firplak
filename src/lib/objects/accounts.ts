@@ -15,6 +15,15 @@ export const accounts: ObjectDef = {
   defaultColumns: ["name", "account_type", "billing_city", "shipping_city", "phone", "owner_id"],
   defaultSort: { field: "name", dir: "asc" },
   highlightFields: ["account_type", "business_unit", "industry", "zone", "phone", "billing_city", "shipping_city", "owner_id"],
+  // La ciudad depende del departamento: van juntos en lo esencial.
+  phoneForm: {
+    essential: ["phone", "billing_state", "billing_city"],
+    groups: [
+      { label: "Clasificación", fields: ["market", "segment", "zone", "business_unit", "rating"] },
+      { label: "Contacto y facturación", fields: ["tax_id", "sap_card_code", "email", "einvoice_email", "website"] },
+      { label: "Condiciones comerciales", fields: ["payment_terms", "billing_cutoff_day", "price_book_id", "parent_account_id", "owner_id", "annual_revenue", "employees"] },
+    ],
+  },
   sections: [
     { key: "info", label: "Información de la cuenta" },
     { key: "address", label: "Direcciones" },

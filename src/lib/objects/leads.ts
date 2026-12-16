@@ -21,6 +21,7 @@ export const leads: ObjectDef = {
   defaultColumns: ["full_name", "company", "status", "lead_source", "city", "owner_id"],
   defaultSort: { field: "created_at", dir: "desc" },
   highlightFields: ["company", "status", "rating", "mobile", "owner_id"],
+  phoneForm: { essential: ["first_name", "mobile"] },
   sections: [
     { key: "info", label: "Información del prospecto" },
     { key: "company", label: "Empresa y dirección" },

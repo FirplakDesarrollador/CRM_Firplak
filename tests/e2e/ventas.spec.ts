@@ -144,7 +144,7 @@ test.describe("administrador", () => {
     await expect(fila("DEMO-MB-060").getByLabel("Precio unitario")).toHaveValue("960,000");
     await expect(fila("DEMO-MB-060").getByText("No codificado")).toHaveCount(0);
     await expect(fila("DEMO-CO-240").getByLabel("Precio unitario")).toHaveValue("5,248,000");
-    await expect(fila("DEMO-CO-240").getByText("No codificado")).toBeVisible();
+    await expect(fila("DEMO-CO-240").getByText("No codificado").filter({ visible: true })).toBeVisible();
 
     // Precio unitario neto: el unitario después del descuento. Sigue lo que se escribe, antes de guardar.
     const neto = fila("DEMO-MB-060").getByTestId("unitario-neto");

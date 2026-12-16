@@ -15,6 +15,7 @@ export const contacts: ObjectDef = {
   defaultColumns: ["full_name", "account_id", "title", "email", "mobile", "owner_id"],
   defaultSort: { field: "last_name", dir: "asc" },
   highlightFields: ["account_id", "title", "email", "mobile", "owner_id"],
+  phoneForm: { essential: ["first_name", "account_id", "mobile", "email"] },
   sections: [
     { key: "info", label: "Información del contacto" },
     { key: "address", label: "Dirección" },

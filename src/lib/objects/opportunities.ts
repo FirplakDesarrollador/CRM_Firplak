@@ -23,6 +23,7 @@ export const opportunities: ObjectDef = {
   defaultColumns: ["name", "account_id", "stage_id", "amount", "close_date", "owner_id"],
   defaultSort: { field: "close_date", dir: "asc" },
   highlightFields: ["account_id", "amount", "close_date", "probability", "owner_id"],
+  phoneForm: { essential: ["account_id", "amount", "foreign_amount"] },
   sections: [
     { key: "info", label: "Información de la oportunidad" },
     { key: "forecast", label: "Pronóstico" },

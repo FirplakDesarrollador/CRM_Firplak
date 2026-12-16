@@ -35,8 +35,10 @@ test("las fichas no se desbordan en el celular, llevan a registrar actividad y l
   // En la cotización, cantidad, precio y descuento llevan su etiqueta visible.
   await page.goto("/cotizaciones");
   await page.getByRole("link", { name: "COT-1002" }).click();
-  const linea = page.locator("li", { has: page.getByLabel("Precio unitario") }).first();
+  const linea = page.locator("li.linea").first();
+  await linea.locator("button.linea-fila").tap();
   for (const etiqueta of ["Cantidad", "Precio unit.", "Desc. %", "Unit. neto", "Total"]) await expect(linea.getByText(etiqueta, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   const [scroll, client] = await ancho();
   expect(scroll).toBeLessThanOrEqual(client);
 });
@@ -446,4 +448,82 @@ test("en el celular la ficha deja una acción principal y «Más» abre las dem�
   // Las pestañas usan el nombre corto.
   await page.goBack();
   await expect(page.getByRole("tab", { name: "Historial", exact: true })).toBeAttached();
+});
+
+test("en el celular las líneas de la cotización son filas compactas y se editan en una hoja", async ({ page }) => {
+  await page.goto("/cotizaciones");
+  await page.locator("main [data-fila] a", { hasText: "COT-1002" }).click();
+  const linea = page.locator("li.linea").first();
+  const fila = linea.locator("button.linea-fila");
+  const hoja = linea.locator(".linea-hoja");
+  const cantidad = hoja.getByLabel("Cantidad");
+  // La fila resume la línea; los campos no están a la vista hasta tocarla.
+  await expect(fila).toContainText("400 ×");
+  await expect(cantidad).toBeHidden();
+  expect((await fila.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await fila.tap();
+  await expect(cantidad).toBeVisible();
+  await expect.poll(async () => {
+    const caja = await hoja.boundingBox();
+    return caja ? Math.round(page.viewportSize()!.height - (caja.y + caja.height)) : -1;
+  }).toBe(0);
+  for (const boton of ["Una unidad menos", "Una unidad más"]) {
+    const caja = await hoja.getByRole("button", { name: boton }).boundingBox();
+    expect(Math.min(caja!.width, caja!.height), boton).toBeGreaterThanOrEqual(44);
+  }
+  // «+» suma una unidad y el total de la hoja lo sigue antes de guardar.
+  const total = hoja.getByTestId("total-en-hoja");
+  const antes = await total.textContent();
+  await hoja.getByRole("button", { name: "Una unidad más" }).tap();
+  await expect(cantidad).toHaveValue("401");
+  await expect(total).not.toHaveText(antes!);
+  // Cerrar sin guardar descarta el cambio.
+  await page.keyboard.press("Escape");
+  await expect(cantidad).toBeHidden();
+  await fila.tap();
+  await expect(cantidad).toHaveValue("400");
+  await expect(total).toHaveText(antes!);
+  // Guardar cierra la hoja y la fila muestra la cantidad nueva. Se deja como estaba.
+  await hoja.getByRole("button", { name: "Una unidad más" }).tap();
+  await hoja.getByRole("button", { name: "Guardar" }).tap();
+  await expect(cantidad).toBeHidden();
+  await expect(fila).toContainText("401 ×");
+  await fila.tap();
+  await hoja.getByRole("button", { name: "Una unidad menos" }).tap();
+  await hoja.getByRole("button", { name: "Guardar" }).tap();
+  await expect(fila).toContainText("400 ×");
+  // Agregar producto: el formulario aparece al pedirlo.
+  await expect(page.locator("#ql-product")).toBeHidden();
+  await page.getByRole("button", { name: "Agregar producto" }).tap();
+  await expect(page.locator("#ql-product")).toBeVisible();
+});
+
+test("en el celular el formulario largo muestra lo esencial y pliega el resto por partes", async ({ page }) => {
+  await page.goto("/cuentas/nueva");
+  await expect(page.getByText("Lo esencial", { exact: true })).toBeVisible();
+  // Los obligatorios y los de uso diario están a la vista; el resto, plegado.
+  for (const campo of ["#f-name", "#f-account_type", "#f-industry", "#f-phone", "#f-billing_city"]) await expect(page.locator(campo)).toBeVisible();
+  for (const campo of ["#f-market", "#f-tax_id", "#f-email", "#f-payment_terms"]) await expect(page.locator(campo)).toBeHidden();
+  const parte = page.getByRole("button", { name: /Contacto y facturación/ });
+  await expect(parte).toContainText("5 campos");
+  await expect(parte).toHaveAttribute("aria-expanded", "false");
+  expect((await parte.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await parte.tap();
+  await expect(parte).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#f-email")).toBeVisible();
+  // Lo escrito en una parte se conserva al plegarla, y un error la vuelve a abrir.
+  await page.locator("#f-email").fill("correo-malo");
+  await parte.tap();
+  await expect(page.locator("#f-email")).toBeHidden();
+  await page.getByLabel(/Nombre de la cuenta/).fill(unico("Cuenta por partes"));
+  await page.locator("#f-industry").selectOption({ label: "Canal Constructores" });
+  await page.getByRole("button", { name: "Guardar cuenta" }).tap();
+  await expect(page.locator("#f-email")).toBeVisible();
+  await expect(page.locator("#f-email")).toHaveValue("correo-malo");
+  await page.locator("#f-email").fill("compras@ejemplo.com");
+  await page.getByRole("button", { name: "Guardar cuenta" }).tap();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+  // Al editar, cada parte dice cuántos de sus campos tienen datos.
+  await page.goto(`${page.url()}/editar`);
+  await expect(page.getByRole("button", { name: /Contacto y facturación/ })).toContainText("1 de 5 con datos");
 });

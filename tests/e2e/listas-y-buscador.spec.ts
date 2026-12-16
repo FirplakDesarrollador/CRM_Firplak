@@ -144,6 +144,8 @@ test("Cuenta principal: la lista del buscador queda encima de la tarjeta Direcci
   await page.goto("/cuentas/nueva");
   // Lo elegido en la primera pasada quedó como borrador: se descarta para empezar con el campo vacío.
   await page.getByRole("button", { name: "Descartar borrador" }).click();
+  // En el celular el campo está en una parte plegada del formulario.
+  await page.getByRole("button", { name: /Condiciones comerciales/ }).click();
   await compruebaLista(page);
 });
 

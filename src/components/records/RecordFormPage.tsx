@@ -74,7 +74,7 @@ export async function RecordFormPage({
         <h1 className="text-xl font-medium">{title}</h1>
       </div>
       <RecordForm
-        def={{ sections: def.sections, label: def.label }}
+        def={{ sections: def.sections, label: def.label, phoneForm: def.phoneForm }}
         fields={formFields}
         record={record}
         ctx={{ users, pipelines, geo, choices, isNew: !id }}
