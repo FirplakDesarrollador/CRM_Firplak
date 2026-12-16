@@ -1,3 +1,4 @@
+import { preloadApprovals } from "@/lib/approvals/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -39,6 +40,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
   const [def, quotesDef, ordersDef] = await Promise.all([getObjectDef("opportunities"), getObjectDef("quotes"), getObjectDef("orders")]);
   const row = await getRecord(def, id);
   if (!row) notFound();
+  preloadApprovals("opportunities", id);
 
   const supabase = await createClient();
   const db = await untypedClient();

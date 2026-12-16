@@ -8,7 +8,7 @@ import { ActionsEditor } from "@/components/rules/ActionsEditor";
 import { ObjectTabs } from "@/components/rules/ObjectTabs";
 import { TriggerFields } from "@/components/rules/TriggerFields";
 import { createClient } from "@/lib/supabase/server";
-import { getObjectDef, getPipelines, getUsers } from "@/lib/records/data";
+import { getObjectDef, getPipelines, getUsers, clearConfigCache } from "@/lib/records/data";
 import { type Filter, type ObjectKey } from "@/lib/objects";
 import { OP_LABELS } from "@/lib/records/filters";
 import { describeConditions } from "@/lib/rules/evaluate";
@@ -33,6 +33,8 @@ type Rule = {
 };
 
 export default async function AutomationsPage({ searchParams }: PageProps<"/configuracion/automatizaciones">) {
+  // Configuración recién guardada, aunque la haya guardado otra instancia del servidor.
+  clearConfigCache();
   const [me, sp] = await Promise.all([requireUser(), searchParams]);
   if (!canSystem(me.access, "customize")) redirect("/configuracion");
   const locale = await getLocale();

@@ -28,6 +28,10 @@ test.describe("eliminar pedidos", () => {
     if (await confirmar.isVisible().catch(() => false)) await confirmar.click();
     await expect(page.getByRole("list", { name: "Estado" }).locator('li[aria-current="step"]')).toContainText("Activado");
 
+    // El paso se marca de inmediato (es optimista); «Borrador» solo deja de ofrecerse cuando el servidor ya guardó.
+    // Sin esperar eso, la recarga le puede ganar al guardado y traer el pedido todavía en borrador.
+    await expect(page.getByRole("list", { name: "Estado" }).getByText("Borrador")).toHaveCount(0);
+
     // El botón está aunque el pedido ya no sea borrador, y avisa lo que implica.
     await page.reload();
     await page.getByRole("button", { name: /^Eliminar el pedido PED-/ }).click();

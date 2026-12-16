@@ -3,9 +3,19 @@ import { ActionForm } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Fmt } from "@/components/ui/Fmt";
 import { Tr } from "@/components/ui/Tr";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { requestCustomer } from "@/lib/customers/actions";
+
+/** Última solicitud de creación como cliente de la cuenta. Una lectura por petición: la ficha la adelanta. */
+export const lastCustomerRequest = cache(async (accountId: string) => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("customer_requests")
+    .select("id, status, note, requested_at, decided_at, decision_note, requester:profiles!customer_requests_requested_by_fkey(full_name)")
+    .eq("account_id", accountId).order("requested_at", { ascending: false }).limit(1).maybeSingle();
+  return data;
+});
 
 /**
  * En una cuenta que todavía no es Cliente: el botón para pedir su creación como cliente, o el estado de la solicitud.
@@ -15,10 +25,7 @@ export async function CustomerRequestStrip({ accountId, accountType, canRequest,
   accountId: string; accountType: string | null; canRequest: boolean; managesCustomers: boolean;
 }) {
   if (accountType === "Cliente") return null;
-  const [t, supabase] = await Promise.all([getT(), createClient()]);
-  const { data: last } = await supabase.from("customer_requests")
-    .select("id, status, note, requested_at, decided_at, decision_note, requester:profiles!customer_requests_requested_by_fkey(full_name)")
-    .eq("account_id", accountId).order("requested_at", { ascending: false }).limit(1).maybeSingle();
+  const [t, last] = await Promise.all([getT(), lastCustomerRequest(accountId)]);
   const requester = (last?.requester as { full_name?: string | null } | null)?.full_name ?? "";
   if (last?.status === "pending") {
     return (

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink } from "@/components/ui/IntentLink";
 import { useOptimistic, useTransition } from "react";
 import { Clock, MapPin, Trash2 } from "lucide-react";
 import { ACTIVITY_ICONS } from "@/components/ui/icons";
@@ -110,11 +110,11 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true }: {
         {activity.description && <p className="mt-1 whitespace-pre-line text-sm text-ink-2">{activity.description}</p>}
         {showRelated && (activity.opportunity || activity.account || activity.contact || activity.lead || activity.case) && (
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs">
-            {activity.lead && <Link className="link" href={`/prospectos/${activity.lead.id}`}>{activity.lead.full_name}</Link>}
-            {activity.case && <Link className="link" href={`/casos/${activity.case.id}`}>{activity.case.subject}</Link>}
-            {activity.opportunity && <Link className="link" href={`/oportunidades/${activity.opportunity.id}`}>{activity.opportunity.name}</Link>}
-            {activity.account && <Link className="link" href={`/cuentas/${activity.account.id}`}>{activity.account.name}</Link>}
-            {activity.contact && <Link className="link" href={`/contactos/${activity.contact.id}`}>{activity.contact.full_name}</Link>}
+            {activity.lead && <IntentLink className="link" href={`/prospectos/${activity.lead.id}`}>{activity.lead.full_name}</IntentLink>}
+            {activity.case && <IntentLink className="link" href={`/casos/${activity.case.id}`}>{activity.case.subject}</IntentLink>}
+            {activity.opportunity && <IntentLink className="link" href={`/oportunidades/${activity.opportunity.id}`}>{activity.opportunity.name}</IntentLink>}
+            {activity.account && <IntentLink className="link" href={`/cuentas/${activity.account.id}`}>{activity.account.name}</IntentLink>}
+            {activity.contact && <IntentLink className="link" href={`/contactos/${activity.contact.id}`}>{activity.contact.full_name}</IntentLink>}
           </p>
         )}
       </div>

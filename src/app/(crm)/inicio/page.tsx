@@ -1,3 +1,4 @@
+import { IntentLink } from "@/components/ui/IntentLink";
 import { LinkPending } from "@/components/ui/LinkPending";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -158,7 +159,7 @@ export default async function HomePage() {
               <li key={o.id} className="space-y-1.5 px-4 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <Link href={`/oportunidades/${o.id}`} className="link">{o.name}<LinkPending /></Link>
+                    <IntentLink href={`/oportunidades/${o.id}`} className="link">{o.name}<LinkPending /></IntentLink>
                     <p className="text-xs text-muted">{o.account?.name}</p>
                   </div>
                   <p className="num shrink-0 font-medium" title={formatCurrency(o.amount)}>{formatCompactCurrency(o.amount)}</p>
@@ -179,7 +180,7 @@ export default async function HomePage() {
                 )}
                 {(opps ?? []).map((o) => (
                   <tr key={o.id}>
-                    <td><Link href={`/oportunidades/${o.id}`} className="link">{o.name}<LinkPending /></Link><p className="text-xs text-muted">{o.account?.name}</p></td>
+                    <td><IntentLink href={`/oportunidades/${o.id}`} className="link">{o.name}<LinkPending /></IntentLink><p className="text-xs text-muted">{o.account?.name}</p></td>
                     <td><span className="etapa-avance" style={{ "--p": `${o.stage?.probability ?? 0}%` } as React.CSSProperties}>{o.stage?.name ?? "—"}</span></td>
                     <td className={o.close_date < today ? "num font-semibold text-danger" : "num text-muted"}><Fmt date={o.close_date} /></td>
                     <td className="num text-right" title={formatCurrency(o.amount)}>{formatCompactCurrency(o.amount)}</td>
@@ -228,7 +229,7 @@ export default async function HomePage() {
             {(recent ?? []).map((a) => (
               <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                 <div className="min-w-0">
-                  <Link href={`/cuentas/${a.id}`} className="link">{a.name}<LinkPending /></Link>
+                  <IntentLink href={`/cuentas/${a.id}`} className="link">{a.name}<LinkPending /></IntentLink>
                   <p className="text-xs text-muted">{[a.account_type, a.billing_city].filter(Boolean).join(" · ")}</p>
                 </div>
                 <span className="text-xs text-muted"><Fmt date={a.updated_at} /></span>

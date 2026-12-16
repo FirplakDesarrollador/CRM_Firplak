@@ -1,3 +1,4 @@
+import { preloadApprovals } from "@/lib/approvals/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,6 +29,7 @@ export default async function ContactDetailPage({ params, searchParams }: PagePr
   const [def, oppsDef, casesDef] = await Promise.all([getObjectDef("contacts"), getObjectDef("opportunities"), getObjectDef("cases")]);
   const row = await getRecord(def, id);
   if (!row) notFound();
+  preloadApprovals("contacts", id);
 
   const db = await untypedClient();
   const [access, users, activities, opps, reports, cases] = await Promise.all([

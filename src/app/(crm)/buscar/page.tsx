@@ -1,3 +1,4 @@
+import { IntentLink } from "@/components/ui/IntentLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ObjectIcon } from "@/components/ui/icons";
@@ -37,7 +38,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/buscar">)
           <ul className="divide-y divide-[var(--border)]">
             {g.items.map((r) => (
               <li key={r.id} className="px-4 py-2.5">
-                <Link href={`${isObjectKey(r.object) ? OBJECTS[r.object].path : "/"}/${r.id}`} className="link">{r.title}</Link>
+                <IntentLink href={`${isObjectKey(r.object) ? OBJECTS[r.object].path : "/"}/${r.id}`} className="link">{r.title}</IntentLink>
                 {r.subtitle && <p className="text-xs text-muted">{readableDates(r.subtitle, locale)}</p>}
               </li>
             ))}

@@ -1,11 +1,12 @@
-import { CustomerRequestStrip } from "@/components/customers/CustomerRequestStrip";
+import { CustomerRequestStrip, lastCustomerRequest } from "@/components/customers/CustomerRequestStrip";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarPlus, Pencil, Plus } from "lucide-react";
 import { RecordHeader } from "@/components/records/RecordHeader";
 import { ApprovalStrip } from "@/components/records/RecordLayout";
-import { TerritoryHint } from "@/components/territories/TerritoryHint";
+import { TerritoryHint, territoryOwners } from "@/components/territories/TerritoryHint";
+import { preloadApprovals } from "@/lib/approvals/server";
 import { DetailSections } from "@/components/records/DetailSections";
 import { RelatedList } from "@/components/records/RelatedList";
 import { DeleteButton } from "@/components/records/DeleteButton";
@@ -57,7 +58,13 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
   if (!row) notFound();
 
   const db = await untypedClient();
-  const [access, users, activities, contacts, opps, children, quotes, cases, orders] = await Promise.all([
+  // Una sola tanda: lo de la página y, adelantado, lo que piden las franjas de la cabecera (territorio, aprobación,
+  // solicitud de cliente), que si no esperarían a que esto terminara.
+  preloadApprovals("accounts", id);
+  if (row.industry) void territoryOwners(String(row.industry), (row.market as string | null) ?? null, (row.zone as string | null) ?? null,
+    territoryDepartment(row), (row.billing_country as string | null) ?? null).catch(() => null);
+  if (row.account_type !== "Cliente") void lastCustomerRequest(id).catch(() => null);
+  const [access, users, activities, contacts, opps, children, quotes, cases, orders, showSap] = await Promise.all([
     getRecordAccess("accounts", row.owner_id as string | null, row.id),
     getUsers(),
     getActivitiesFor({ account_id: id }),
@@ -67,6 +74,8 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
     db.from("quotes").select(quotesDef.select).eq("account_id", id).order("created_at", { ascending: false }).limit(50),
     db.from("cases").select(casesDef.select).eq("account_id", id).order("created_at", { ascending: false }).limit(50),
     db.from("orders").select(ordersDef.select).eq("account_id", id).order("order_date", { ascending: false }).limit(50),
+    // SAP: solo con el permiso «Ver información de SAP» y con SAP disponible (en vivo o por el agente).
+    canSystem(user.access, "view_sap") ? sapAvailable() : false,
   ]);
   const oppRows = (opps.data ?? []) as unknown as Row[];
   // Tras un cambio de mercado: borradores con productos y oportunidades abiertas que quedaron en la moneda anterior.
@@ -76,8 +85,6 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
   const staleOpps = oppRows.filter((o) => !o.is_closed && o.currency !== marketCurrency);
   const openAmount = oppRows.filter((o) => !o.is_closed).reduce((s, o) => s + Number(o.amount), 0);
   const wonAmount = oppRows.filter((o) => o.is_won).reduce((s, o) => s + Number(o.amount), 0);
-  // SAP: solo con el permiso «Ver información de SAP» y con SAP disponible (en vivo o por el agente).
-  const showSap = canSystem(user.access, "view_sap") && (await sapAvailable());
   const tab = (["detalles", "entregas", "equipo", "documentos", "historial", ...(showSap ? ["sap" as const] : [])] as const).find((k) => k === sp.tab) ?? "relacionado";
   const owner = row.owner as { full_name?: string; email?: string } | null;
   const path = `/cuentas/${id}`;

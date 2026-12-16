@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { clearConfigCache } from "@/lib/records/data";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -24,6 +25,7 @@ const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const nullable = (fd: FormData, k: string) => str(fd, k) || null;
 
 function done(message = "Guardado", path = "/configuracion"): FormState {
+  clearConfigCache();
   revalidatePath(path, "layout");
   return { ok: true, message };
 }

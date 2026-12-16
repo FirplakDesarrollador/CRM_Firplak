@@ -9,7 +9,7 @@ import { ObjectTabs } from "@/components/rules/ObjectTabs";
 import { StepsEditor, type ApprovalStep } from "@/components/rules/StepsEditor";
 import { Tr } from "@/components/ui/Tr";
 import { createClient } from "@/lib/supabase/server";
-import { getObjectDef, getPipelines, getUsers } from "@/lib/records/data";
+import { getObjectDef, getPipelines, getUsers, clearConfigCache } from "@/lib/records/data";
 import type { Filter, ObjectKey } from "@/lib/objects";
 import { OP_LABELS } from "@/lib/records/filters";
 import { describeConditions } from "@/lib/rules/evaluate";
@@ -32,6 +32,8 @@ type Process = {
 };
 
 export default async function ApprovalProcessesPage({ searchParams }: PageProps<"/configuracion/aprobaciones">) {
+  // Configuración recién guardada, aunque la haya guardado otra instancia del servidor.
+  clearConfigCache();
   const [me, sp] = await Promise.all([requireUser(), searchParams]);
   if (!canSystem(me.access, "customize")) redirect("/configuracion");
   const locale = await getLocale();

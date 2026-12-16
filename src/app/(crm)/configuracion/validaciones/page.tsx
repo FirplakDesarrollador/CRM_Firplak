@@ -6,7 +6,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ConditionsEditor } from "@/components/rules/ConditionsEditor";
 import { ObjectTabs } from "@/components/rules/ObjectTabs";
 import { createClient } from "@/lib/supabase/server";
-import { getObjectDef, getPipelines, getUsers } from "@/lib/records/data";
+import { getObjectDef, getPipelines, getUsers, clearConfigCache } from "@/lib/records/data";
 import { isObjectKey, type Filter, type ObjectKey } from "@/lib/objects";
 import { OP_LABELS } from "@/lib/records/filters";
 import { describeConditions } from "@/lib/rules/evaluate";
@@ -21,6 +21,8 @@ export const metadata: Metadata = { title: "Reglas de validación" };
 type Rule = { id: string; name: string; description: string | null; conditions: Filter[]; error_message: string; error_field: string | null; is_active: boolean };
 
 export default async function ValidationRulesPage({ searchParams }: PageProps<"/configuracion/validaciones">) {
+  // Configuración recién guardada, aunque la haya guardado otra instancia del servidor.
+  clearConfigCache();
   const [me, sp] = await Promise.all([requireUser(), searchParams]);
   if (!canSystem(me.access, "customize")) redirect("/configuracion");
   const object: ObjectKey = typeof sp.objeto === "string" && isObjectKey(sp.objeto) ? sp.objeto : "opportunities";

@@ -38,23 +38,45 @@ export async function untypedClient(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient;
 }
 
-export const getCustomFieldRows = cache(async (): Promise<CustomFieldRow[]> => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("custom_field_definitions").select("*").order("sort_order");
-  return (data ?? []) as CustomFieldRow[];
-});
+/**
+ * Configuración que casi nunca cambia (listas de valores, campos personalizados y dependencias): igual para todos
+ * los usuarios (su política de lectura es `true`), así que se guarda en la memoria del servidor por un minuto en vez
+ * de leerla en cada petición (eran 3 consultas por pantalla y por cada precarga). Al guardar en Configuración se
+ * vacía (`clearConfigCache`); otra instancia del servidor la ve a más tardar en un minuto.
+ */
+const CONFIG_TTL_MS = 60_000;
+const configCache = new Map<string, { at: number; value: Promise<unknown[]> }>();
 
-export const getPicklistRows = cache(async (): Promise<PicklistRow[]> => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("picklist_values").select("*").order("sort_order");
-  return (data ?? []) as PicklistRow[];
-});
+function sharedConfig<T>(key: string, load: (supabase: Awaited<ReturnType<typeof createClient>>) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+  const hit = configCache.get(key);
+  if (hit && Date.now() - hit.at < CONFIG_TTL_MS) return hit.value as Promise<T[]>;
+  const entry = { at: Date.now(), value: Promise.resolve([] as unknown[]) };
+  entry.value = (async () => {
+    try {
+      const { data, error } = await load(await createClient());
+      if (!error) return (data ?? []) as unknown[];
+    } catch { /* se trata igual que un error de la consulta */ }
+    // Un fallo (sesión vencida, red) no se guarda: la siguiente petición vuelve a leer.
+    if (configCache.get(key) === entry) configCache.delete(key);
+    return [];
+  })();
+  configCache.set(key, entry);
+  return entry.value as Promise<T[]>;
+}
 
-export const getPicklistDependencies = cache(async (): Promise<PicklistDependency[]> => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("picklist_dependencies").select("object, field, controlling_field");
-  return (data ?? []) as PicklistDependency[];
-});
+/** Vacía la copia en memoria de la configuración: tras guardar en Configuración y antes de mostrar sus pantallas. */
+export function clearConfigCache() {
+  configCache.clear();
+}
+
+export const getCustomFieldRows = cache((): Promise<CustomFieldRow[]> =>
+  sharedConfig<CustomFieldRow>("custom_fields", (supabase) => supabase.from("custom_field_definitions").select("*").order("sort_order")));
+
+export const getPicklistRows = cache((): Promise<PicklistRow[]> =>
+  sharedConfig<PicklistRow>("picklists", (supabase) => supabase.from("picklist_values").select("*").order("sort_order")));
+
+export const getPicklistDependencies = cache((): Promise<PicklistDependency[]> =>
+  sharedConfig<PicklistDependency>("dependencies", (supabase) => supabase.from("picklist_dependencies").select("object, field, controlling_field")));
 
 export const getObjectDef = cache(async (key: ObjectKey) => {
   const [custom, picklists, dependencies, locale, labels] = await Promise.all([
@@ -205,11 +227,16 @@ export async function listRecords(def: ObjectDef, params: ListParams, userId: st
   return { rows, count: total, error: null };
 }
 
+/** La ficha se pide dos veces en la misma petición (título de la pestaña y página): una sola lectura. */
+const readRecord = cache(async (table: string, select: string, id: string): Promise<Row | null> => {
+  const db = await untypedClient();
+  const { data } = await db.from(table).select(select).eq("id", id).maybeSingle();
+  return (data as unknown as Row) ?? null;
+});
+
 export async function getRecord(def: ObjectDef, id: string): Promise<Row | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const db = await untypedClient();
-  const { data } = await db.from(def.table).select(def.select).eq("id", id).maybeSingle();
-  return (data as unknown as Row) ?? null;
+  return readRecord(def.table, def.select, id);
 }
 
 /** Comprueba en la base si el usuario actual puede editar/eliminar el registro. */
@@ -217,7 +244,7 @@ export async function getRecord(def: ObjectDef, id: string): Promise<Row | null>
  * Permisos del usuario sobre un registro. Con `recordId`, un registro bloqueado por una
  * aprobación pendiente no se puede editar ni eliminar (salvo el aprobador o administración).
  */
-export async function getRecordAccess(object: ObjectKey, ownerId: string | null, recordId?: string) {
+export const getRecordAccess = cache(async (object: ObjectKey, ownerId: string | null, recordId?: string) => {
   const supabase = await createClient();
   const locked = recordId && object !== "activities"
     ? supabase.rpc("is_record_locked", { p_object: object, p_id: recordId }).then((r) => Boolean(r.data))
@@ -237,4 +264,4 @@ export async function getRecordAccess(object: ObjectKey, ownerId: string | null,
       locked,
     ]);
   return { canEdit: Boolean(edit.data) && !isLocked, canDelete: Boolean(del.data) && !isLocked, locked: isLocked };
-}
+});

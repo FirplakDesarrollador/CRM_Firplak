@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { ActionForm, ConfirmSubmit } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { getCustomFieldRows } from "@/lib/records/data";
+import { getCustomFieldRows, clearConfigCache } from "@/lib/records/data";
 import { canSystem } from "@/lib/permissions";
 import { OBJECTS, type ObjectKey } from "@/lib/objects";
 import { requireUser } from "@/lib/session";
@@ -21,6 +21,8 @@ const TYPES: Record<string, string> = {
 };
 
 export default async function CustomFieldsPage({ searchParams }: PageProps<"/configuracion/campos">) {
+  // Configuración recién guardada, aunque la haya guardado otra instancia del servidor.
+  clearConfigCache();
   const [me, sp] = await Promise.all([requireUser(), searchParams]);
   if (!canSystem(me.access, "customize")) redirect("/configuracion");
   const object = (Object.keys(OBJECTS).includes(String(sp.objeto)) ? sp.objeto : "accounts") as ObjectKey;

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/ui/IntentLink";
 import { ExternalLink } from "lucide-react";
 import { fieldValue, OBJECTS, type FieldDef } from "@/lib/objects";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
@@ -25,14 +25,14 @@ export function FieldValue({ field, row, linkName }: { field: FieldDef; row: Rec
   const rel = (field.relation ? row[field.relation] : null) as Rel;
 
   if (linkName) {
-    return <Link href={linkName} className="link">{String(value ?? "(sin nombre)")}</Link>;
+    return <IntentLink href={linkName} className="link">{String(value ?? "(sin nombre)")}</IntentLink>;
   }
 
   switch (field.type) {
     case "lookup": {
       if (!rel?.id) return <span className="text-muted">—</span>;
       const target = OBJECTS[field.lookup!];
-      return <Link href={`${target.path}/${rel.id}`} className="link">{rel.name ?? rel.full_name}</Link>;
+      return <IntentLink href={`${target.path}/${rel.id}`} className="link">{rel.name ?? rel.full_name}</IntentLink>;
     }
     case "user":
       return rel ? <span>{rel.full_name || rel.email}</span> : <span className="text-muted">—</span>;

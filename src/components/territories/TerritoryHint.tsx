@@ -1,6 +1,16 @@
 import { Alert } from "@/components/ui/Alert";
 import { Tr } from "@/components/ui/Tr";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+
+/** A quién le corresponde un canal, mercado y zona o país. Una lectura por petición: la ficha la adelanta. */
+export const territoryOwners = cache(async (channel: string, market: string | null, zone: string | null, department: string | null, country: string | null) => {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("territory_owners", {
+    p_channel: channel, p_market: market ?? "Nacional", p_zone: zone ?? "", p_department: department ?? "", p_country: country ?? "",
+  });
+  return data ?? [];
+});
 
 /**
  * Sugerencia de responsable según los territorios (Configuración → Territorios): si el cliente o prospecto está a
@@ -11,11 +21,7 @@ export async function TerritoryHint({ channel, market, zone, department, country
   channel: string | null; market: string | null; zone: string | null; department: string | null; country: string | null; ownerId: string | null;
 }) {
   if (!channel) return null;
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("territory_owners", {
-    p_channel: channel, p_market: market ?? "Nacional", p_zone: zone ?? "", p_department: department ?? "", p_country: country ?? "",
-  });
-  const owners = data ?? [];
+  const owners = await territoryOwners(channel, market, zone, department, country);
   if (owners.length === 0 || owners.some((o) => o.user_id === ownerId)) return null;
   return (
     <div className="border-t border-line px-5 py-3">

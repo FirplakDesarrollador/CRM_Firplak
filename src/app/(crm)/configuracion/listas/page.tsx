@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { ActionForm, ConfirmSubmit } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { getObjectDef, getPicklistDependencies, getPicklistRows } from "@/lib/records/data";
+import { getObjectDef, getPicklistDependencies, getPicklistRows, clearConfigCache } from "@/lib/records/data";
 import { OBJECTS, getObject, type ObjectKey } from "@/lib/objects";
 import { EDITABLE_PICKLISTS, EXTRA_PICKLISTS, SHARED_PICKLISTS } from "@/lib/objects/picklist-config";
 import { getT } from "@/lib/i18n/server";
@@ -20,6 +20,8 @@ import { Tr } from "@/components/ui/Tr";
 export const metadata: Metadata = { title: "Listas de valores" };
 
 export default async function PicklistsPage({ searchParams }: PageProps<"/configuracion/listas">) {
+  // Configuración recién guardada, aunque la haya guardado otra instancia del servidor.
+  clearConfigCache();
   const [me, sp] = await Promise.all([requireUser(), searchParams]);
   if (!canSystem(me.access, "customize")) redirect("/configuracion");
   const objects = Object.keys(EDITABLE_PICKLISTS) as ObjectKey[];

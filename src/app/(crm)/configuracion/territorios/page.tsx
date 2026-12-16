@@ -6,7 +6,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Tr } from "@/components/ui/Tr";
 import { Val } from "@/components/ui/Val";
 import { canSystem } from "@/lib/permissions";
-import { getChannels, getGeo, getObjectDef, getUsers } from "@/lib/records/data";
+import { getChannels, getGeo, getObjectDef, getUsers, clearConfigCache } from "@/lib/records/data";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/session";
 import { deleteTerritory, deleteZonePlace, saveTerritory, saveZonePlace } from "../actions";
@@ -24,6 +24,8 @@ function coverage(t: Territory) {
 }
 
 export default async function TerritoriesPage() {
+  // Configuración recién guardada, aunque la haya guardado otra instancia del servidor.
+  clearConfigCache();
   const me = await requireUser();
   if (!canSystem(me.access, "manage_users")) redirect("/configuracion");
   const supabase = await createClient();
