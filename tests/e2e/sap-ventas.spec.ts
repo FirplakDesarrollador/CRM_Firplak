@@ -415,8 +415,8 @@ test.describe("ventas reales de SAP", () => {
     expect(await general.evaluate((el) => { const c = getComputedStyle(el); return c.backdropFilter || c.getPropertyValue("-webkit-backdrop-filter"); })).toContain("blur");
     // El marco de esquinas es de los tableros de ventas; los paneles de gestión del CRM van en vidrio liso.
     const radio = (sel: string) => admin.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
-    expect(await radio(".sala section.card[data-tablero]")).toBe("8px");
-    expect(await radio(".sala-crm ~ section.glass, .sala-crm ~ * section.glass")).not.toBe("8px");
+    expect(await radio(".sala section.card[data-tablero]")).toBe("14px");
+    expect(await radio(".sala-crm ~ section.glass, .sala-crm ~ * section.glass")).not.toBe("14px");
     await expect(async () => {
       await mapa.getByTestId("mapa-pais").filter({ hasText: "Panamá" }).click();
       await expect(tendencia).toBeVisible({ timeout: 2000 });
