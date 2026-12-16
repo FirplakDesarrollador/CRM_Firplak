@@ -1753,7 +1753,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .mapa-franja:focus-visible { border-color: rgba(127, 208, 255, 0.55); box-shadow: 0 0 0 1px rgba(127, 208, 255, 0.18), 0 18px 50px rgba(0, 0, 0, 0.45); outline: none; }
 .mapa-franja-abrir { border: 1px solid rgba(127, 208, 255, 0.4); background: rgba(127, 208, 255, 0.08); }
 .mapa-franja:hover .mapa-franja-abrir { background: rgba(127, 208, 255, 0.18); }
-.mapa-abierto { position: relative; }
+/* El mapa guarda sus capas para sí (fichas, títulos, «Reiniciar», botón de contraer): al bajar por la página pasan
+   por debajo de la barra de filtros fija y no por encima. */
+.mapa-abierto { position: relative; isolation: isolate; }
+.mapa-hud { isolation: isolate; }
 .mapa-cerrar {
   position: absolute;
   right: 0.9rem;

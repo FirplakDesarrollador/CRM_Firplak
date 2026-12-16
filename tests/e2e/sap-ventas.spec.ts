@@ -497,6 +497,29 @@ test.describe("ventas reales de SAP", () => {
     await expect(admin.getByTestId("ventas-error")).toHaveCount(0);
   });
 
+  test("al bajar con un filtro puesto, la barra de filtros queda por encima del mapa abierto", async ({ browser }) => {
+    subirVentas();
+    const admin = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce", viewport: { width: 1440, height: 800 } })).newPage();
+    await admin.goto("/indicadores");
+    const ventas = admin.getByRole("region", { name: "Ventas reales (SAP)" });
+    await abrirMapa(admin);
+    await ventas.getByRole("list", { name: "Ventas facturadas por familia de productos" }).getByRole("button", { name: /Cocinas/ }).click();
+    const barra = admin.locator(".sala-filtros").first();
+    await expect(barra).toContainText("Viendo solo");
+    // Se baja hasta que el encabezado del mapa (título, «Reiniciar», contraer) queda justo debajo de la barra fija.
+    await expect(async () => {
+      await admin.getByTestId("mapa-abierto").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70));
+      const tope = await admin.getByTestId("mapa-abierto").evaluate((el) => el.getBoundingClientRect().top);
+      expect(Math.abs(tope - 70)).toBeLessThan(4);
+      const arriba = await barra.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const xs = [r.left + 40, r.left + r.width / 2, r.right - 20, r.right - 90, r.right - 220];
+        return xs.every((x) => { const e = document.elementFromPoint(x, r.top + r.height / 2); return !!e && (e === el || el.contains(e)); });
+      });
+      expect(arriba).toBe(true);
+    }).toPass({ timeout: 5000 });
+  });
+
   test("el periodo personalizado no se pierde al elegir primero una fecha final anterior al inicio", async ({ browser }) => {
     subirVentas();
     const page = await (await browser.newContext({ storageState: sesion("admin"), reducedMotion: "reduce" })).newPage();

@@ -24,6 +24,6 @@ export default async function EditOpportunityPage({ params }: PageProps<"/oportu
     : "Esta oportunidad ya tiene cotizaciones: no puedes cambiarle la cuenta. Si quedó mal, pídele el cambio a quien administra los clientes.";
   return (
     <RecordFormPage object="opportunities" user={user} id={id}
-      extra={note ? <div data-testid="cuenta-fija"><Alert tone="info"><Tr>{note}</Tr></Alert></div> : undefined} />
+      extra={note ? <div key="cuenta-fija" data-testid="cuenta-fija"><Alert tone="info"><Tr>{note}</Tr></Alert></div> : undefined} />
   );
 }
