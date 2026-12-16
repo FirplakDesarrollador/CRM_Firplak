@@ -9,7 +9,7 @@ Empezaría por proteger las cifras que usa el equipo comercial. Después optimiz
 Cada casilla corresponde a uno de los siete casos detallados en la primera sección. Al resolverlo, anotar la prueba de regresión y el enlace al cambio.
 
 - [x] 1. Separar COP y USD en los informes y el CSV. Prueba: `tests/e2e/ventas.spec.ts` (informe por moneda y CSV). En local, sin publicar.
-- [ ] 2. Mantener la misma cuenta en la oportunidad y sus cotizaciones.
+- [x] 2. Mantener la misma cuenta en la oportunidad y sus cotizaciones. Se bloquea, salvo quien maneja clientes y solo con borradores, que se trasladan. Prueba: `scripts/test-db.mjs` («una oportunidad con cotizaciones no cambia de cuenta…»). En local, sin publicar.
 - [ ] 3. Evitar ofertas duplicadas al reintentar el envío directo a SAP.
 - [x] 4. Convertir prospectos internacionales con valores en USD. Prueba: `scripts/test-db.mjs` («el hoy de la base…»). En local, sin publicar.
 - [x] 5. Distinguir los errores de consulta de una cifra en cero. Prueba: `tests/e2e/sap-ventas.spec.ts` («si la consulta falla al filtrar…»); Pronóstico e Inicio sin prueba automática. En local, sin publicar.

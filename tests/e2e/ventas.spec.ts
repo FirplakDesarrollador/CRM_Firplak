@@ -319,6 +319,16 @@ test.describe("administrador", () => {
     expect(csv).toMatch(/;USD;/);
     expect(csv).toMatch(/;COP;/);
     await page.goto(exterior);
+    // La oportunidad ya tiene una cotización: al editarla se avisa qué pasa con la cuenta. Quien maneja clientes puede
+    // cambiarla mientras haya solo borradores, pero no a una cuenta de otro mercado o canal (la base lo rechaza).
+    const oportunidad = await page.locator('main a[href^="/oportunidades/"]').first().getAttribute("href");
+    await page.goto(`${oportunidad}/editar`);
+    await expect(page.getByTestId("cuenta-fija")).toContainText("cotizaciones en borrador");
+    await page.getByRole("button", { name: "Quitar selección" }).first().click();
+    await buscarYElegir(page, /^Cuenta/, "Casa Viva");
+    await guardar(page);
+    await expect(page.getByText(/es de otro mercado o canal/).first()).toBeVisible();
+    await page.goto(exterior);
     await page.goto("/configuracion/documentos");
     await page.locator('textarea[name="payment_lines"]').fill("BANCO NACIONAL DE PRUEBA Cta Cte 000");
     await page.locator('textarea[name="payment_lines_intl"]').fill("INTERNATIONAL TEST BANK · SWIFT TESTUS00 · Account 000");

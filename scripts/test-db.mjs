@@ -4447,4 +4447,38 @@ await check('el «hoy» de la base es el de Bogotá, y un prospecto internaciona
     delete from leads where company like 'Prospecto Corte %'; delete from accounts where name like 'Prospecto Corte %';`);
 });
 
+await check('una oportunidad con cotizaciones no cambia de cuenta, salvo con permiso de manejar clientes y solo con borradores', async () => {
+  const [st] = await q(`select s.id from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación'`);
+  const ids = await as(rep, async () => {
+    const [a] = await q(`insert into accounts (name, industry, billing_city, payment_terms) values ('Cambio Cuenta Origen', 'Canal Constructores', 'Cali', 'Contado') returning id`);
+    const [b] = await q(`insert into accounts (name, industry, billing_city, payment_terms) values ('Cambio Cuenta Destino', 'Canal Constructores', 'Pereira', '30 días') returning id`);
+    const [c] = await q(`insert into accounts (name, industry) values ('Cambio Cuenta Otro Canal', 'Canal Distribución') returning id`);
+    const [libre] = await q(`insert into opportunities (name, account_id, stage_id, amount) values ('Cambio sin cotizar', $1, $2, 1000) returning id`, [a.id, st.id]);
+    const [opp] = await q(`insert into opportunities (name, account_id, stage_id, amount) values ('Cambio cotizada', $1, $2, 1000) returning id`, [a.id, st.id]);
+    const [qt] = await q(`insert into quotes (name, opportunity_id, project_segment) values ('Cambio borrador', $1, 'Obras Vis/Vip') returning id, bill_to_name`, [opp.id]);
+    assert.equal(qt.bill_to_name, 'Cambio Cuenta Origen');
+    return { a: a.id, b: b.id, c: c.id, libre: libre.id, opp: opp.id, qt: qt.id };
+  });
+  // Sin cotizaciones ni pedidos, el asesor la cambia como siempre.
+  await as(rep, () => q(`update opportunities set account_id = $1 where id = $2`, [ids.b, ids.libre]));
+  // Con una cotización, el asesor ya no puede.
+  await assert.rejects(as(rep, () => q(`update opportunities set account_id = $1 where id = $2`, [ids.b, ids.opp])), /pídele el cambio a quien administra los clientes/);
+  // Quien maneja clientes no la pasa a una cuenta de otro canal…
+  await assert.rejects(as(admin, () => q(`update opportunities set account_id = $1 where id = $2`, [ids.c, ids.opp])), /otro mercado o canal/);
+  // …pero sí a una del mismo, y el borrador queda a nombre de la cuenta nueva con sus datos.
+  await as(admin, () => q(`update opportunities set account_id = $1 where id = $2`, [ids.b, ids.opp]));
+  const [movida] = await q(`select account_id, bill_to_name, billing_address, payment_terms from quotes where id = $1`, [ids.qt]);
+  assert.deepEqual([movida.account_id, movida.bill_to_name, movida.payment_terms], [ids.b, 'Cambio Cuenta Destino', '30 días']);
+  assert.match(movida.billing_address, /Pereira/);
+  // Ya presentada, no se mueve ni con permiso: lo emitido queda a nombre de quien se emitió.
+  await q(`update quotes set status = 'Presentada' where id = $1`, [ids.qt]);
+  await assert.rejects(as(admin, () => q(`update opportunities set account_id = $1 where id = $2`, [ids.a, ids.opp])), /cotizaciones presentadas o pedidos/);
+  assert.equal((await q(`select account_id from quotes where id = $1`, [ids.qt]))[0].account_id, ids.b);
+  // La fusión de cuentas duplicadas sigue pasando: mueve ella misma la oportunidad y sus documentos.
+  await as(admin, () => q(`select merge_records('accounts', $1, $2)`, [ids.a, ids.b]));
+  assert.deepEqual(await q(`select o.account_id o, qt.account_id q from opportunities o join quotes qt on qt.opportunity_id = o.id where o.id = $1`, [ids.opp]), [{ o: ids.a, q: ids.a }]);
+
+  await db.exec(`delete from opportunities where name like 'Cambio %'; delete from accounts where name like 'Cambio Cuenta %';`);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);
