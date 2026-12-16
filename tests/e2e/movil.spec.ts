@@ -527,3 +527,48 @@ test("en el celular el formulario largo muestra lo esencial y pliega el resto po
   await page.goto(`${page.url()}/editar`);
   await expect(page.getByRole("button", { name: /Contacto y facturación/ })).toContainText("1 de 5 con datos");
 });
+
+test("en el celular la fila tocada queda marcada mientras carga su pantalla", async ({ page }) => {
+  await page.goto("/cuentas");
+  await page.waitForLoadState("networkidle");
+  const fila = page.locator("main [data-fila]").first();
+  const fondo = () => fila.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const reposo = await fondo();
+  // La ficha tarda: su respuesta se retiene hasta que se compruebe la marca.
+  let soltar = () => {};
+  const espera = new Promise<void>((listo) => { soltar = listo; });
+  await page.route(/\/cuentas\/[0-9a-f-]{36}/, async (ruta) => {
+    await espera;
+    await ruta.continue();
+  });
+  await fila.locator("a").tap();
+  await expect(fila.locator("[data-pendiente]")).toBeAttached();
+  expect(await fondo()).not.toBe(reposo);
+  await expect(page).toHaveURL("/cuentas");
+  soltar();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+});
+
+test("al abrir una ficha sale su silueta de carga, y al cambiar de pestaña dentro de la ficha no", async ({ page }) => {
+  await page.goto("/cuentas");
+  await page.waitForLoadState("networkidle");
+  // Anota si la silueta llegó a pintarse, aunque dure un instante.
+  const vigilar = () => page.evaluate(() => {
+    const w = window as unknown as { silueta: boolean };
+    w.silueta = false;
+    new MutationObserver(() => { if (document.querySelector("[data-testid=ficha-cargando]")) w.silueta = true; })
+      .observe(document.body, { childList: true, subtree: true });
+  });
+  const vista = () => page.evaluate(() => (window as unknown as { silueta: boolean }).silueta);
+  await vigilar();
+  await page.locator("main [data-fila] a").first().tap();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+  await expect(page.getByTestId("barra-interna")).toBeVisible();
+  expect(await vista()).toBe(true);
+  await vigilar();
+  await page.getByRole("tab", { name: "Detalles" }).or(page.getByRole("link", { name: "Detalles" })).first().tap();
+  await expect(page).toHaveURL(/tab=detalles/);
+  await page.waitForLoadState("networkidle");
+  expect(await vista()).toBe(false);
+});
+

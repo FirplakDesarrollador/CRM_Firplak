@@ -1,3 +1,4 @@
+import { LinkPending } from "@/components/ui/LinkPending";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import type { FieldDef, ObjectDef } from "@/lib/objects";
@@ -68,7 +69,7 @@ function PhoneRows({ def, rows, columns, peek, emptyText }: { def: ObjectDef; ro
         const href = `${def.path}/${row.id}`;
         const sub = others.map((c) => ({ c, v: plain(c, row) })).filter((x) => x.v !== null).slice(0, 2);
         const stateValue = state ? (state.type === "stage" ? (row[state.relation!] as Rel)?.name : plain(state, row)) : null;
-        const link = <Link href={href} className="fila-enlace">{String(fieldValue(row, title.name) ?? "(sin nombre)")}</Link>;
+        const link = <Link href={href} className="fila-enlace">{String(fieldValue(row, title.name) ?? "(sin nombre)")}<LinkPending /></Link>;
         return (
           <li key={row.id} className="fila-lista" data-fila>
             <div className="min-w-0 flex-1">

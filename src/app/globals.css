@@ -1753,6 +1753,15 @@ tr[data-peek] > td { background: var(--brand-soft); }
 }
 .fila-lista:last-child { border-bottom: 0; }
 .fila-lista:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* La fila o tarjeta tocada queda marcada mientras carga su pantalla (`LinkPending`), y su flecha late. */
+.enlace-pendiente { display: none; }
+:is(.fila-lista, li, tr):has(> * [data-pendiente], > a > [data-pendiente]):not(:has(li [data-pendiente], tr [data-pendiente])) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.kanban-column .card:has([data-pendiente]) { background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
+.fila-lista:has([data-pendiente]) > svg:last-child { animation: late-pendiente 0.9s ease-in-out infinite alternate; }
+@keyframes late-pendiente { from { opacity: 1; } to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .fila-lista:has([data-pendiente]) > svg:last-child { animation: none; } }
 .fila-titulo { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .fila-enlace { color: var(--heading); text-decoration: none; }
 .fila-enlace::after { content: ""; position: absolute; inset: 0; }
