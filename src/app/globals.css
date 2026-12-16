@@ -1122,6 +1122,10 @@ svg.lucide {
     .btn-icon:not(.btn-sm) { width: 44px; }
     .input,
     .select:not(.select-compact) { height: 44px; }
+    /* Pipeline: el selector de etapa ocupa el ancho de la tarjeta y queda por encima del enlace estirado. */
+    .kanban-etapa { position: relative; z-index: 1; display: block; width: 100%; }
+    .kanban-etapa > span { position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); font-size: 0.8rem; color: var(--muted); pointer-events: none; }
+    .kanban-etapa > .select-compact { width: 100%; max-width: none; height: 44px; padding: 0 2.1rem 0 3.6rem; border-radius: 13px; font-size: 0.9rem; background-position: right 0.7rem center; background-size: 14px; }
     .toque,
     .btn-sm { position: relative; }
     .toque::after,
@@ -1614,6 +1618,28 @@ tr[data-peek] > td { background: var(--brand-soft); }
     overflow: auto;
   }
 }
+/* La lista en el celular (Luis, 16 dic 2026): una fila por registro, tocable completa. El enlace del título se
+   estira sobre toda la fila; el resto del contenido no es interactivo. */
+.lista-filas { transition: opacity 0.15s var(--ease); }
+.fila-lista {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 4.25rem;
+  padding: 0.7rem 0.6rem 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+.fila-lista:last-child { border-bottom: 0; }
+.fila-lista:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.fila-titulo { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.fila-enlace { color: var(--heading); text-decoration: none; }
+.fila-enlace::after { content: ""; position: absolute; inset: 0; }
+.fila-sub { margin-top: 0.15rem; font-size: 0.82rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.fila-lado { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 0.3rem; max-width: 45%; }
+.fila-monto { font-size: 0.9rem; font-weight: 600; }
+.lista-orden { padding-left: 6.4rem; }
+[data-lista][data-cargando] .lista-filas { opacity: 0.5; pointer-events: none; }
 /* Mientras llega la página siguiente la tabla actual se queda, atenuada. */
 [data-lista][data-cargando] .lista-scroll {
   opacity: 0.5;

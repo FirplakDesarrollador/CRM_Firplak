@@ -1911,4 +1911,5 @@ export const UI_EN: Record<string, string> = {
   "frente al promedio del año a este día": "vs. this year's average at this day",
   "en": "in",
   "Ventas": "Sales",
+  "Ordenar por": "Sort by", "Orden ascendente": "Ascending order", "Orden descendente": "Descending order",
 };

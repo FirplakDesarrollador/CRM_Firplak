@@ -1,13 +1,18 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import type { FieldDef, ObjectDef } from "@/lib/objects";
 import type { ListParams } from "@/lib/records/filters";
 import type { Row } from "@/lib/records/data";
-import { FieldValue } from "./FieldValue";
+import { FieldValue, StageBadge } from "./FieldValue";
+import { fieldValue } from "@/lib/objects";
+import { formatNumber, formatPercent } from "@/lib/format";
+import { Fmt } from "@/components/ui/Fmt";
+import { Val } from "@/components/ui/Val";
 import type { T } from "@/lib/i18n";
 import { columnAlign } from "./column-align";
 import { ProductPeek } from "@/components/products/ProductPeek";
 import { ListPager } from "./ListPager";
+import { ListSort } from "./ListSort";
 
 export function hrefWith(path: string, current: Record<string, string>, patch: Record<string, string | null>) {
   const qs = new URLSearchParams(current);
@@ -20,6 +25,73 @@ export function hrefWith(path: string, current: Record<string, string>, patch: R
 }
 
 const UNSORTABLE = new Set(["lookup", "user", "stage", "multiselect"]);
+
+type Rel = { id?: string; name?: string; full_name?: string; email?: string; color?: string; category?: string } | null;
+
+/** Valor de un campo como texto simple, sin enlaces: va dentro de una fila que ya es un enlace. Vacío → null. */
+function plain(field: FieldDef, row: Row): React.ReactNode {
+  const value = fieldValue(row, field.name);
+  const rel = (field.relation ? row[field.relation] : null) as Rel;
+  if (field.type === "lookup" || field.type === "user" || (field.relation && rel)) {
+    const name = rel?.name ?? rel?.full_name ?? rel?.email;
+    return name ? (field.name === "pipeline_id" ? <Val>{name}</Val> : name) : null;
+  }
+  if (value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) return null;
+  switch (field.type) {
+    case "number": return formatNumber(value as number);
+    case "percent": return formatPercent(value as number);
+    case "date": return <Fmt date={String(value)} />;
+    case "datetime": return <Fmt datetime={String(value)} />;
+    case "select": return field.optionLabels?.[String(value)] ?? String(value);
+    case "url": return String(value).replace(/^https?:\/\//, "");
+    default: return String(value);
+  }
+}
+
+const NOT_IN_SUBTITLE = new Set(["textarea", "multiselect", "checkbox", "currency", "stage"]);
+
+/**
+ * La lista en el celular: una fila por registro, tocable completa. Sale de las mismas columnas de la vista: la primera
+ * es el título; a la derecha van el primer valor en dinero y el estado (etapa, o la primera lista de opciones); debajo
+ * del título, los dos primeros datos con valor de las columnas que quedan.
+ */
+function PhoneRows({ def, rows, columns, peek, emptyText }: { def: ObjectDef; rows: Row[]; columns: FieldDef[]; peek: boolean; emptyText: string }) {
+  const [title, ...rest] = columns;
+  const money = rest.find((c) => c.type === "currency");
+  const state = rest.find((c) => c.type === "stage") ?? rest.find((c) => c.type === "select");
+  const others = rest.filter((c) => c !== state && !NOT_IN_SUBTITLE.has(c.type));
+  if (!title) return null;
+  return (
+    <ul className="lista-filas md:hidden" data-testid="lista-filas">
+      {rows.length === 0 && <li className="px-4 py-14 text-center text-muted">{emptyText}</li>}
+      {rows.map((row) => {
+        const href = `${def.path}/${row.id}`;
+        const sub = others.map((c) => ({ c, v: plain(c, row) })).filter((x) => x.v !== null).slice(0, 2);
+        const stateValue = state ? (state.type === "stage" ? (row[state.relation!] as Rel)?.name : plain(state, row)) : null;
+        const link = <Link href={href} className="fila-enlace">{String(fieldValue(row, title.name) ?? "(sin nombre)")}</Link>;
+        return (
+          <li key={row.id} className="fila-lista" data-fila>
+            <div className="min-w-0 flex-1">
+              <p className="fila-titulo">
+                {peek ? <ProductPeek id={String(row.id)} name={String(row.name ?? "")} code={(row.product_code as string | null) ?? null}>{link}</ProductPeek> : link}
+              </p>
+              {sub.length > 0 && (
+                <p className="fila-sub">{sub.map((x, i) => <span key={x.c.name}>{i > 0 && " · "}{x.v}</span>)}</p>
+              )}
+            </div>
+            {(money || stateValue) && (
+              <div className="fila-lado">
+                {money && <span className="fila-monto"><FieldValue field={money} row={row} /></span>}
+                {state && stateValue && (state.type === "stage" ? <StageBadge stage={row[state.relation!] as Rel} /> : <span className="badge">{stateValue}</span>)}
+              </div>
+            )}
+            <ChevronRight size={18} className="flex-none text-muted" aria-hidden />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export function ListTable({
   def,
@@ -52,7 +124,13 @@ export function ListTable({
 
   return (
     <div className="card overflow-hidden" data-lista>
-      <div className="lista-scroll">
+      <ListSort
+        options={columns.filter((c) => c.sortable !== false && !UNSORTABLE.has(c.type)).map((c) => ({ name: c.name, label: c.label }))}
+        field={params.sort.field} dir={params.sort.dir} basePath={basePath} current={current}
+        labels={{ by: t("Ordenar por"), asc: t("Orden ascendente"), desc: t("Orden descendente") }}
+      />
+      <PhoneRows def={def} rows={rows} columns={columns} peek={peek} emptyText={emptyText ?? t("No hay registros que coincidan con esta vista.")} />
+      <div className="lista-scroll max-md:hidden">
         <table className="table">
           <thead>
             <tr>

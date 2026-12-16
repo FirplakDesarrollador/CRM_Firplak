@@ -1,26 +1,25 @@
 import { expect, test } from "@playwright/test";
 import { sesion } from "./ayuda";
 
-// Listas en el celular: la tabla baja con la página (no tiene un alto propio dentro del cual haya que tocar para
-// seguir bajando) y solo se desplaza de lado; al cambiar de página la tabla se queda en pantalla, sin el esqueleto
+// Listas en el celular: son filas que bajan con la página (sin un alto propio dentro del cual haya que tocar para
+// seguir bajando) y sin desplazamiento de lado; al cambiar de página la tabla se queda en pantalla, sin el esqueleto
 // de carga, y la lista vuelve a su inicio.
 
 test.use({ storageState: sesion("admin") });
 
-test("la tabla de cuentas baja con la página y solo se mueve de lado", async ({ page }) => {
+test("la lista de cuentas baja con la página y no se mueve de lado", async ({ page }) => {
   await page.goto("/cuentas");
-  const tabla = page.locator("[data-lista] .lista-scroll");
-  await expect(tabla.locator("tbody tr").first()).toBeVisible();
-  const medidas = await tabla.evaluate((el) => {
+  const lista = page.getByTestId("lista-filas");
+  await expect(lista.locator("li[data-fila]").first()).toBeVisible();
+  await expect(page.locator("[data-lista] table")).toBeHidden();
+  const medidas = await lista.evaluate((el) => {
     const cs = getComputedStyle(el);
-    return { maxHeight: cs.maxHeight, overflowX: cs.overflowX, alto: el.clientHeight, contenido: el.scrollHeight, ancho: el.clientWidth, anchoContenido: el.scrollWidth };
+    return { maxHeight: cs.maxHeight, alto: el.clientHeight, contenido: el.scrollHeight, ancho: el.clientWidth, anchoContenido: el.scrollWidth };
   });
-  // Sin alto máximo: todo su contenido está a la vista y no tiene desplazamiento vertical propio.
+  // Sin alto máximo: todo su contenido está a la vista y no tiene desplazamiento propio, ni vertical ni de lado.
   expect(medidas.maxHeight).toBe("none");
   expect(medidas.contenido).toBeLessThanOrEqual(medidas.alto + 1);
-  // De lado sí se desplaza, dentro de su tarjeta.
-  expect(medidas.overflowX).toBe("auto");
-  expect(medidas.anchoContenido).toBeGreaterThan(medidas.ancho);
+  expect(medidas.anchoContenido).toBeLessThanOrEqual(medidas.ancho);
 });
 
 test("cambiar de página deja la tabla en pantalla y vuelve al inicio de la lista", async ({ page }) => {
@@ -33,7 +32,7 @@ test("cambiar de página deja la tabla en pantalla y vuelve al inicio de la list
   }
   expect(lista, "ninguna lista del demo tiene más de una página").not.toBe("");
 
-  const primera = await page.locator("[data-lista] tbody tr").first().innerText();
+  const primera = await page.locator("[data-lista] li[data-fila]").first().innerText();
   // El esqueleto de carga de toda la página no debe aparecer al paginar.
   await page.evaluate(() => {
     (window as unknown as { __esqueleto: boolean }).__esqueleto = false;
@@ -45,7 +44,7 @@ test("cambiar de página deja la tabla en pantalla y vuelve al inicio de la list
   await page.getByRole("link", { name: "Siguiente" }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(page.getByText(/Página 2 de \d+/)).toBeVisible();
-  await expect(page.locator("[data-lista] tbody tr").first()).not.toHaveText(primera);
+  await expect(page.locator("[data-lista] li[data-fila]").first()).not.toHaveText(primera);
   expect(await page.evaluate(() => (window as unknown as { __esqueleto: boolean }).__esqueleto)).toBe(false);
   // La lista quedó a la vista desde su inicio.
   await expect.poll(() => page.locator("[data-lista]").evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeGreaterThanOrEqual(-1);

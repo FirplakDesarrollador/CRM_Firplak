@@ -99,25 +99,30 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
                       className={`card group relative p-3 ${card.canEdit ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === card.id ? "opacity-50" : ""}`}
                     >
                       {card.canEdit && <GripVertical size={14} className="absolute right-1.5 top-3 text-muted opacity-0 group-hover:opacity-100" />}
-                      <Link href={`/oportunidades/${card.id}`} className={`link block text-sm leading-snug ${card.canEdit ? "pr-3" : ""}`}>{card.name}</Link>
+                      {/* En el celular toda la tarjeta abre la oportunidad: el enlace se estira sobre ella. */}
+                      <Link href={`/oportunidades/${card.id}`} className={`link block text-sm leading-snug max-md:text-[0.95rem] max-md:after:absolute max-md:after:inset-0 max-md:after:rounded-[inherit] ${card.canEdit ? "pr-3" : ""}`}>{card.name}</Link>
                       {card.account && <p className="mt-1 truncate text-xs text-muted">{card.account.name}</p>}
                       <div className="mt-2 flex items-center justify-between gap-2 text-xs">
                         <span className="num font-semibold" title={formatCurrency(card.amount)}>{formatCompactCurrency(card.amount)}</span>
                         <span className={`inline-flex items-center gap-1 ${late ? "font-semibold text-danger" : "text-muted"}`}>
                           <CalendarDays size={12} /> <Fmt date={card.close_date} />
+                          <span className="min-w-0 truncate font-normal text-muted md:hidden"> · {card.owner?.full_name || card.owner?.email}</span>
                         </span>
                       </div>
                       <div className="mt-2 flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-[0.7rem] text-muted">{card.owner?.full_name || card.owner?.email}</span>
+                        <span className="min-w-0 truncate text-[0.7rem] text-muted max-md:hidden">{card.owner?.full_name || card.owner?.email}</span>
                         {card.canEdit && (
-                          <select
-                            aria-label="Mover a etapa"
-                            className="select select-compact flex-none"
-                            value={card.stage_id}
-                            onChange={(e) => requestMove(card.id, e.target.value)}
-                          >
-                            {stages.map((s) => <option key={s.id} value={s.id}>{valueLabel(s.name)}</option>)}
-                          </select>
+                          <label className="kanban-etapa">
+                            <span aria-hidden className="md:hidden"><Tr>Etapa</Tr></span>
+                            <select
+                              aria-label="Mover a etapa"
+                              className="select select-compact flex-none"
+                              value={card.stage_id}
+                              onChange={(e) => requestMove(card.id, e.target.value)}
+                            >
+                              {stages.map((s) => <option key={s.id} value={s.id}>{valueLabel(s.name)}</option>)}
+                            </select>
+                          </label>
                         )}
                       </div>
                     </li>

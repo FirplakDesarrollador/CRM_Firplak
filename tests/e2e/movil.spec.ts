@@ -20,7 +20,7 @@ test("las fichas no se desbordan en el celular, llevan a registrar actividad y l
   const ancho = () => page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   const abrir = async (lista: string, enlace: string) => {
     await page.goto(lista);
-    await page.locator(`main table a[href^="${enlace}/"]`).first().click();
+    await page.locator(`main [data-fila] a[href^="${enlace}/"]`).first().click();
     await page.waitForLoadState("networkidle");
   };
   for (const [lista, enlace] of [["/cuentas", "/cuentas"], ["/oportunidades", "/oportunidades"], ["/contactos", "/contactos"]]) {
@@ -314,8 +314,10 @@ test("en el celular los botones, campos y la barra superior miden 44 px, y las a
   await page.goto("/actividades/nueva?type=task");
   await page.getByLabel("Asunto").fill(asunto);
   await page.getByRole("button", { name: "Guardar" }).first().click();
+  await expect(page).not.toHaveURL(/\/actividades\/nueva/);
   await page.goto("/actividades");
   const fila = page.locator("li", { hasText: asunto }).first();
+  await expect(fila).toBeVisible();
   const casilla = fila.getByRole("checkbox");
   const caja = (await casilla.boundingBox())!;
   await page.mouse.click(caja.x - 8, caja.y + caja.height + 8);
@@ -323,5 +325,45 @@ test("en el celular los botones, campos y la barra superior miden 44 px, y las a
   const borrar = fila.getByRole("button", { name: "Eliminar actividad" });
   expect(await borrar.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
   expect(parseFloat(await borrar.evaluate((e) => getComputedStyle(e, "::after").height))).toBeGreaterThanOrEqual(44);
+});
+
+test("en el celular las listas son filas tocables completas, sin desplazamiento lateral, y se pueden ordenar", async ({ page }) => {
+  await page.goto("/oportunidades");
+  const filas = page.getByTestId("lista-filas").locator("li[data-fila]");
+  await expect(filas.first()).toBeVisible();
+  await expect(page.locator("[data-lista] table")).toBeHidden();
+  // Cada fila mide al menos 44 px y la lista no se desborda a lo ancho.
+  for (const alto of await filas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(alto).toBeGreaterThanOrEqual(44);
+  expect(await page.getByTestId("lista-filas").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Ordenar por nombre, descendente.
+  await page.getByLabel("Ordenar por").selectOption({ label: "Nombre de la oportunidad" });
+  await expect(page).toHaveURL(/sort=name/);
+  await page.getByRole("button", { name: "Orden ascendente" }).click();
+  await expect(page).toHaveURL(/dir=desc/);
+  // Un toque en el lado derecho de la fila (lejos del nombre) abre el registro.
+  const fila = filas.first();
+  const nombre = (await fila.getByRole("link").innerText()).trim();
+  const caja = (await fila.boundingBox())!;
+  await page.mouse.click(caja.x + caja.width - 40, caja.y + caja.height - 8);
+  await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { name: nombre }).first()).toBeVisible();
+});
+
+test("en el celular toda la tarjeta del Pipeline abre la oportunidad y el selector de etapa mide 44 px", async ({ page }) => {
+  await page.goto("/oportunidades/pipeline");
+  const tarjeta = page.locator("li.card", { has: page.getByLabel("Mover a etapa") }).first();
+  await expect(tarjeta).toBeVisible();
+  const selector = tarjeta.getByLabel("Mover a etapa");
+  const s = (await selector.boundingBox())!, t = (await tarjeta.boundingBox())!;
+  expect(s.height).toBeGreaterThanOrEqual(44);
+  expect(s.width).toBeGreaterThan(t.width * 0.8);
+  // El selector sigue respondiendo por encima del enlace estirado.
+  expect(await selector.evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el; })).toBe(true);
+  // Un toque en el monto (no en el nombre) abre la oportunidad.
+  const nombre = (await tarjeta.getByRole("link").innerText()).trim();
+  const monto = (await tarjeta.locator(".num").first().boundingBox())!;
+  await page.mouse.click(monto.x + monto.width / 2, monto.y + monto.height / 2);
+  await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { name: nombre }).first()).toBeVisible();
 });
 

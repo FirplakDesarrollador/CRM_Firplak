@@ -29,7 +29,7 @@ export function ProductPeek({ id, name, code = null, children }: { id: string; n
   const [data, setData] = useState<Summary | "error" | null>(null);
 
   const show = useCallback((x: number) => {
-    const row = anchor.current?.closest("tr")?.getBoundingClientRect();
+    const row = anchor.current?.closest<HTMLElement>("tr, [data-fila]")?.getBoundingClientRect();
     if (!row) return;
     setOpen({ x, top: row.top, bottom: row.bottom });
     setData(null);
@@ -41,7 +41,7 @@ export function ProductPeek({ id, name, code = null, children }: { id: string; n
 
   // Dejar presionada la fila. El toque que la abrió no debe, además, entrar al producto.
   useEffect(() => {
-    const row = anchor.current?.closest("tr");
+    const row = anchor.current?.closest<HTMLElement>("tr, [data-fila]");
     if (!row) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let start = { x: 0, y: 0 };
@@ -86,7 +86,7 @@ export function ProductPeek({ id, name, code = null, children }: { id: string; n
 
   // Mientras está abierta, la fila del producto queda resaltada: se ve de cuál es la tarjeta.
   useEffect(() => {
-    const row = anchor.current?.closest("tr");
+    const row = anchor.current?.closest<HTMLElement>("tr, [data-fila]");
     if (!open || !row) return;
     row.setAttribute("data-peek", "");
     return () => row.removeAttribute("data-peek");
