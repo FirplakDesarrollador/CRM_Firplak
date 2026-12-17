@@ -1299,7 +1299,7 @@ svg.lucide {
 .fase-barra > .fase-seg-hecho { background: color-mix(in srgb, var(--brand) 45%, var(--border-strong)); }
 .fase-barra > .fase-seg-actual { background: var(--brand); }
 .fase-barra > .fase-seg-mal { background: var(--danger); }
-.fase-hoja { display: none; }
+.fase-hoja:not(:popover-open, .fase-en-linea) { display: none; }
 .fase-hoja.fase-en-linea { display: block; margin-top: 0.25rem; }
 .fase-titulo { padding: 0 0.75rem 0.5rem; font-size: 1.0625rem; font-weight: 600; }
 .fase-en-linea .fase-titulo { display: none; }
@@ -1340,7 +1340,9 @@ svg.lucide {
   .acciones:not(:has(.acciones-principal)) .acciones-mas { flex: 1; }
   /* Sin nada que mostrar en la hoja, «Más» no aparece. */
   .acciones-mas:not(:has(~ .acciones-resto .acciones-lista > :not(.solo-escritorio))) { display: none; }
-  .acciones-resto { display: none; }
+  /* No depende de ganarle en peso a otra regla: al compilar, el minificador junta esta con la de arriba en un `:is()`
+     que toma el peso de la más pesada, y un `display: none` así tapaba la hoja abierta (en producción «Más» no abría). */
+  .acciones-resto:not(:popover-open, .acciones-en-linea) { display: none; }
   .acciones-resto.acciones-en-linea { display: block; position: static; order: 3; width: 100%; margin: 0; padding: 0; color: inherit; background: none; border: 0; }
   .acciones:has(.acciones-en-linea) { flex-wrap: wrap; }
   :is(.acciones-resto, .linea-hoja, .fase-hoja):popover-open {
@@ -1374,7 +1376,7 @@ svg.lucide {
   .acciones-lista .solo-escritorio { display: none; }
   /* Líneas: una fila compacta por producto; la edición va en la hoja. */
   .linea-fila { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 44px; padding: 0; color: inherit; background: none; border: 0; font: inherit; text-align: left; }
-  .linea-hoja { display: none; }
+  .linea-hoja:not(:popover-open, .linea-en-linea) { display: none; }
   .linea-hoja.linea-en-linea { display: block; margin-top: 0.5rem; }
   .linea-hoja:popover-open { padding-inline: 1rem; }
   .linea-hoja:popover-open > div:first-child { margin-bottom: 0.75rem; }
