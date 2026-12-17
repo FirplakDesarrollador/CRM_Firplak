@@ -3278,6 +3278,59 @@ export type Database = {
           },
         ]
       }
+      perf_samples: {
+        Row: {
+          created_at: string
+          fetch_ms: number | null
+          id: number
+          kind: string
+          mobile: boolean | null
+          net: string | null
+          proxy_ms: number | null
+          route: string
+          total_ms: number
+          ttfb_ms: number | null
+          user_id: string | null
+          warm_s: number | null
+        }
+        Insert: {
+          created_at?: string
+          fetch_ms?: number | null
+          id?: number
+          kind: string
+          mobile?: boolean | null
+          net?: string | null
+          proxy_ms?: number | null
+          route: string
+          total_ms: number
+          ttfb_ms?: number | null
+          user_id?: string | null
+          warm_s?: number | null
+        }
+        Update: {
+          created_at?: string
+          fetch_ms?: number | null
+          id?: number
+          kind?: string
+          mobile?: boolean | null
+          net?: string | null
+          proxy_ms?: number | null
+          route?: string
+          total_ms?: number
+          ttfb_ms?: number | null
+          user_id?: string | null
+          warm_s?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "perf_samples_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       permission_profiles: {
         Row: {
           created_at: string
@@ -5975,6 +6028,12 @@ export type Database = {
           p_quote: string
         }
         Returns: string
+      }
+      perf_log: {
+        Args: {
+          p_rows: Json
+        }
+        Returns: undefined
       }
       pipeline_changes: {
         Args: {

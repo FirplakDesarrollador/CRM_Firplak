@@ -4481,4 +4481,28 @@ await check('una oportunidad con cotizaciones no cambia de cuenta, salvo con per
   await db.exec(`delete from opportunities where name like 'Cambio %'; delete from accounts where name like 'Cambio Cuenta %';`);
 });
 
+await check('las muestras de velocidad solo entran por perf_log, de quien llama, y no se leen desde la app', async () => {
+  await as(rep, () => q(`select perf_log($1::jsonb)`, [JSON.stringify([
+    { kind: 'nav', route: '/cuentas/[id]', total_ms: 480, ttfb_ms: 210, fetch_ms: 450, proxy_ms: 4, warm_s: 900, mobile: true, net: '4g' },
+    { kind: 'cache', route: '/cuentas', total_ms: 12, mobile: true },
+    { kind: 'otra', route: '/cuentas', total_ms: 5 },
+    { kind: 'load', route: 'sin-barra', total_ms: 5 },
+    { kind: 'load', route: '/inicio', total_ms: 999999 },
+  ])]));
+  const rows = await q(`select kind, route, total_ms, ttfb_ms, mobile, user_id = $1 mine from perf_samples order by id`, [rep.id]);
+  assert.deepEqual(rows, [
+    { kind: 'nav', route: '/cuentas/[id]', total_ms: 480, ttfb_ms: 210, mobile: true, mine: true },
+    { kind: 'cache', route: '/cuentas', total_ms: 12, ttfb_ms: null, mobile: true, mine: true },
+  ]);
+  // Desde la app nadie lee ni escribe la tabla directamente, ni siquiera el administrador.
+  const visto = await as(admin, () => q(`select id from perf_samples`)).catch((e) => (/permission denied/.test(e.message) ? [] : Promise.reject(e)));
+  assert.equal(visto.length, 0);
+  await assert.rejects(as(rep, () => q(`insert into perf_samples (kind, route, total_ms) values ('nav', '/x', 1)`)), /permission denied|row-level security/);
+  // Lo viejo se borra al escribir.
+  await q(`update perf_samples set created_at = now() - interval '31 days' where kind = 'cache'`);
+  await as(rep, () => q(`select perf_log('[{"kind":"load","route":"/inicio","total_ms":900}]'::jsonb)`));
+  assert.deepEqual((await q(`select kind from perf_samples order by id`)).map((r) => r.kind), ['nav', 'load']);
+  await db.exec(`delete from perf_samples where true;`);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

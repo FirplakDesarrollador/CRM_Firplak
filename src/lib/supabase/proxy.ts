@@ -17,6 +17,7 @@ function isPublic(pathname: string) {
 
 /** Refresca la sesión de Supabase en cada petición y protege las rutas privadas. */
 export async function updateSession(request: NextRequest) {
+  const started = performance.now();
   let response = NextResponse.next({ request });
   if (!hasSupabaseEnv()) return response;
 
@@ -51,6 +52,9 @@ export async function updateSession(request: NextRequest) {
     url.search = "";
     return redirectWithCookies(url, response);
   }
+  // Para la medición de velocidad (PerfBeacon): cuánto tardó validar la sesión y cuántos segundos lleva encendida
+  // esta instancia (pocos segundos = la petición la despertó). No lleva nada del usuario.
+  response.headers.set("Server-Timing", `proxy;dur=${Math.round(performance.now() - started)}, up;dur=${Math.round(process.uptime())}`);
   return response;
 }
 
