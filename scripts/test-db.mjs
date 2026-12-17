@@ -1625,10 +1625,23 @@ await check('rama de roles que comparte clientes (B2C) y aviso «existe, pero no
   assert.equal(await ve(tienda, 'activities', tarea.id), 1);
   assert.equal((await as(tienda, () => q(`update opportunities set amount = 1 where id = $1 returning id`, [opp.id]))).length, 0);
   assert.equal(await ve(rep, 'opportunities', opp.id), 0);
+  // Con «y negocios» el equipo ve también las ventas de SAP del compañero (el promotor, las de su ejecutivo).
+  await q(`insert into sap_sellers (seller, user_id) values ('VENDEDORA TIENDA', $1)`, [tienda.id]);
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount)
+           values ('2031-05-10', 'EQ1', 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal B2C', 'VENDEDORA TIENDA', 'CN880-01', 'Cliente de la tienda', 7000)`);
+  const ventas = async (quien) => Number((await as(quien, () => q(`select sap_sales_dashboard('2031-05-01', '2031-05-31') r`)))[0].r.total);
+  assert.equal(await ventas(tienda), 7000);
+  assert.equal(await ventas(web), 7000);
+  assert.equal(await ventas(rep), 0);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.sap_sales_can_see_owner(uuid)', 'execute') p`))[0].p, false);
   // «Y negocios» exige «Comparten clientes».
   await assert.rejects(q(`update roles set share_within = false where name = 'Coordinación B2C prueba'`));
   await q(`update roles set share_business = false where name = 'Coordinación B2C prueba'`);
   assert.equal(await ve(tienda, 'opportunities', opp.id), 0);
+  // Sin «y negocios», las ventas del compañero dejan de verse.
+  assert.equal(await ventas(web), 0);
+  assert.equal(await ventas(tienda), 7000);
+  await db.exec(`delete from sap_sales where invoice = 'EQ1'; delete from sap_sellers where seller = 'VENDEDORA TIENDA'; delete from sap_sales_cache where true;`);
 
   // Aviso de duplicados: quien no puede abrir el cliente se entera de que existe y de quién es, sin su id.
   const dup = (quien) => as(quien, () => q(`select id, label, owner_name, can_open from possible_duplicates('accounts', 'cliente de la TIENDA', null, null)`));

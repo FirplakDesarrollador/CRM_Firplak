@@ -6530,6 +6530,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      sap_sales_can_see_owner: {
+        Args: {
+          p_user: string
+        }
+        Returns: boolean
+      }
       sap_sales_country: {
         Args: {
           p_country: string
