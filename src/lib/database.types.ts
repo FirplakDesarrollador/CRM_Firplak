@@ -1682,6 +1682,44 @@ export type Database = {
           },
         ]
       }
+      forecast_cache: {
+        Row: {
+          created_at: string
+          key: string
+          result: Json
+          version: number
+        }
+        Insert: {
+          created_at?: string
+          key: string
+          result: Json
+          version: number
+        }
+        Update: {
+          created_at?: string
+          key?: string
+          result?: Json
+          version?: number
+        }
+        Relationships: [
+        ]
+      }
+      forecast_cache_version: {
+        Row: {
+          id: boolean
+          version: number
+        }
+        Insert: {
+          id?: boolean
+          version?: number
+        }
+        Update: {
+          id?: boolean
+          version?: number
+        }
+        Relationships: [
+        ]
+      }
       forecast_snapshot_items: {
         Row: {
           amount: number
@@ -5418,6 +5456,14 @@ export type Database = {
           customer_name: string
         }[]
       }
+      forecast_cache_put: {
+        Args: {
+          p_key: string
+          p_version: number
+          p_result: Json
+        }
+        Returns: undefined
+      }
       forecast_due_customers: {
         Args: {
           p_user?: string
@@ -5518,6 +5564,17 @@ export type Database = {
         }[]
       }
       forecast_real_bundle: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_user?: string
+          p_market?: string
+          p_channel?: string
+          p_filters?: Json
+        }
+        Returns: Json
+      }
+      forecast_real_bundle_calc: {
         Args: {
           p_period_type: string
           p_period_start: string

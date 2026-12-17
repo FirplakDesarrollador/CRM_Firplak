@@ -4505,4 +4505,90 @@ await check('las muestras de velocidad solo entran por perf_log, de quien llama,
   await db.exec(`delete from perf_samples where true;`);
 });
 
+await check('pronóstico: el resultado se guarda por persona, se descarta cuando cambia algo de lo que depende y nadie lo lee directo', async () => {
+  const hoy = (await q(`select (now() at time zone 'America/Bogota')::date::text d`))[0].d;
+  const mes = `${hoy.slice(0, 8)}01`;
+  const linea = (factura, valor) => q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount, family, subgroup, segment) values
+    ($3::date, $1, 'Nacional', 'ANTIOQUIA', 'Antioquia', 'Canal Distribución', 'VENDEDOR UNO', 'CN710-01', 'PRONOSTICO GUARDADO', $2, 'BAÑO', 'Detallistas', 'N/A')`, [factura, valor, mes]);
+  const paquete = async (quien, usuario = null) => (await as(quien, () => q(`select forecast_real_bundle('month', $1::date, $2) b`, [mes, usuario])))[0].b;
+  const facturado = (b) => b.days.reduce((n, d) => n + Number(d.invoiced), 0);
+  const guardados = () => count(`select count(*) n from forecast_cache`);
+  // Para ver si una respuesta salió de lo guardado, se le pone una marca a lo guardado.
+  const marcar = (valor) => q(`update forecast_cache set result = jsonb_set(result, '{marca}', $1::jsonb) where true`, [String(valor)]);
+  await q(`delete from forecast_cache where true`);
+
+  // La primera consulta calcula y guarda; la segunda, igual, ya no calcula.
+  const base = facturado(await paquete(admin));
+  assert.equal(await guardados(), 1);
+  await marcar(7);
+  assert.equal((await paquete(admin)).marca, 7);
+  // Otros filtros son otra consulta, y lo guardado es de quien lo pidió: otra persona con la misma consulta calcula lo suyo.
+  assert.equal((await as(admin, () => q(`select forecast_real_bundle('month', $1::date, null, null, null, '{"market":"internacional"}') b`, [mes])))[0].b.marca, undefined);
+  assert.equal(await guardados(), 2);
+  await marcar(8);
+  assert.equal((await paquete(admin)).marca, 8);
+  const propio = await paquete(rep, rep.id);
+  assert.ok(propio && propio.marca === undefined);
+  // Quien no puede ver el total sigue sin recibirlo, aunque esté guardado para otro.
+  assert.equal(await paquete(rep), null);
+
+  // Cambian las ventas: lo guardado se descarta al instante y la cifra nueva sale en la siguiente consulta.
+  await linea('PG1', 1000);
+  const conVenta = await paquete(admin);
+  assert.equal(conVenta.marca, undefined);
+  assert.ok(Math.abs(facturado(conVenta) - base - 1000) < 0.01);
+  // Lo mismo con cada tabla de la que sale el cálculo, también cuando el cambio no toca ninguna fila.
+  const version = async () => Number((await q(`select version from forecast_cache_version`))[0].version);
+  for (const tabla of ['sap_sales', 'sap_backlog', 'sap_backlog_state', 'sap_backlog_overrides', 'sap_customers', 'sap_sellers', 'accounts', 'opportunities',
+    'opportunity_splits', 'quotes', 'quote_line_items', 'forecast_stat_dismissals', 'forecast_stat_pauses', 'profiles', 'roles', 'permission_profiles']) {
+    const antes = await version();
+    await q(`delete from ${tabla} where false`);
+    assert.ok((await version()) > antes, tabla);
+  }
+  // Ninguna tabla que lean las funciones del pronóstico se queda sin su aviso (si se agrega una, esta lista debe crecer).
+  const sinAviso = await q(`
+    with recursive fn as (
+      select p.oid, p.prosrc from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'forecast_real_bundle_calc'
+      union
+      select p2.oid, p2.prosrc from fn cross join lateral (select distinct m[1] nm from regexp_matches(fn.prosrc, 'public\\.([a-z0-9_]+)', 'g') m) r
+      join pg_proc p2 on p2.proname = r.nm and p2.pronamespace = 'public'::regnamespace
+    )
+    , leido as (
+      select distinct c.oid, c.relkind from fn cross join lateral regexp_matches(fn.prosrc, 'public\\.([a-z0-9_]+)', 'g') m
+      join pg_class c on c.relname = m[1] and c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
+    ), tablas as (
+      select oid from leido where relkind = 'r'
+      union
+      -- Una vista no lleva aviso: lo llevan las tablas de las que sale.
+      select d.refobjid from leido l join pg_rewrite w on w.ev_class = l.oid join pg_depend d on d.objid = w.oid and d.classid = 'pg_rewrite'::regclass
+      join pg_class b on b.oid = d.refobjid and b.relkind = 'r' where l.relkind = 'v'
+    )
+    select c.relname from tablas x join pg_class c on c.oid = x.oid
+    where not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'forecast_cache_bump')
+    order by 1`);
+  assert.deepEqual(sinAviso.map((r) => r.relname), []);
+
+  // Por si algo cambió sin que se notara, lo guardado dura 15 minutos; y no pasa de un día a otro.
+  await paquete(admin);
+  await marcar(9);
+  assert.equal((await paquete(admin)).marca, 9);
+  await q(`update forecast_cache set created_at = now() - interval '16 minutes' where true`);
+  assert.equal((await paquete(admin)).marca, undefined);
+
+  // Lo guardado y el cálculo sin guardar no se alcanzan desde la app.
+  for (const tabla of ['forecast_cache', 'forecast_cache_version']) {
+    assert.equal(await count(`select count(*) n from ${tabla}`) > 0, true, tabla);
+    const visto = await as(admin, () => q(`select * from ${tabla}`)).catch((e) => (/permission denied/.test(e.message) ? [] : Promise.reject(e)));
+    assert.deepEqual(visto, [], tabla);
+  }
+  await assert.rejects(as(admin, () => q(`insert into forecast_cache (key, version, result) values ('x', 1, '{}')`)), /row-level security|permission denied/);
+  for (const fn of ['forecast_real_bundle_calc(text, date, uuid, text, text, jsonb)', 'forecast_cache_put(text, bigint, jsonb)', 'forecast_cache_bump()']) {
+    assert.equal((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') p`))[0].p, false, fn);
+  }
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_real_bundle(text, date, uuid, text, text, jsonb)', 'execute') p`))[0].p, false);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.forecast_real_bundle(text, date, uuid, text, text, jsonb)', 'execute') p`))[0].p, true);
+
+  await db.exec(`delete from sap_sales where invoice = 'PG1'; delete from forecast_cache where true;`);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);
