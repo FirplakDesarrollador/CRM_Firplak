@@ -414,8 +414,10 @@ export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client }: 
           <Field id="sq-description" label={t("Observaciones")} error={errors.description}>
             <textarea id="sq-description" name="description" className="textarea" rows={3} maxLength={2000} defaultValue={v("description")} />
           </Field>
-          <Actions saving={saving} label={t(editing ? "Guardar cambios" : "Guardar cotización")} />
+          <Actions saving={saving} label={t(editing ? "Guardar cambios" : "Guardar cotización")} className="max-md:hidden" />
         </section>
+        {/* En el celular va fuera de la tarjeta, para quedarse pegada abajo en todo el formulario. */}
+        <Actions saving={saving} label={t(editing ? "Guardar cambios" : "Guardar cotización")} className="md:hidden" />
       </form>
     </Shell>
   );

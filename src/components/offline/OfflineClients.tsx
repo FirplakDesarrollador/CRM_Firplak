@@ -10,7 +10,8 @@ import { ActivityList, agendaGroups } from "./OfflineAgenda";
 import { OpportunityList } from "./OfflineOpportunities";
 import { LocalActivityList, UnsentBadge } from "./OfflineOutbox";
 import { LocalQuoteList } from "./OfflineQuote";
-import { EmptyRow, matches, SearchBox, Section } from "./parts";
+import { RecordActions } from "@/components/records/RecordActions";
+import { BarTitle, EmptyRow, matches, SearchBox, Section } from "./parts";
 import { go } from "./route";
 
 const cityOf = (a: OfflineAccount) => a.billing_city ?? a.shipping_city;
@@ -100,10 +101,11 @@ export function OfflineClient({ account, snapshot, known, local, activities, quo
   };
   return (
     <>
+      <BarTitle title={account.name} back={back} />
       <div>
-        <button type="button" className="btn btn-sm btn-ghost -ml-2" onClick={back}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
-        <h2 className="editorial mt-1 text-2xl">{account.name}</h2>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <button type="button" className="btn btn-sm btn-ghost -ml-2 max-md:hidden" onClick={back}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
+        <h2 className="editorial mt-1 text-2xl max-md:hidden">{account.name}</h2>
+        <div className="mt-2 flex flex-wrap gap-1.5 max-md:mt-0">
           {account.account_type && <span className="badge badge-brand">{label(account.account_type)}</span>}
           {account.industry && <span className="badge">{label(account.industry)}</span>}
           {account.market && <span className="badge">{label(account.market)}</span>}
@@ -134,8 +136,16 @@ export function OfflineClient({ account, snapshot, known, local, activities, quo
           {billing && <Field label={t("Dirección de facturación")}>{billing}</Field>}
           {shipping && <Field label={t("Dirección de entrega")}>{shipping}</Field>}
         </dl>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => go({ f: "actividad", e: null }, true)}>
+        {/* En el celular: una acción principal a todo el ancho y «Más» con las demás, como en las fichas del CRM. */}
+        <div className="mt-4">
+          <RecordActions
+            primary={(
+              <button type="button" className="btn btn-primary" onClick={() => go({ f: "actividad", e: null }, true)}>
+                <Plus size={15} aria-hidden="true" /> {t("Registrar actividad")}
+              </button>
+            )}
+          >
+          <button type="button" className="btn btn-sm btn-primary solo-escritorio" onClick={() => go({ f: "actividad", e: null }, true)}>
             <Plus size={14} aria-hidden="true" /> {t("Registrar actividad")}
           </button>
           <button type="button" className="btn btn-sm" onClick={() => go({ f: "cotizacion", e: null }, true)}>
@@ -144,6 +154,7 @@ export function OfflineClient({ account, snapshot, known, local, activities, quo
           <button type="button" className="btn btn-sm" onClick={() => go({ v: "productos", p: `a:${account.id}`, c: null }, true)}>
             <Tags size={14} aria-hidden="true" /> {t("Ver precios de este cliente")}
           </button>
+          </RecordActions>
         </div>
       </section>
 

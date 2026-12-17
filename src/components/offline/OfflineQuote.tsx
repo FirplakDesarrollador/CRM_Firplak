@@ -8,6 +8,8 @@ import { outboxQuoteTotals, quoteNumber } from "@/lib/offline/outbox";
 import { lineTotal, type QuoteTotals, netUnitPrice } from "@/lib/offline/quotes";
 import type { OfflineSnapshot, OutboxItem, OutboxLine } from "@/lib/offline/types";
 import { StatusBadge } from "./OfflineOutbox";
+import { RecordActions } from "@/components/records/RecordActions";
+import { BarTitle } from "./parts";
 import { go } from "./route";
 
 // Una cotización hecha sin señal, tal como la ve la persona antes y después de que llegue al CRM. Mientras no
@@ -120,10 +122,11 @@ export function OfflineQuote({ item, snapshot, names, online }: {
 
   return (
     <>
+      <BarTitle title={item.title} back={back} />
       <div>
-        <button type="button" className="btn btn-sm btn-ghost -ml-2" onClick={back}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
-        <h2 className="editorial mt-1 text-2xl [overflow-wrap:anywhere]">{item.title}</h2>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <button type="button" className="btn btn-sm btn-ghost -ml-2 max-md:hidden" onClick={back}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
+        <h2 className="editorial mt-1 text-2xl [overflow-wrap:anywhere] max-md:hidden">{item.title}</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 max-md:mt-0">
           <span className="badge num">{quoteNumber(item)}</span>
           {!official && <span className="badge">{t("Número provisional")}</span>}
           {sent ? <StatusBadge status="sent" /> : item.status === "rejected" ? <StatusBadge status="rejected" /> : <span className="badge badge-warning">{t("Sin enviar")}</span>}
@@ -160,16 +163,29 @@ export function OfflineQuote({ item, snapshot, names, online }: {
           <Fact label={t("Moneda")}>{currency}</Fact>
           <Fact label={t("Hecha")}>{formatDateTime(new Date(item.createdAt).toISOString(), locale)}</Fact>
         </dl>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {!sent && (
-            <button type="button" className="btn btn-sm btn-primary" onClick={edit}>
-              <Pencil size={13} aria-hidden="true" /> {t(item.status === "rejected" ? "Corregir" : "Editar")}
-            </button>
-          )}
-          {sent && online && (
-            <a className="btn btn-sm btn-primary" href={`/cotizaciones/${item.id}`}><ExternalLink size={13} aria-hidden="true" /> {t("Ver en el CRM")}</a>
-          )}
-        </div>
+        {/* En el celular la acción ocupa el ancho, como la principal de una ficha del CRM. */}
+        {(!sent || online) && (
+          <div className="mt-4">
+            <RecordActions
+              primary={!sent ? (
+                <button type="button" className="btn btn-primary" onClick={edit}>
+                  <Pencil size={15} aria-hidden="true" /> {t(item.status === "rejected" ? "Corregir" : "Editar")}
+                </button>
+              ) : (
+                <a className="btn btn-primary" href={`/cotizaciones/${item.id}`}><ExternalLink size={15} aria-hidden="true" /> {t("Ver en el CRM")}</a>
+              )}
+            >
+              {!sent && (
+                <button type="button" className="btn btn-sm btn-primary solo-escritorio" onClick={edit}>
+                  <Pencil size={13} aria-hidden="true" /> {t(item.status === "rejected" ? "Corregir" : "Editar")}
+                </button>
+              )}
+              {sent && online && (
+                <a className="btn btn-sm btn-primary solo-escritorio" href={`/cotizaciones/${item.id}`}><ExternalLink size={13} aria-hidden="true" /> {t("Ver en el CRM")}</a>
+              )}
+            </RecordActions>
+          </div>
+        )}
       </section>
 
       <section className="card">

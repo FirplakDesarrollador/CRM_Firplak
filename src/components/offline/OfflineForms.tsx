@@ -10,6 +10,7 @@ import { ACCOUNT_TYPES, CALL_RESULTS, INDUSTRIES, MARKETS, PRIORITIES } from "@/
 import { newId } from "@/lib/offline/outbox";
 import { addOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
 import type { OfflineAccount, OfflineOptions, OutboxItem } from "@/lib/offline/types";
+import { BarTitle } from "./parts";
 import { closeForm, go } from "./route";
 import { showNotice } from "./useOutbox";
 
@@ -55,9 +56,10 @@ export function Shell({ title, help, bare, children }: { title: string; help: st
   const t = useT();
   return (
     <>
+      <BarTitle title={title} back={closeForm} />
       <div>
-        <button type="button" className="btn btn-sm btn-ghost -ml-2" onClick={closeForm}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
-        <h2 className="editorial mt-1 text-2xl">{title}</h2>
+        <button type="button" className="btn btn-sm btn-ghost -ml-2 max-md:hidden" onClick={closeForm}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
+        <h2 className="editorial mt-1 text-2xl max-md:hidden">{title}</h2>
         <p className="mt-1 text-sm text-muted">{help}</p>
       </div>
       {bare ? children : <section className="card p-4">{children}</section>}
@@ -90,10 +92,11 @@ export function Rejection({ item, others }: { item: OutboxItem | null; others: s
   );
 }
 
-export function Actions({ saving, label }: { saving: boolean; label: string }) {
+export function Actions({ saving, label, className = "" }: { saving: boolean; label: string; className?: string }) {
   const t = useT();
   return (
-    <div className="flex flex-wrap justify-end gap-2 pt-1">
+    // En el celular queda fija abajo, sola: la barra de secciones no se muestra mientras hay un formulario abierto.
+    <div className={`form-barra flex flex-wrap justify-end gap-2 pt-1 max-md:sticky max-md:z-10 max-md:rounded-lg max-md:border max-md:border-line max-md:bg-bg/95 max-md:px-4 max-md:py-3 max-md:backdrop-blur max-md:[&>button]:flex-1 ${className}`}>
       <button type="button" className="btn" onClick={closeForm}>{t("Cancelar")}</button>
       <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? t("Guardando…") : label}</button>
     </div>
@@ -199,9 +202,8 @@ export function OfflineClientForm({ userId, options, editing }: { userId: string
         <Field id="sc-description" label={t("Notas")} error={errors.description} className="sm:col-span-2">
           <textarea id="sc-description" name="description" className="textarea" rows={3} defaultValue={v("description")} {...invalid("sc-description", errors.description)} />
         </Field>
-        <div className="sm:col-span-2">
-          <Actions saving={saving} label={t(editing ? "Guardar cambios" : "Guardar cliente")} />
-        </div>
+        {/* Hija directa del formulario: así se queda pegada abajo en el celular mientras se llenan los campos. */}
+        <Actions saving={saving} label={t(editing ? "Guardar cambios" : "Guardar cliente")} className="sm:col-span-2" />
       </form>
     </Shell>
   );

@@ -1,8 +1,38 @@
 "use client";
 
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { go } from "./route";
+
+// En el celular, las pantallas internas (ficha de cliente, formularios, cotización) cambian la barra superior por la
+// flecha de volver y su título, como en el resto del CRM. La pantalla interna los publica con <BarTitle>.
+type Bar = { title: string; back: () => void };
+let bar: Bar | null = null;
+const barListeners = new Set<() => void>();
+function publishBar(next: Bar | null) {
+  bar = next;
+  barListeners.forEach((listener) => listener());
+}
+function subscribeBar(listener: () => void) {
+  barListeners.add(listener);
+  return () => { barListeners.delete(listener); };
+}
+
+export function BarTitle({ title, back }: { title: string; back: () => void }) {
+  const latest = useRef(back);
+  useEffect(() => { latest.current = back; });
+  useEffect(() => {
+    const info = { title, back: () => latest.current() };
+    publishBar(info);
+    return () => { if (bar === info) publishBar(null); };
+  }, [title]);
+  return null;
+}
+
+export function useBar() {
+  return useSyncExternalStore(subscribeBar, () => bar, () => null);
+}
 
 /** Para buscar sin importar tildes ni mayúsculas. */
 export function fold(text: string | null | undefined) {

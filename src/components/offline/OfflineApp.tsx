@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, LogIn, Send, WifiOff } from "lucide-react";
+import { ArrowLeft, Building2, CalendarCheck, ChevronLeft, LogIn, Package, Send, Target, WifiOff } from "lucide-react";
 import { BrandBackdrop, BrandGlyph } from "@/components/brand/BrandBackdrop";
 import { Alert } from "@/components/ui/Alert";
 import type { Locale } from "@/lib/i18n";
@@ -22,9 +22,11 @@ import { OfflineQuote } from "./OfflineQuote";
 import { OfflineQuoteForm } from "./OfflineQuoteForm";
 import { PrepareDayCard } from "./PrepareDayCard";
 import { closeForm, FORM_OF, go, useRoute, VIEWS, type Route, type View } from "./route";
+import { useBar } from "./parts";
 import { useOfflineData, useOnline } from "./useOffline";
 import { showNotice, useDeviceUnsent, useNotice, useOutbox, useOutboxSync } from "./useOutbox";
 
+const TAB_ICONS: Record<View, typeof Send> = { agenda: CalendarCheck, clientes: Building2, oportunidades: Target, productos: Package, salida: Send };
 const TAB_LABELS: Record<View, string> = { agenda: "Agenda", clientes: "Clientes", oportunidades: "Oportunidades", productos: "Productos", salida: "Envíos" };
 
 /**
@@ -94,7 +96,7 @@ function Downloaded({ snapshot, route, outbox }: { snapshot: OfflineSnapshot; ro
   };
   return (
     <>
-      <div role="tablist" aria-label={t("Lo descargado")} className="flex overflow-x-auto border-b border-line px-1">
+      <div role="tablist" aria-label={t("Lo descargado")} className="hidden overflow-x-auto border-b border-line px-1 md:flex">
         {VIEWS.map((view) => (
           <button
             key={view}
@@ -110,6 +112,33 @@ function Downloaded({ snapshot, route, outbox }: { snapshot: OfflineSnapshot; ro
           </button>
         ))}
       </div>
+      {/* En el celular las secciones van en la barra de abajo, como los módulos del CRM. */}
+      <nav aria-label={t("Lo descargado")} className="dock fixed z-50 md:hidden">
+        <ul role="tablist" style={{ "--dock-count": VIEWS.length } as React.CSSProperties}>
+          {VIEWS.map((view) => {
+            const Icon = TAB_ICONS[view];
+            const active = route.view === view;
+            return (
+              <li key={view} role="presentation">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls="panel-sin-conexion"
+                  aria-label={t(TAB_LABELS[view])}
+                  className={`relative ${active ? "dock-active" : ""}`}
+                  onClick={() => go({ v: view, c: null, f: null, e: null, q: null })}
+                >
+                  <Icon aria-hidden="true" strokeWidth={1.8} />
+                  {/* Cinco secciones en una barra de celular: «Oportunidades» no cabe entera. */}
+                  <span>{t(view === "oportunidades" ? "Oportun." : TAB_LABELS[view])}</span>
+                  {view === "salida" && counts.salida > 0 && <span className="badge badge-warning num absolute right-2 top-0.5">{counts.salida}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
       <div id="panel-sin-conexion" role="tabpanel" aria-labelledby={`pestana-${route.view}`} className="flex flex-col gap-4">
         {route.view === "agenda" && <OfflineAgenda activities={snapshot.activities} known={known} local={activities} names={names} canCreate />}
         {route.view === "clientes" && (client
@@ -149,6 +178,7 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
   useOutboxSync(session.userId, onSent);
   const deviceUnsent = useDeviceUnsent();
   const notice = useNotice();
+  const bar = useBar();
   const waiting = unsent(items).length;
 
   // Los clientes creados sin señal se ven junto a los descargados hasta que la siguiente descarga los traiga.
@@ -178,8 +208,16 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
       <BrandBackdrop />
       <header className="shell-chrome shell-bar sticky top-0 z-30 pt-[var(--safe-top)]">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
-          <BrandGlyph size={26} />
-          <h1 className="min-w-0 flex-1 truncate text-base font-medium">{t("Consulta sin señal")}</h1>
+          {bar && (
+            <div className="barra-interna">
+              <button type="button" className="barra-atras" aria-label={t("Volver")} onClick={bar.back}><ChevronLeft size={26} aria-hidden="true" /></button>
+              <p className="barra-titulo"><span>{bar.title}</span></p>
+            </div>
+          )}
+          <div className="shell-logo flex min-w-0 flex-1 items-center gap-3">
+            <BrandGlyph size={26} />
+            <h1 className="min-w-0 flex-1 truncate text-base font-medium">{t("Consulta sin señal")}</h1>
+          </div>
           {!online && <span className="badge badge-warning"><WifiOff size={12} aria-hidden="true" /> {t("Sin señal")}</span>}
           {waiting > 0 && (
             <button
@@ -194,13 +232,13 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
           )}
           {online && !signedOut && (
             // Enlace normal: vuelve al CRM con una carga completa, que trae la sesión y los datos al día.
-            <a href={route.back} className="btn btn-sm btn-ghost" aria-label={t("Volver al CRM")}>
+            <a href={route.back} className={`btn btn-sm btn-ghost ${bar ? "max-md:hidden" : ""}`} aria-label={t("Volver al CRM")}>
               <ArrowLeft size={14} aria-hidden="true" /> <span className={waiting > 0 ? "hidden sm:inline" : undefined}>{t("Volver al CRM")}</span>
             </a>
           )}
         </div>
       </header>
-      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-5">
+      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-5 max-md:pb-[calc(env(safe-area-inset-bottom)+5.5rem)]">
         {(signedOut || !userId) && deviceUnsent > 0 && (
           // Solo cuántos: de quién son y qué dicen no se muestra hasta que esa persona entre.
           <Alert tone="info">
@@ -261,7 +299,8 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
         ) : (
           <>
             {notice && <Alert tone="success">{notice}</Alert>}
-            <PrepareDayCard />
+            {/* En el celular, dentro de una ficha la tarjeta de la descarga no sale: la pantalla es del cliente. */}
+            <div className={bar ? "max-md:hidden" : "contents"}><PrepareDayCard /></div>
             {!ready && (
               <div className="card flex flex-col gap-3 p-4" aria-hidden="true">
                 <span className="skeleton h-4 w-2/3" />

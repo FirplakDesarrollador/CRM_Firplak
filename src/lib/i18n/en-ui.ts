@@ -1142,7 +1142,7 @@ export const UI_EN: Record<string, string> = {
   "Precio de canal": "Channel price", "Sin precio en esta lista": "No price in this list",
   "Mostrando": "Showing", "Escribe para buscar.": "Type to search.",
   // Sin conexión, parte B: bandeja de envíos, clientes y actividades creados sin señal
-  "Envíos": "Outbox",
+  "Envíos": "Outbox", "Oportun.": "Opps",
   "sin enviar": "unsent",
   "Sin enviar": "Unsent",
   "Rechazados": "Rejected",

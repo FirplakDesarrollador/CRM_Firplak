@@ -604,3 +604,82 @@ test("cotización en celular: el estado es una fila que abre los pasos en una ho
   const ancho = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(ancho[0]).toBeLessThanOrEqual(ancho[1]);
 });
+
+// El modo sin conexión sigue la misma regla de celular que el resto del CRM: secciones en la barra de abajo, flecha
+// de volver y título arriba en las pantallas internas, y «Cancelar / Guardar» fijo abajo en los formularios.
+test("sin conexión en el celular: secciones abajo, volver arriba y guardar fijo en los formularios", async ({ page }) => {
+  const captura = process.env.CAPTURAS_SIN_CONEXION;
+  await page.goto("/sin-conexion");
+  await page.getByRole("button", { name: "Preparar la semana" }).click();
+  await expect(page.getByText(/^Descargado hoy, /)).toBeVisible();
+
+  const barra = page.getByRole("navigation", { name: "Lo descargado" });
+  await expect(barra.getByRole("tab")).toHaveCount(5);
+  await expect(barra.getByRole("tab", { name: "Agenda" })).toHaveAttribute("aria-selected", "true");
+  const cabe = await barra.evaluate((nav) => [...nav.querySelectorAll("button > span:first-of-type")].every((s) => s.scrollWidth <= (s.parentElement as HTMLElement).clientWidth));
+  expect(cabe).toBe(true);
+  if (captura) await page.screenshot({ path: `${captura}/sc-1-agenda.png` });
+
+  await barra.getByRole("tab", { name: "Clientes" }).click();
+  await expect(barra.getByRole("tab", { name: "Clientes" })).toHaveAttribute("aria-selected", "true");
+  const fila = page.getByRole("tabpanel").getByRole("button", { name: /Almacenes Casa Viva/ });
+  await fila.click();
+
+  // Ficha del cliente: su nombre y la flecha de volver quedan en la barra de arriba; el «Volver» del contenido no sale.
+  const arriba = page.getByRole("banner");
+  await expect(arriba.getByText("Almacenes Casa Viva")).toBeVisible();
+  await expect(arriba.getByRole("heading", { level: 1, name: "Consulta sin señal" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Volver", exact: true })).toHaveCount(1);
+  await expect(barra).toBeVisible();
+  // Acciones de la ficha: una principal a todo el ancho y «Más», que abre las otras en una hoja desde abajo.
+  const principal = page.getByRole("button", { name: "Registrar actividad" });
+  await expect(principal).toHaveCount(1);
+  const medida = (await principal.boundingBox())!;
+  expect(medida.height).toBeGreaterThanOrEqual(44);
+  expect(medida.width).toBeGreaterThan(page.viewportSize()!.width / 2);
+  await expect(page.getByRole("button", { name: "Cotizar" })).toBeHidden();
+  if (captura) await page.screenshot({ path: `${captura}/sc-2-cliente.png` });
+  await page.getByRole("button", { name: "Más", exact: true }).click();
+  const hoja = page.getByRole("dialog", { name: "Más acciones" });
+  await expect(hoja.getByRole("button", { name: "Cotizar" })).toBeVisible();
+  await expect(hoja.getByRole("button", { name: "Ver precios de este cliente" })).toBeVisible();
+  await expect(hoja.getByRole("button", { name: "Registrar actividad" })).toHaveCount(0);
+  if (captura) await page.screenshot({ path: `${captura}/sc-2b-mas.png` });
+  await page.keyboard.press("Escape");
+  await expect(hoja).toBeHidden();
+
+  await expect(page.getByText(/^Descargado hoy, /)).toBeHidden();
+
+  // Formulario: la barra de secciones se va y «Cancelar / Guardar» ocupa el ancho, a la vista sin desplazarse.
+  await page.getByRole("button", { name: "Registrar actividad" }).click();
+  await expect(arriba.getByText("Registrar actividad")).toBeVisible();
+  await expect(barra).toHaveCount(0);
+  const guardar = page.getByRole("button", { name: "Guardar", exact: true });
+  await expect(guardar).toBeInViewport();
+  const caja = (await guardar.boundingBox())!;
+  expect(caja.height).toBeGreaterThanOrEqual(44);
+  expect(caja.width).toBeGreaterThan(page.viewportSize()!.width / 3);
+  if (captura) await page.screenshot({ path: `${captura}/sc-3-formulario.png` });
+
+  // La flecha de arriba cierra el formulario y vuelve a la ficha; otra vez, a la lista.
+  await arriba.getByRole("button", { name: "Volver" }).click();
+  await expect(arriba.getByText("Almacenes Casa Viva")).toBeVisible();
+  await arriba.getByRole("button", { name: "Volver" }).click();
+  await expect(arriba.getByRole("heading", { level: 1, name: "Consulta sin señal" })).toBeVisible();
+  await expect(fila).toBeVisible();
+
+  await page.getByRole("button", { name: "Nuevo cliente" }).click();
+  await expect(arriba.getByText("Nuevo cliente")).toBeVisible();
+  // Formulario largo: «Guardar» está a la vista, pegado abajo, sin haber bajado por la página.
+  const guardarCliente = page.getByRole("button", { name: "Guardar cliente" });
+  await expect(guardarCliente).toBeInViewport();
+  const abajo = (await guardarCliente.boundingBox())!;
+  expect(abajo.y + abajo.height).toBeGreaterThan(page.viewportSize()!.height - 90);
+  if (captura) await page.screenshot({ path: `${captura}/sc-4-cliente-nuevo.png` });
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await barra.getByRole("tab", { name: "Productos" }).click();
+  await page.getByRole("button", { name: /Cotizar|Nueva cotización/ }).first().click();
+  await expect(page.getByRole("button", { name: "Guardar cotización" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Guardar cotización" })).toBeInViewport();
+  if (captura) await page.screenshot({ path: `${captura}/sc-5-cotizacion.png` });
+});
