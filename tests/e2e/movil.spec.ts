@@ -719,3 +719,35 @@ test("al guardar en el celular: aviso si tarda y confirmación al llegar a la fi
   await expect(page.getByRole("heading", { name: "Cliente Aviso Guardado" })).toBeVisible();
   await expect(page.getByTestId("guardado-ok")).toHaveCount(0);
 });
+
+// Después de guardar o cancelar, el formulario no queda «detrás» de la ficha: el gesto de volver lleva a la lista.
+// Antes regresaba al formulario ya cerrado, con el aviso de guardado pegado arriba.
+test("tras guardar o cancelar una edición, volver lleva a la lista y no al formulario", async ({ page }) => {
+  const abrirEditar = async () => {
+    await page.locator("main").getByRole("button", { name: /^Más/ }).first().tap();
+    await page.getByRole("dialog").getByRole("link", { name: "Editar" }).tap();
+    await expect(page).toHaveURL(/\/editar$/);
+  };
+  await page.goto("/cuentas");
+  await page.locator("main a[href^='/cuentas/']:not([href*='importar']):not([href$='nueva']):not([href*='listas'])").first().tap();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}$/);
+  const ficha = page.url();
+
+  // Cancelar: vuelve a la ficha, y de ahí atrás es la lista.
+  await abrirEditar();
+  await page.getByRole("link", { name: "Cancelar" }).tap();
+  await expect(page).toHaveURL(ficha);
+  await expect(page.getByRole("button", { name: "Guardar cuenta" })).toHaveCount(0);
+
+  // Guardar: queda la ficha con su aviso, que se va solo.
+  await abrirEditar();
+  await page.getByRole("button", { name: "Guardar cuenta" }).tap();
+  await expect(page).toHaveURL(ficha);
+  await expect(page.getByTestId("guardado-ok")).toHaveText("Cuenta guardada");
+  await expect(page.locator("main").getByRole("button", { name: /^Más/ }).first()).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/cuentas(\?.*)?$/);
+  await expect(page.getByRole("button", { name: "Guardar cuenta" })).toHaveCount(0);
+  await expect(page.getByTestId("guardado-ok")).toBeHidden({ timeout: 8000 });
+});

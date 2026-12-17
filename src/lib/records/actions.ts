@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/session";
 import { getObject, isObjectKey, type ListDefinition, type ObjectKey } from "@/lib/objects";
@@ -31,10 +31,11 @@ export async function saveRecord(objectKey: ObjectKey, id: string | null, _prev:
     const { added, skipped } = objectKey === "quotes" ? await addCartLines(result.id, cart) : await addCartLinesToOrder(result.id, cart);
     const qs = new URLSearchParams({ seleccion: String(added) });
     if (skipped.length) qs.set("sin_precio", skipped.slice(0, 8).join(" · "));
-    redirect(`${def.path}/${result.id}?${qs.toString()}`);
+    redirect(`${def.path}/${result.id}?${qs.toString()}`, RedirectType.replace);
   }
   const returnTo = String(formData.get("_return") ?? "");
-  redirect(returnTo.startsWith("/") ? returnTo : `${def.path}/${result.id}`);
+  // «replace»: la pantalla que sigue ocupa el lugar del formulario en el historial, para que volver no regrese a él.
+  redirect(returnTo.startsWith("/") ? returnTo : `${def.path}/${result.id}`, RedirectType.replace);
 }
 
 export async function deleteRecord(objectKey: ObjectKey, id: string): Promise<FormState> {

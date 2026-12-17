@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { usePathname } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
+import { installNavStack, previousIsSame } from "./navStack";
 
 // Señales de guardado en el celular (bajo 768 px), para que nadie dude de si lo que ingresó quedó:
 //   1. `SlowSaveNote`: si guardar pasa de 2 s, el formulario explica que sigue guardando.
@@ -21,6 +22,7 @@ const SAVED_TEXT: Record<string, string> = {
 
 type State = { /** Hay un guardado en curso. */ saving: boolean; /** Ese guardado ya pasó de 2 s. */ slow: boolean; /** Aviso de guardado a la vista. */ saved: string | null };
 let state: State = { saving: false, slow: false, saved: null };
+let savedTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 function set(next: Partial<State>) {
   state = { ...state, ...next };
@@ -81,12 +83,21 @@ export function SavedNotice() {
   const t = useT();
   const pathname = usePathname();
   const { saved } = useStore();
+  useEffect(installNavStack, []);
   useEffect(() => {
     const key = readCookie();
-    if (key === null) return;
+    if (key === null) {
+      // Otra pantalla sin guardado de por medio: el aviso anterior no la acompaña.
+      if (state.saved) set({ saved: null });
+      return;
+    }
     set({ saving: false, saved: SAVED_TEXT[key] ?? "Guardado" });
-    const id = setTimeout(() => set({ saved: null }), 3500);
-    return () => clearTimeout(id);
+    // El reloj no depende de la pantalla: si se cambia de pantalla antes, el aviso igual se va.
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => set({ saved: null }), 3500);
+    // Al guardar, el servidor cambia el formulario por la ficha en el historial. Si se venía de esa misma ficha
+    // («Editar»), queda repetida: se retira una, y así volver lleva a la lista y no a la ficha otra vez.
+    if (previousIsSame()) window.history.back();
   }, [pathname]);
   if (!saved) return null;
   return (
