@@ -7,6 +7,7 @@ import { PushSync } from "@/components/pwa/PushSettings";
 import { DraftsSweep } from "@/components/pwa/DraftsSweep";
 import { OutboxSync } from "@/components/pwa/OutboxSync";
 import { PerfBeacon } from "@/components/shell/PerfBeacon";
+import { SavedNotice } from "@/components/shell/SaveFeedback";
 import { vapidPublicKey } from "@/lib/push/config";
 import { navGroups, navItems } from "@/components/shell/nav";
 import { Alert } from "@/components/ui/Alert";
@@ -49,6 +50,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       <DraftsSweep userId={user.id} />
       <OutboxSync userId={user.id} />
       <PerfBeacon />
+      <SavedNotice />
     </div>
     </I18nProvider>
   );

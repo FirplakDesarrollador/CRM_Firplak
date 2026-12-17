@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/session";
@@ -22,6 +23,8 @@ export async function saveRecord(objectKey: ObjectKey, id: string | null, _prev:
   if (!result.ok) return result.state;
 
   revalidatePath("/", "layout");
+  // El servidor ya guardó: la pantalla siguiente lo confirma con «✓ … guardada» (SavedNotice lee y borra esta galleta).
+  (await cookies()).set("crm_guardado", objectKey, { path: "/", maxAge: 30, sameSite: "lax" });
   // Cotización o pedido directo creados desde la selección de productos («carrito»): entran sus líneas y la ficha dice cuántas.
   const cart = String(formData.get("_cart") ?? "");
   if ((objectKey === "quotes" || objectKey === "orders") && !id && result.id && cart) {

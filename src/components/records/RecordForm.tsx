@@ -7,6 +7,7 @@ import type { FormState } from "@/lib/records/form";
 import { Alert } from "@/components/ui/Alert";
 import { Fmt } from "@/components/ui/Fmt";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { SlowSaveNote } from "@/components/shell/SaveFeedback";
 import { FieldInput, type FieldInputContext, type FieldLinks } from "./FieldInput";
 import { useFormDraft } from "./useFormDraft";
 import { ChevronDown } from "lucide-react";
@@ -285,7 +286,8 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
       </Fragment>
       {/* En el celular, mientras el formulario está abierto se oculta la barra de pestañas y esta queda sola abajo
           (regla `.form-barra` en globals.css). Desde md vuelve al borde. */}
-      <div className="form-barra sticky flex justify-end gap-2 rounded-lg border border-line bg-bg/95 px-4 py-3 backdrop-blur max-md:[&>button]:flex-1">
+      <div className="form-barra sticky flex justify-end gap-2 rounded-lg border border-line bg-bg/95 px-4 py-3 backdrop-blur max-md:flex-wrap max-md:[&>button]:flex-1">
+        <SlowSaveNote />
         <Link href={cancelHref} className="btn" onClick={close}>{t("Cancelar")}</Link>
         <SubmitButton pendingText={t("Guardando…")}>{t("Guardar")} {def.label.toLowerCase()}</SubmitButton>
       </div>

@@ -1143,6 +1143,7 @@ export const UI_EN: Record<string, string> = {
   "Mostrando": "Showing", "Escribe para buscar.": "Type to search.",
   // Sin conexión, parte B: bandeja de envíos, clientes y actividades creados sin señal
   "Envíos": "Outbox", "Oportun.": "Opps",
+  "Sigue guardando. Con señal lenta puede tardar un poco; no cierres la app.": "Still saving. On a slow connection it can take a moment; don't close the app.", "Guardado. Abriendo…": "Saved. Opening…", "Cuenta guardada": "Account saved", "Contacto guardado": "Contact saved", "Prospecto guardado": "Lead saved", "Oportunidad guardada": "Opportunity saved", "Cotización guardada": "Quote saved", "Pedido guardado": "Order saved", "Actividad guardada": "Activity saved", "Caso guardado": "Case saved", "Campaña guardada": "Campaign saved", "Producto guardado": "Product saved",
   "sin enviar": "unsent",
   "Sin enviar": "Unsent",
   "Rechazados": "Rejected",

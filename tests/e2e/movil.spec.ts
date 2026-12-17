@@ -683,3 +683,39 @@ test("sin conexión en el celular: secciones abajo, volver arriba y guardar fijo
   await expect(page.getByRole("button", { name: "Guardar cotización" })).toBeInViewport();
   if (captura) await page.screenshot({ path: `${captura}/sc-5-cotizacion.png` });
 });
+
+// Señales de guardado en el celular: si tarda, el formulario lo explica; al llegar a la ficha, el ✓ confirma que
+// quedó, y se va solo. Si el servidor rechaza el guardado, no hay ✓.
+test("al guardar en el celular: aviso si tarda y confirmación al llegar a la ficha", async ({ page }) => {
+  await page.goto("/cuentas/nueva");
+  const guardar = page.getByRole("button", { name: "Guardar cuenta" });
+
+  // Sin nombre el servidor no guarda: se queda en el formulario y no confirma nada.
+  await guardar.tap();
+  await expect(page.getByText(/obligatori/i).first()).toBeVisible();
+  await expect(page.getByTestId("guardado-ok")).toHaveCount(0);
+
+  await page.getByLabel(/^Nombre de la cuenta/).fill("Cliente Aviso Guardado");
+  await page.locator("#f-industry").selectOption({ label: "Canal Constructores" });
+  // La respuesta del guardado se demora 3 s, como con mala señal.
+  await page.route("**/cuentas/nueva", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await new Promise((r) => setTimeout(r, 3000));
+    await route.fallback();
+  });
+  await guardar.tap();
+  await expect(page.getByRole("button", { name: "Guardando…" })).toBeVisible();
+  await expect(page.getByText("Sigue guardando. Con señal lenta puede tardar un poco; no cierres la app.")).toBeVisible();
+  if (process.env.CAPTURAS_SIN_CONEXION) await page.screenshot({ path: `${process.env.CAPTURAS_SIN_CONEXION}/g-1-lento.png` });
+
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}$/);
+  const aviso = page.getByTestId("guardado-ok");
+  await expect(aviso).toHaveText("Cuenta guardada");
+  if (process.env.CAPTURAS_SIN_CONEXION) await page.screenshot({ path: `${process.env.CAPTURAS_SIN_CONEXION}/g-2-guardada.png` });
+  await expect(aviso).toBeHidden({ timeout: 8000 });
+
+  // Al volver a abrir la ficha no vuelve a salir.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Cliente Aviso Guardado" })).toBeVisible();
+  await expect(page.getByTestId("guardado-ok")).toHaveCount(0);
+});
