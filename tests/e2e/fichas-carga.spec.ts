@@ -62,3 +62,14 @@ test("Navegación: la velocidad de cada cambio de pantalla se mide y se guarda",
   expect(filas.length).toBeGreaterThan(0);
   expect(filas.every((f) => ["load", "nav", "cache"].includes(f.kind) && f.route.startsWith("/") && f.total_ms >= 0)).toBe(true);
 });
+
+// Al abrir la app, lo primero que llega es la pantalla de arranque (logo y línea), no una pantalla vacía; cuando
+// la primera pantalla está lista ya no queda a la vista.
+test("Arranque: llega primero el logo con la línea y se quita al cargar Inicio", async ({ page }) => {
+  const html = await (await page.request.get("/inicio")).text();
+  expect(html).toContain('data-testid="arranque"');
+  expect(html.indexOf('data-testid="arranque"')).toBeLessThan(html.indexOf('id="contenido"'));
+  await page.goto("/inicio");
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.getByTestId("arranque")).toBeHidden();
+});

@@ -2709,3 +2709,43 @@ tr[data-peek] > td { background: var(--brand-soft); }
 }
 .nav-grupos [role="menu"] a[aria-current="page"] { background: var(--surface-3); }
 
+
+/* Pantalla de arranque (src/app/loading.tsx): logo al centro y una línea que va y viene. No muestra porcentaje
+   porque la app no sabe cuánto falta. */
+.arranque {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4rem;
+  padding-bottom: 8vh;
+  background: var(--bg);
+  color: var(--heading);
+}
+.arranque-linea {
+  position: relative;
+  width: 8.25rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+.arranque-linea > i {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 42%;
+  border-radius: 3px;
+  background: var(--brand);
+  animation: arranque-va 1.15s ease-in-out infinite alternate;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .arranque-linea > i { background: var(--accent); }
+}
+:root[data-theme="dark"] .arranque-linea > i { background: var(--accent); }
+@keyframes arranque-va { from { transform: translateX(-30%); } to { transform: translateX(168%); } }
+/* Sin movimiento: la línea queda quieta en el centro. */
+@media (prefers-reduced-motion: reduce) { .arranque-linea > i { animation: none; transform: translateX(69%); } }

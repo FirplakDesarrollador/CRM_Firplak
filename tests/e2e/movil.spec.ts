@@ -312,7 +312,12 @@ test("la barra inferior es una píldora con una sola pestaña activa; con «Más
 });
 
 test("en el celular los botones, campos y la barra superior miden 44 px, y las acciones pequeñas amplían su área de toque", async ({ page }) => {
-  const alto = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().height);
+  // Espera a que el elemento esté a la vista: al abrir una página, primero pasa la pantalla de arranque.
+  const alto = async (sel: string) => {
+    const el = page.locator(sel).filter({ visible: true }).first();
+    await el.waitFor();
+    return el.evaluate((e) => e.getBoundingClientRect().height);
+  };
   // Formulario: campos, selectores y botones.
   await page.goto("/cuentas/nueva");
   for (const sel of ["main .input", "main select.select", "main .btn:not(.btn-sm)"]) expect(await alto(sel)).toBeGreaterThanOrEqual(44);
