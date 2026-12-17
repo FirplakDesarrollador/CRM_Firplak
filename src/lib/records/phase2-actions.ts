@@ -92,6 +92,32 @@ export async function convertLead(leadId: string, _prev: FormState, fd: FormData
   redirect(result.opportunity_id ? `/oportunidades/${result.opportunity_id}` : `/cuentas/${result.account_id}`);
 }
 
+/**
+ * Cotizar a un prospecto: lo convierte en cuenta (tipo Prospecto) y contacto, sin oportunidad (la crea la cotización
+ * al guardarse), y abre la cotización nueva con los dos ya puestos.
+ */
+export async function quoteLead(leadId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const mode = str(fd, "account_mode");
+  const accountId = mode === "existing" ? str(fd, "account_id") : "";
+  if (mode === "existing" && !isUuid(accountId)) return { errors: { account_id: "Elige una cuenta existente" } };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("convert_lead", {
+    p_lead: leadId,
+    p_account_id: accountId || undefined,
+    p_account_name: str(fd, "account_name") || undefined,
+    p_create_opportunity: false,
+  });
+  if (error) return { message: friendly(error.message) };
+  const result = data as { account_id: string; contact_id: string };
+  revalidatePath("/", "layout");
+  const qs = new URLSearchParams({ cuenta: result.account_id, contacto: result.contact_id });
+  if (str(fd, "seleccion") === "1") qs.set("seleccion", "1");
+  redirect(`/cotizaciones/nueva?${qs}`);
+}
+
 // ---------------------------------------------------------------------------
 // Productos y listas de precios
 // ---------------------------------------------------------------------------

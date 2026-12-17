@@ -1931,5 +1931,11 @@ export const UI_EN: Record<string, string> = {
   "frente al promedio del año a este día": "vs. this year's average at this day",
   "en": "in",
   "Ventas": "Sales",
+  "Cotizar a": "Quote for", "Cotizar a un prospecto": "Quote for a lead", "Cuenta de la cotización": "Quote account",
+  "Una cotización va siempre a una cuenta. Al continuar, el prospecto pasa a ser una cuenta de tipo Prospecto con su contacto": "A quote always goes to an account. When you continue, the lead becomes a Prospect account with its contact",
+  ", y se abre la cotización con los dos ya puestos.": ", and the quote opens with both already filled in.",
+  "No se crea un cliente: cuando vaya a comprar, se solicita su creación como cliente desde la cuenta.": "No customer is created: when they are ready to buy, request their creation as a customer from the account.",
+  "Ya hay cuentas con un nombre parecido:": "There are accounts with a similar name:",
+  "Continuar a la cotización": "Continue to the quote", "Preparando la cotización…": "Preparing the quote…",
   "Ordenar por": "Sort by", "Orden ascendente": "Ascending order", "Orden descendente": "Descending order",
 };

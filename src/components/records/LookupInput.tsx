@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 
 export type LookupOption = {
   id: string; label: string; sub?: string;
   /** Cuentas: Mercado y Canal. Oportunidades: su cuenta. */
-  market?: string | null; channel?: string | null; account?: { id: string; label: string; market?: string | null; channel?: string | null } | null;
+  market?: string | null; channel?: string | null;
+  /** Es un prospecto sin convertir (solo donde el campo los ofrece): elegirlo lleva a cotizarle. */
+  lead?: boolean;
+  account?: { id: string; label: string; market?: string | null; channel?: string | null } | null;
 };
 type Option = LookupOption;
 
@@ -20,6 +24,7 @@ export function LookupInput({
   placeholder,
   invalid,
   filterAccount,
+  withLeads,
   onChange,
 }: {
   id?: string;
@@ -29,6 +34,8 @@ export function LookupInput({
   placeholder?: string;
   invalid?: boolean;
   filterAccount?: string | null;
+  /** Cuentas: ofrece también los prospectos sin convertir. */
+  withLeads?: boolean;
   onChange?: (value: { id: string; label: string } | null) => void;
 }) {
   const [selected, setSelected] = useState<{ id: string; label: string } | null>(initial ?? null);
@@ -40,6 +47,7 @@ export function LookupInput({
   const boxRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const t = useT();
+  const router = useRouter();
 
   useEffect(() => {
     if (!open) return;
@@ -49,6 +57,7 @@ export function LookupInput({
       try {
         const qs = new URLSearchParams({ object, q: term });
         if (filterAccount) qs.set("account", filterAccount);
+        if (withLeads) qs.set("leads", "1");
         const res = await fetch(`/api/lookup?${qs}`, { signal: ctrl.signal });
         const json = await res.json();
         setResults(json.results ?? []);
@@ -63,7 +72,7 @@ export function LookupInput({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [term, open, object, filterAccount]);
+  }, [term, open, object, filterAccount, withLeads]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -92,6 +101,12 @@ export function LookupInput({
   }, [name, onChange]);
 
   const choose = (opt: Option | null) => {
+    // Un prospecto todavía no es cuenta: primero se confirma su cuenta, y de ahí sigue la cotización.
+    if (opt?.lead) {
+      const seleccion = new URLSearchParams(window.location.search).get("seleccion") === "1" ? "?seleccion=1" : "";
+      router.push(`/prospectos/${opt.id}/cotizar${seleccion}`);
+      return;
+    }
     const value = opt ? { id: opt.id, label: opt.label } : null;
     setSelected(value);
     onChange?.(value);
@@ -159,7 +174,10 @@ export function LookupInput({
               onMouseEnter={() => setActive(i)}
               className={`cursor-pointer rounded-md px-3 py-2 ${i === active ? "bg-brand-soft" : ""}`}
             >
-              <p className="text-sm font-semibold">{r.label}</p>
+              <p className="text-sm font-semibold">
+                {r.label}
+                {r.lead && <span className="badge ml-2 align-middle" data-testid="opcion-prospecto">{t("Prospecto")}</span>}
+              </p>
               {r.sub && <p className="text-xs text-muted">{r.sub}</p>}
             </li>
           ))}

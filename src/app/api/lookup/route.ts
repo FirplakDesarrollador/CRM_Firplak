@@ -55,5 +55,14 @@ export async function GET(request: NextRequest) {
     ...(object === "opportunities" && r.account
       ? { account: accountOf(r.account as { id: string; name: string; market: string | null; industry: string | null }) } : {}),
   }));
+  // Donde el campo lo pide (la cuenta de una cotización), también los prospectos sin convertir que coinciden:
+  // todavía no son cuenta, y elegir uno lleva a crearla para cotizarle.
+  if (object === "accounts" && params.get("leads") === "1" && term) {
+    const leadQuery = db.from("leads").select("id, full_name, company, city").eq("is_converted", false).limit(5).order("company");
+    const { data: leads } = await applySearch(leadQuery, getObject("leads"), term);
+    for (const l of (leads ?? []) as unknown as Record<string, unknown>[]) {
+      results.push({ id: String(l.id), label: String(l.company ?? l.full_name ?? ""), sub: [l.full_name, l.city].filter(Boolean).join(" · "), lead: true } as (typeof results)[number]);
+    }
+  }
   return NextResponse.json({ results });
 }

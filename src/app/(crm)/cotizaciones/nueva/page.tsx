@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/session";
 import { addDaysISO, todayISO } from "@/lib/format";
 import { CartField } from "@/components/products/Cart";
 
+const UUID = /^[0-9a-f-]{36}$/i;
+
 export const metadata: Metadata = { title: "Nueva cotización" };
 
 export default async function NewQuotePage({ searchParams }: PageProps<"/cotizaciones/nueva">) {
@@ -28,6 +30,22 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/cotizac
       if (data.delivery_city) defaults.delivery_city = data.delivery_city;
       // La entrega estimada parte de la fecha de cierre de la oportunidad, si todavía no pasó.
       if (data.close_date && data.close_date >= todayISO()) defaults.delivery_date = data.close_date;
+    }
+  }
+  // Desde un prospecto recién convertido para cotizarle: su cuenta y su contacto ya vienen puestos.
+  if (typeof sp.cuenta === "string" && UUID.test(sp.cuenta) && !defaults.account_id) {
+    const supabase = await createClient();
+    const [{ data: account }, { data: contact }] = await Promise.all([
+      supabase.from("accounts").select("id, name, industry, market, billing_city").eq("id", sp.cuenta).maybeSingle(),
+      typeof sp.contacto === "string" && UUID.test(sp.contacto)
+        ? supabase.from("contacts").select("id, full_name").eq("id", sp.contacto).eq("account_id", sp.cuenta).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    if (account) {
+      Object.assign(defaults, { account_id: account.id, account, currency: account.market === "Internacional" ? "USD" : "COP", name: `${account.name} · Cotización` });
+      if (contact) Object.assign(defaults, { contact_id: contact.id, contact });
+      // La ciudad del prospecto quedó como la de la cuenta: es la entrega más probable.
+      if (account.billing_city) defaults.delivery_city = account.billing_city;
     }
   }
   // Desde la selección de productos: el formulario avisa qué productos entran al guardar.

@@ -36,7 +36,7 @@ export const quotes: ObjectDef = {
     { name: "quote_number", label: "N.º de cotización", type: "text", readOnly: true, section: "info" },
     { name: "name", label: "Nombre de la cotización", type: "text", required: true, section: "info" },
     {
-      name: "account_id", label: "Cuenta", type: "lookup", lookup: "accounts", relation: "account", required: true, section: "info",
+      name: "account_id", label: "Cuenta", type: "lookup", lookup: "accounts", relation: "account", required: true, section: "info", lookupLeads: true,
       fillFrom: "opportunity_id", help: "Cliente o prospecto al que se factura. Debe ser la misma cuenta de la oportunidad.",
     },
     {

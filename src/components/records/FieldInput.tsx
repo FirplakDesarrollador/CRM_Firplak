@@ -133,7 +133,7 @@ function LinkedLookup({ field, id, invalid, initial, initialFilter }: {
   return (
     <div ref={ref}>
       <LookupInput key={filled.version} id={id} name={field.name} object={field.lookup!} invalid={invalid}
-        initial={filled.value} filterAccount={filter} />
+        initial={filled.value} filterAccount={filter} withLeads={field.lookupLeads} />
     </div>
   );
 }
@@ -660,6 +660,7 @@ export function FieldInput({
           name={field.name}
           object={field.lookup!}
           invalid={invalid}
+          withLeads={field.lookupLeads}
           initial={relation?.id ? { id: relation.id, label: relation.name ?? relation.full_name ?? "" } : null}
         />
       );

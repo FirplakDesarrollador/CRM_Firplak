@@ -73,6 +73,8 @@ export type FieldDef = {
   manualFlag?: string;
   /** Búsqueda limitada a la cuenta elegida en ese campo del formulario (p. ej. oportunidades de la cuenta). */
   lookupFilter?: string;
+  /** La búsqueda de cuenta también ofrece prospectos sin convertir; elegir uno lleva a cotizarle (`/prospectos/[id]/cotizar`). */
+  lookupLeads?: boolean;
   /** Se llena con la cuenta del registro elegido en ese campo (p. ej. la cuenta de la oportunidad). */
   fillFrom?: string;
   /** En el formulario, solo aparece cuando la cuenta elegida es de este Canal (p. ej. «Canal Constructores»). */

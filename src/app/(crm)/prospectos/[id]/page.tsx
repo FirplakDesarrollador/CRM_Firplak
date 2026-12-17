@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRightLeft, Mail, Pencil, Phone } from "lucide-react";
+import { ArrowRightLeft, Mail, Pencil, Phone, FileText } from "lucide-react";
 import { RecordLayout } from "@/components/records/RecordLayout";
 import { TerritoryHint } from "@/components/territories/TerritoryHint";
 import { StatusPath } from "@/components/records/StatusPath";
@@ -36,6 +36,8 @@ export default async function LeadDetailPage({ params, searchParams }: PageProps
   ]);
   const converted = Boolean(row.is_converted);
   const canConvert = !converted && access.canEdit && can(user.access, "accounts", "create") && can(user.access, "contacts", "create");
+  // Cotizarle lo convierte en cuenta y contacto y abre la cotización: pide lo mismo que convertir, más crear cotizaciones.
+  const canQuote = canConvert && can(user.access, "quotes", "create");
   const status = String(row.status);
 
   return (
@@ -46,7 +48,9 @@ export default async function LeadDetailPage({ params, searchParams }: PageProps
       basePath={`/prospectos/${id}`}
       activeTab={typeof sp.tab === "string" ? sp.tab : undefined}
       badges={converted ? <span className="badge badge-success"><Tr>Convertido</Tr></span> : null}
-      primary={canConvert
+      primary={canQuote
+        ? <Link href={`/prospectos/${id}/cotizar`} className="btn btn-primary"><FileText size={15} /> <Tr>Cotizar</Tr></Link>
+        : canConvert
         ? <Link href={`/prospectos/${id}/convertir`} className="btn btn-primary"><ArrowRightLeft size={15} /> <Tr>Convertir</Tr></Link>
         : !converted && access.canEdit && <Link href={`/prospectos/${id}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
       actions={
@@ -55,8 +59,9 @@ export default async function LeadDetailPage({ params, searchParams }: PageProps
             <a href={`https://wa.me/${row.mobile.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="btn"><Phone size={15} /> <Tr>WhatsApp</Tr></a>
           )}
           {typeof row.email === "string" && row.email && !converted && <Link href={`/correo/nuevo?prospecto=${id}`} className="btn"><Mail size={15} /> <Tr>Enviar correo</Tr></Link>}
+          {canQuote && <Link href={`/prospectos/${id}/cotizar`} className="btn btn-primary solo-escritorio"><FileText size={15} /> <Tr>Cotizar</Tr></Link>}
           {canConvert && (
-            <Link href={`/prospectos/${id}/convertir`} className="btn btn-primary solo-escritorio"><ArrowRightLeft size={15} /> <Tr>Convertir</Tr></Link>
+            <Link href={`/prospectos/${id}/convertir`} className={`btn ${canQuote ? "" : "btn-primary solo-escritorio"}`}><ArrowRightLeft size={15} /> <Tr>Convertir</Tr></Link>
           )}
           {!converted && access.canEdit && <Link href={`/prospectos/${id}/editar`} className={`btn ${canConvert ? "" : "solo-escritorio"}`}><Pencil size={15} /> <Tr>Editar</Tr></Link>}
           {access.canDelete && <DeleteButton object="leads" id={id} label={`el prospecto “${row.full_name}”`} />}
