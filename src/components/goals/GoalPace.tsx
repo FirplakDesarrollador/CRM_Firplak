@@ -5,6 +5,8 @@ import { formatCompactCurrency, formatNumber, formatPercent, todayISO } from "@/
 import { periodEnd, periodLabel, periodStart } from "@/lib/goals/periods";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { GoalMeter } from "./GoalMeter";
+import { loadSalesSummaryChecked } from "@/lib/sap/sales";
+import { NO_FILTERS } from "@/lib/sap/filters";
 import { Tr } from "@/components/ui/Tr";
 
 type Progress = {
@@ -39,8 +41,12 @@ function axisTop(max: number) {
  * La serie del mes, día a día: lo facturado acumulado hasta hoy, el ritmo que pide la meta (repartida por igual en
  * los días hábiles) y, de hoy al cierre, el pronóstico de la página Pronóstico (pedidos y entregas por facturar,
  * oportunidades abiertas y proyección estadística, cada valor en la fecha en que se convierte en factura).
+ *
+ * `file`: lo facturado de cada día según el archivo de ventas de SAP, que va con corte al día anterior y es de
+ * donde lee «Facturado en el mes» e Indicadores. Con él, «facturado» es esa cifra (las dos de Inicio coinciden) y
+ * lo que el pronóstico ya trae de más (facturas y notas crédito posteriores al corte) cuenta solo en el cierre.
  */
-function buildSeries(days: Day[], start: string, end: string, today: string, target: number) {
+function buildSeries(days: Day[], start: string, end: string, today: string, target: number, file: Map<string, number> | null = null) {
   const byDay = new Map(days.map((d) => [d.day, d]));
   const totalWork = workdays(start, end);
   const points: Point[] = [];
@@ -50,8 +56,9 @@ function buildSeries(days: Day[], start: string, end: string, today: string, tar
     const d = byDay.get(day);
     const w = new Date(ms).getUTCDay();
     if (w !== 0 && w !== 6) work++;
-    billed += Number(d?.invoiced ?? 0);
-    rest += Number(d?.orders ?? 0) + Number(d?.deliveries ?? 0) + Number(d?.opportunities ?? 0) + Number(d?.projected ?? 0);
+    const invoiced = Number(d?.invoiced ?? 0), closed = file ? file.get(day) ?? 0 : invoiced;
+    billed += closed;
+    rest += invoiced - closed + Number(d?.orders ?? 0) + Number(d?.deliveries ?? 0) + Number(d?.opportunities ?? 0) + Number(d?.projected ?? 0);
     points.push({
       day, n,
       billed: day <= today ? billed : null,
@@ -151,8 +158,15 @@ export async function GoalPace({ userId }: { userId: string }) {
     return (bundle as unknown as { days?: Day[] } | null)?.days ?? null;
   };
   let scope: "mine" | "company" = mineInv ? "mine" : "company";
-  let days = await loadDays(scope === "mine" ? userId : null);
-  if (!days && scope === "company") { scope = "mine"; days = await loadDays(userId); }
+  // Lo facturado con el corte del archivo de ventas (la misma consulta de «Facturado en el mes», que queda guardada).
+  const loadFile = async (user: string | null) => {
+    const answer = await loadSalesSummaryChecked(start, today, user, NO_FILTERS).catch(() => ({ ok: false, data: null }));
+    const byDay = answer.ok && answer.data?.loaded_at ? answer.data.by_day : null;
+    if (!byDay) return null;
+    return new Map(byDay.map((r) => [new Date(utc(start) + r.d * DIA).toISOString().slice(0, 10), Number(r.cur)]));
+  };
+  let [days, file] = await Promise.all([loadDays(scope === "mine" ? userId : null), loadFile(scope === "mine" ? userId : null)]);
+  if (!days && scope === "company") { scope = "mine"; [days, file] = await Promise.all([loadDays(userId), loadFile(userId)]); }
   const invGoal = scope === "mine" ? mineInv : companyInv;
   const monthName = periodLabel("month", start, locale).split(" ")[0];
   const metas = <Link href={`/metas?tipo=month&inicio=${start}`} className="btn btn-sm btn-ghost"><Tr>Ver metas</Tr> <ArrowRight size={14} /></Link>;
@@ -182,7 +196,7 @@ export async function GoalPace({ userId }: { userId: string }) {
   }
 
   const target = invGoal?.target ?? 0;
-  const points = buildSeries(days ?? [], start, end, today, target);
+  const points = buildSeries(days ?? [], start, end, today, target, file);
   const now = points.find((p) => p.day === today)!;
   const billed = now.billed ?? 0;
   const close = points[points.length - 1].forecast ?? billed;

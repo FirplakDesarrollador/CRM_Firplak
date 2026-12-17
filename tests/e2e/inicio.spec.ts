@@ -33,6 +33,16 @@ test("Inicio muestra la meta del mes con su ritmo día a día y el cierre proyec
     await expect(panel).toContainText(/Meta de la compañía/i);
     await expect(panel.getByTestId("meta-ritmo-cifra")).toHaveText(/^[\d.,]+%$/);
     await expect(panel).toContainText(/de \$1,500 M facturados/);
+    // «Facturado en el mes» y lo facturado de la tarjeta de meta salen del mismo corte (el archivo de ventas, hasta
+    // el día anterior): son la misma cifra. Lo que el pronóstico trae de más cuenta solo en el cierre.
+    const cifra = page.locator(".inicio-cifras > *").filter({ hasText: "Facturado en el mes" });
+    // Solo se compara con ventas de SAP cargadas; sin ellas esa cifra muestra las ventas ganadas del CRM.
+    if (await cifra.count()) {
+      const millones = (texto: string) => Number(texto.replace(/[^\d.,-]/g, "").replace(/,/g, ""));
+      const enCifra = millones((await cifra.innerText()).split("\n").find((l) => /\d/.test(l)) ?? "");
+      const enMeta = millones(((await panel.innerText()).match(/(\$[\d.,]+\s*M?) de \$1,500 M facturados/) ?? [])[1] ?? "");
+      expect(Math.abs(enCifra - enMeta)).toBeLessThanOrEqual(0.11);
+    }
     // La gráfica: lo facturado, el ritmo esperado y la línea de la meta; cada día responde con su lectura.
     const grafica = panel.getByRole("img", { name: "Facturado acumulado del mes contra el ritmo que pide la meta" });
     await expect(grafica).toBeVisible();
