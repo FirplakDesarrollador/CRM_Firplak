@@ -82,6 +82,7 @@ export async function RecordFormPage({
         cancelHref={cancelHref}
         returnTo={returnTo}
         extra={extra}
+        importContact={!id && (object === "contacts" || object === "leads") ? { object, path: def.path } : undefined}
         owner={user.id}
         version={id ? String(record?.updated_at ?? "") : undefined}
       />

@@ -73,6 +73,24 @@ export function LookupInput({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  // Otro control del formulario puede fijar el valor (p. ej. la cuenta que se confirma al importar un contacto).
+  useEffect(() => {
+    const form = boxRef.current?.closest("form");
+    if (!form) return;
+    const onSet = (e: Event) => {
+      const { name: target, item } = (e as CustomEvent<{ name: string; item: Option }>).detail;
+      if (target !== name) return;
+      const value = { id: item.id, label: item.label };
+      setSelected(value);
+      onChange?.(value);
+      form.dispatchEvent(new CustomEvent("lookup:select", { detail: { name, item } }));
+      setOpen(false);
+      setTerm("");
+    };
+    form.addEventListener("lookup:set", onSet);
+    return () => form.removeEventListener("lookup:set", onSet);
+  }, [name, onChange]);
+
   const choose = (opt: Option | null) => {
     const value = opt ? { id: opt.id, label: opt.label } : null;
     setSelected(value);

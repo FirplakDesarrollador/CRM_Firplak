@@ -11,6 +11,7 @@ import { SlowSaveNote } from "@/components/shell/SaveFeedback";
 import { hasPrevious } from "@/components/shell/navStack";
 import { FieldInput, type FieldInputContext, type FieldLinks } from "./FieldInput";
 import { useFormDraft } from "./useFormDraft";
+import { ContactImport } from "./ContactImport";
 import { ChevronDown } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 
@@ -28,13 +29,15 @@ type Props = {
   version?: string;
   /** Contenido propio dentro del formulario, antes de sus secciones. */
   extra?: React.ReactNode;
+  /** «Importar contacto» desde la agenda del teléfono (contacto o prospecto nuevo, solo en el celular). */
+  importContact?: { object: "contacts" | "leads"; path: string };
 };
 
 type Relation = { id?: string; name?: string; full_name?: string };
 
 const currencyOf = (market: string | null | undefined) => (market === "Internacional" ? "USD" : "COP");
 
-export function RecordForm({ def, fields, record, ctx, action, cancelHref, returnTo, owner, version, extra }: Props) {
+export function RecordForm({ def, fields, record, ctx, action, cancelHref, returnTo, owner, version, extra, importContact }: Props) {
   const t = useT();
   const formRef = useRef<HTMLFormElement>(null);
   // Lo escrito se guarda como borrador en el dispositivo; los campos que se toman de la cuenta se guardan vacíos
@@ -229,6 +232,7 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
         </div>
       )}
       {extra}
+      {importContact && <ContactImport object={importContact.object} path={importContact.path} />}
       {/* Al recuperar o descartar un borrador los campos se montan de nuevo con sus valores iniciales. */}
       <Fragment key={mount}>
       <div className={phone ? "form-partes" : "contents"}>

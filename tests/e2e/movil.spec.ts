@@ -756,3 +756,71 @@ test("tras guardar o cancelar una edición, volver lleva a la lista y no al form
   await expect(page.getByRole("button", { name: "Guardar cuenta" })).toHaveCount(0);
   await expect(page.getByTestId("guardado-ok")).toBeHidden({ timeout: 8000 });
 });
+
+test("contacto nuevo en el celular: se importa la tarjeta de la agenda, la cuenta se confirma y avisa si ya existe", async ({ page }) => {
+  // Una cuenta que exista, para que la empresa de la agenda la encuentre.
+  await page.goto("/cuentas");
+  const cuenta = (await page.locator('main [data-fila] a[href^="/cuentas/"]').first().innerText()).split("\n")[0].trim();
+  const apellido = unico("Importado").replace(/\s/g, "");
+  const correo = `${apellido.toLowerCase()}@agenda.test`;
+  // La tarjeta como la comparte Contactos en iPhone: nombre partido, celular marcado, un fijo y el cargo.
+  const tarjeta = ["BEGIN:VCARD", "VERSION:3.0", `N:${apellido};Julián Andrés;;;`, `FN:Julián Andrés ${apellido}`, `ORG:${cuenta};`, "TITLE:Jefe de compras",
+    "TEL;type=CELL;type=VOICE;type=pref:+57 310 555 0142", "TEL;type=WORK;type=VOICE:(604) 444 1234", `item1.EMAIL;type=INTERNET;type=pref:${correo}`, "END:VCARD"].join("\r\n");
+  const importar = async () => {
+    await page.goto("/contactos/nuevo");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Importar contacto" }).tap();
+    // Este navegador no abre la agenda: sube la hoja con el camino de la tarjeta.
+    await expect(page.getByText("Importar desde tu teléfono")).toBeVisible();
+    await page.getByLabel("Tarjeta de contacto").setInputFiles({ name: "contacto.vcf", mimeType: "text/vcard", buffer: Buffer.from(tarjeta, "utf8") });
+    await expect(page.getByTestId("importar-listo")).toContainText("Nombres, Apellidos, Celular, Teléfono, Correo, Cargo");
+  };
+  await importar();
+  await expect(page.locator("#f-first_name")).toHaveValue("Julián Andrés");
+  await expect(page.locator("#f-last_name")).toHaveValue(apellido);
+  await expect(page.locator("#f-mobile")).toHaveValue("+57 310 555 0142");
+  await expect(page.locator("#f-email")).toHaveValue(correo);
+  await expect(page.locator('input[name="phone"]')).toHaveValue("(604) 444 1234");
+  await expect(page.locator('input[name="title"]')).toHaveValue("Jefe de compras");
+  // La cuenta no se asigna sola: la propone y se confirma con un toque.
+  await expect(page.locator('input[name="account_id"]')).toHaveValue("");
+  await expect(page.getByTestId("importar-cuenta")).toContainText(cuenta);
+  await page.getByRole("button", { name: "Sí, esta" }).tap();
+  await expect(page.locator('input[name="account_id"]')).not.toHaveValue("");
+  await expect(page.getByTestId("importar-cuenta")).toHaveCount(0);
+  await page.getByRole("button", { name: "Guardar contacto" }).tap();
+  await expect(page.getByTestId("guardado-ok")).toHaveText("Contacto guardado");
+
+  // La misma persona otra vez: avisa antes de guardar, con el enlace al que ya existe.
+  await importar();
+  await expect(page.getByTestId("importar-repetido").getByRole("link", { name: new RegExp(apellido, "i") })).toBeVisible();
+});
+
+test("prospecto nuevo en Android: abre la agenda, pregunta cuál celular y llena la empresa", async ({ page }) => {
+  // El selector de contactos de Android, simulado: una persona con dos celulares.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "contacts", {
+      configurable: true,
+      value: { select: async () => [{ name: ["Laura Pineda Ossa"], tel: ["310 555 0199", "+57 320 555 0177"], email: ["laura@agenda.test"] }] },
+    });
+  });
+  await page.goto("/prospectos/nuevo");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Importar contacto" }).tap();
+  await expect(page.getByText("¿Cuál celular?")).toBeVisible();
+  await page.getByLabel("+57 320 555 0177").check();
+  await page.getByRole("button", { name: "Usar estos datos" }).tap();
+  await expect(page.locator("#f-first_name")).toHaveValue("Laura");
+  await expect(page.locator("#f-last_name")).toHaveValue("Pineda Ossa");
+  await expect(page.locator("#f-mobile")).toHaveValue("+57 320 555 0177");
+  await expect(page.locator('input[name="email"]')).toHaveValue("laura@agenda.test");
+  // Texto pegado: también sirve, y aquí la empresa va directo a su campo.
+  await page.evaluate(() => Object.defineProperty(navigator, "contacts", { configurable: true, value: undefined }));
+  await page.getByRole("button", { name: "Importar contacto" }).tap();
+  await page.getByRole("button", { name: "Pegar un contacto copiado" }).tap();
+  await page.getByLabel("Contacto copiado").fill("Mauricio Ospina\nDepósito San Miguel\nCelular: 311 555 0101\nmauricio@agenda.test");
+  await page.getByRole("button", { name: "Usar estos datos" }).tap();
+  await expect(page.locator("#f-last_name")).toHaveValue("Ospina");
+  await expect(page.locator('input[name="company"]')).toHaveValue("Depósito San Miguel");
+  await expect(page.locator("#f-mobile")).toHaveValue("311 555 0101");
+});

@@ -1314,6 +1314,23 @@ svg.lucide {
 .fase-opcion-actual .fase-nombre { font-weight: 600; }
 .fase-peligro .fase-nombre { color: var(--danger); }
 .fase-peligro .fase-actual { color: var(--cream-50); background: var(--danger); }
+/* «Importar contacto» al crear un contacto o un prospecto en el celular (ContactImport). */
+.importar-boton { display: flex; align-items: center; justify-content: center; gap: 0.55rem; width: 100%; min-height: 44px; font-size: 0.9375rem; font-weight: 600; border-radius: var(--radius); color: var(--success); background: var(--success-soft); border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); }
+.importar-boton:active { filter: brightness(0.94); }
+.importar-pie { font-size: 0.8125rem; text-align: center; color: var(--muted); }
+.importar-cuenta { padding: 0.75rem; font-size: 0.875rem; color: var(--muted); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+.importar-cuenta-nombre { margin: 0.15rem 0 0.6rem; font-size: 0.9375rem; font-weight: 500; color: var(--text); }
+.importar-cuenta-nombre small { font-weight: 400; color: var(--muted); }
+.importar-hoja:not(:popover-open, .importar-en-linea) { display: none; }
+.importar-hoja.importar-en-linea { display: block; }
+.importar-titulo { margin-bottom: 0.6rem; font-size: 1.0625rem; font-weight: 600; }
+.importar-pasos { margin: 0 0 0.9rem; padding-left: 1.25rem; list-style: decimal; font-size: 0.9375rem; line-height: 1.4; }
+.importar-pasos > li + li { margin-top: 0.45rem; }
+.importar-otro { display: block; width: 100%; min-height: 44px; margin-top: 0.25rem; font-size: 0.9375rem; font-weight: 500; color: var(--brand); }
+.importar-grupo { margin-top: 0.5rem; }
+.importar-grupo > legend { margin-bottom: 0.15rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
+.importar-grupo > label { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; font-size: 0.9375rem; }
+.input[data-importado] { border-color: color-mix(in srgb, var(--success) 55%, var(--border)); }
 /* Líneas de cotización y pedido: en computador la hoja no existe y sus celdas siguen en la cuadrícula de la fila. */
 .linea-hoja { display: contents; color: inherit; }
 @media (max-width: 767.98px) {
@@ -1345,7 +1362,7 @@ svg.lucide {
   .acciones-resto:not(:popover-open, .acciones-en-linea) { display: none; }
   .acciones-resto.acciones-en-linea { display: block; position: static; order: 3; width: 100%; margin: 0; padding: 0; color: inherit; background: none; border: 0; }
   .acciones:has(.acciones-en-linea) { flex-wrap: wrap; }
-  :is(.acciones-resto, .linea-hoja, .fase-hoja):popover-open {
+  :is(.acciones-resto, .linea-hoja, .fase-hoja, .importar-hoja):popover-open {
     display: block;
     position: fixed;
     inset: auto 0 0 0;
@@ -1363,8 +1380,8 @@ svg.lucide {
     box-shadow: var(--shadow-lg);
     animation: hoja-sube 0.26s var(--ease);
   }
-  :is(.acciones-resto, .linea-hoja, .fase-hoja):popover-open::before { content: ""; display: block; width: 2.4rem; height: 4px; margin: 0.15rem auto 0.5rem; border-radius: 2px; background: var(--border-strong); }
-  :is(.acciones-resto, .linea-hoja, .fase-hoja)::backdrop { background: rgb(0 0 0 / 0.5); }
+  :is(.acciones-resto, .linea-hoja, .fase-hoja, .importar-hoja):popover-open::before { content: ""; display: block; width: 2.4rem; height: 4px; margin: 0.15rem auto 0.5rem; border-radius: 2px; background: var(--border-strong); }
+  :is(.acciones-resto, .linea-hoja, .fase-hoja, .importar-hoja)::backdrop { background: rgb(0 0 0 / 0.5); }
   .acciones-lista { display: flex; flex-direction: column; }
   .acciones-lista > * { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
   .acciones-lista > * + * { border-top: 1px solid var(--border); }
@@ -1397,7 +1414,7 @@ svg.lucide {
   .tabs-ficha { padding-right: 2rem; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent); scrollbar-width: none; }
 }
 @keyframes hoja-sube { from { transform: translateY(100%); } }
-@media (prefers-reduced-motion: reduce) { :is(.acciones-resto, .linea-hoja, .fase-hoja):popover-open { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.acciones-resto, .linea-hoja, .fase-hoja, .importar-hoja):popover-open { animation: none; } }
 /* Formularios largos por partes (RecordForm con `phoneForm`). En computador las secciones quedan como tarjetas;
    en el celular las secciones se deshacen y cada campo se ordena por su parte: cabecera, campos y cierre forman
    una tarjeta, y una parte plegada es solo su cabecera. */
