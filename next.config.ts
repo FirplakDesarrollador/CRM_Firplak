@@ -5,10 +5,6 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // El modo demo llama al envío de push cada pocos segundos: no llenar la consola.
   logging: { incomingRequests: { ignore: [/^\/api\/push\/dispatch/] } },
-  // Una pantalla ya visitada se reusa 30 s sin volver a pedirla: ir y venir entre Cuentas, Pipeline o Actividades
-  // desde la barra es inmediato. Guardar (revalidatePath) o refrescar la descarta, así que lo que cambia la misma
-  // persona se ve al instante; lo que cambia otra puede tardar hasta 30 s en aparecer.
-  experimental: { staleTimes: { dynamic: 30 } },
   // Service worker de la app instalable: nunca en caché del navegador y solo con scripts propios.
   async headers() {
     return [

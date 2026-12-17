@@ -49,29 +49,14 @@ test("Fichas: tras cambiar de pestañas, volver regresa a la lista como estaba f
   await expect(page.locator("tbody a[href^='/cuentas/']").filter({ visible: true }).first()).toBeVisible();
 });
 
-// Una pantalla ya visitada se reusa 30 s (staleTimes en next.config.ts): volver a ella desde el menú no la pide otra
-// vez al servidor. Y la medición de velocidad (PerfBeacon) deja sus muestras en la base.
-test("Navegación: volver a una pantalla recién visitada no la pide de nuevo, y la velocidad se mide", async ({ page }) => {
-  let pedidas = 0;
-  page.on("request", (r) => {
-    const url = new URL(r.url());
-    if (url.pathname === "/actividades" && url.searchParams.has("_rsc") && !r.headers()["next-router-prefetch"]) pedidas += 1;
-  });
+// La medición de velocidad (PerfBeacon) deja sus muestras en la base al cambiar de pantalla.
+test("Navegación: la velocidad de cada cambio de pantalla se mide y se guarda", async ({ page }) => {
   const medicion = page.waitForRequest((r) => r.url().includes("/rpc/perf_log") && r.method() === "POST");
 
   await page.goto("/cuentas");
   await page.getByRole("link", { name: "Actividades", exact: true }).first().click();
   await expect(page).toHaveURL(/\/actividades$/);
   await expect(page.getByRole("heading", { name: "Mi agenda" })).toBeVisible();
-  const primera = pedidas;
-  expect(primera).toBeGreaterThan(0);
-
-  await page.getByRole("link", { name: "Inicio", exact: true }).last().click();
-  await expect(page).toHaveURL(/\/inicio$/);
-  await page.getByRole("link", { name: "Actividades", exact: true }).first().click();
-  await expect(page).toHaveURL(/\/actividades$/);
-  await expect(page.getByRole("heading", { name: "Mi agenda" })).toBeVisible();
-  expect(pedidas).toBe(primera);
 
   const filas = (await medicion).postDataJSON().p_rows as { kind: string; route: string; total_ms: number }[];
   expect(filas.length).toBeGreaterThan(0);
