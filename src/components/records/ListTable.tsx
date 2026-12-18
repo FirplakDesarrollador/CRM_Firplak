@@ -15,6 +15,16 @@ import { columnAlign } from "./column-align";
 import { ProductPeek } from "@/components/products/ProductPeek";
 import { ListPager } from "./ListPager";
 import { ListSort } from "./ListSort";
+import { formatPrice, shownPrice, taxNote, type PriceBookInfo } from "@/lib/products/price-format";
+
+/** Productos: la lista de precios elegida y el precio de cada producto de la página. */
+export type ListPrice = { book: PriceBookInfo; byProduct: Record<string, number> };
+
+function PriceCell({ price, id, t }: { price: ListPrice; id: string; t: T }) {
+  const value = price.byProduct[id];
+  if (value === undefined) return <span className="text-sm font-normal text-muted">{t("Sin precio")}</span>;
+  return <span className="num font-semibold" data-testid="precio">{formatPrice(shownPrice(value, price.book), price.book.currency)}</span>;
+}
 
 export function hrefWith(path: string, current: Record<string, string>, patch: Record<string, string | null>) {
   const qs = new URLSearchParams(current);
@@ -57,7 +67,7 @@ const NOT_IN_SUBTITLE = new Set(["textarea", "multiselect", "checkbox", "currenc
  * es el título; a la derecha van el primer valor en dinero y el estado (etapa, o la primera lista de opciones); debajo
  * del título, los dos primeros datos con valor de las columnas que quedan.
  */
-function PhoneRows({ def, rows, columns, peek, emptyText }: { def: ObjectDef; rows: Row[]; columns: FieldDef[]; peek: boolean; emptyText: string }) {
+function PhoneRows({ def, rows, columns, peek, emptyText, price, t }: { def: ObjectDef; rows: Row[]; columns: FieldDef[]; peek: boolean; emptyText: string; price?: ListPrice; t: T }) {
   const [title, ...rest] = columns;
   const money = rest.find((c) => c.type === "currency");
   const state = rest.find((c) => c.type === "stage") ?? rest.find((c) => c.type === "select");
@@ -81,8 +91,9 @@ function PhoneRows({ def, rows, columns, peek, emptyText }: { def: ObjectDef; ro
                 <p className="fila-sub">{sub.map((x, i) => <span key={x.c.name}>{i > 0 && " · "}{x.v}</span>)}</p>
               )}
             </div>
-            {(money || stateValue) && (
+            {(money || stateValue || price) && (
               <div className="fila-lado">
+                {price && <span className="fila-monto"><PriceCell price={price} id={String(row.id)} t={t} /></span>}
                 {money && <span className="fila-monto"><FieldValue field={money} row={row} /></span>}
                 {state && stateValue && (state.type === "stage" ? <StageBadge stage={row[state.relation!] as Rel} /> : <span className="badge">{stateValue}</span>)}
               </div>
@@ -105,6 +116,7 @@ export function ListTable({
   emptyText,
   t = (s) => s,
   peek = false,
+  price,
 }: {
   def: ObjectDef;
   rows: Row[];
@@ -116,6 +128,7 @@ export function ListTable({
   t?: T;
   /** Productos: dejar presionada una fila muestra su disponible y sus precios. */
   peek?: boolean;
+  price?: ListPrice;
 }) {
   const columns = params.columns
     .map((c) => def.fields.find((f) => f.name === c))
@@ -131,16 +144,23 @@ export function ListTable({
         field={params.sort.field} dir={params.sort.dir} basePath={basePath} current={current}
         labels={{ by: t("Ordenar por"), asc: t("Orden ascendente"), desc: t("Orden descendente") }}
       />
-      <PhoneRows def={def} rows={rows} columns={columns} peek={peek} emptyText={emptyText ?? t("No hay registros que coincidan con esta vista.")} />
+      <PhoneRows def={def} rows={rows} columns={columns} peek={peek} price={price} t={t} emptyText={emptyText ?? t("No hay registros que coincidan con esta vista.")} />
       <div className="lista-scroll max-md:hidden">
         <table className="table">
           <thead>
             <tr>
-              {columns.map((col) => {
+              {columns.map((col, index) => {
                 const sortable = col.sortable !== false && !UNSORTABLE.has(col.type);
                 const active = params.sort.field === col.name;
                 const nextDir = active && params.sort.dir === "asc" ? "desc" : "asc";
-                return (
+                // El precio va justo después del nombre: al final quedaba detrás del desplazamiento horizontal.
+                const priceHead = price && index === 0 ? (
+                  <th key="_precio" className="text-right">
+                    {t("Precio")}
+                    <span className="block text-[0.7rem] font-normal normal-case tracking-normal text-brand">{t(taxNote(price.book))}</span>
+                  </th>
+                ) : null;
+                return [
                   <th key={col.name} className={columnAlign(col.type)} aria-sort={active ? (params.sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                     {sortable ? (
                       // En columnas a la derecha la flecha va antes del título, para que el título quede al ras de las cifras.
@@ -152,30 +172,32 @@ export function ListTable({
                     ) : (
                       col.label
                     )}
-                  </th>
-                );
+                  </th>,
+                  priceHead,
+                ];
               })}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={columns.length} className="py-14 text-center text-muted">
+                <td colSpan={columns.length + (price ? 1 : 0)} className="py-14 text-center text-muted">
                   {emptyText ?? t("No hay registros que coincidan con esta vista.")}
                 </td>
               </tr>
             )}
             {rows.map((row) => (
               <tr key={row.id}>
-                {columns.map((col, i) => (
+                {columns.map((col, i) => [
                   <td key={col.name} className={columnAlign(col.type)}>
                     {peek && i === 0 ? (
                       <ProductPeek id={String(row.id)} name={String(row.name ?? "")} code={(row.product_code as string | null) ?? null}>
                         <FieldValue field={col} row={row} linkName={`${def.path}/${row.id}`} />
                       </ProductPeek>
                     ) : <FieldValue field={col} row={row} linkName={i === 0 ? `${def.path}/${row.id}` : undefined} />}
-                  </td>
-                ))}
+                  </td>,
+                  price && i === 0 ? <td key="_precio" className="text-right"><PriceCell price={price} id={String(row.id)} t={t} /></td> : null,
+                ])}
               </tr>
             ))}
           </tbody>

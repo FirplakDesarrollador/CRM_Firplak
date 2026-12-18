@@ -5951,6 +5951,13 @@ export type Database = {
         Args: never
         Returns: Json
       }
+      my_price_scopes: {
+        Args: never
+        Returns: {
+          market: string
+          channel: string
+        }[]
+      }
       normalize_address: {
         Args: {
           p_text: string
@@ -6862,6 +6869,10 @@ export type Database = {
           p_action: string
         }
         Returns: boolean
+      }
+      visible_price_books: {
+        Args: never
+        Returns: string[]
       }
       won_stage_of: {
         Args: {

@@ -12,6 +12,7 @@ import { TEAM_OBJECTS, type TeamObject } from "@/lib/teams/config";
 import { ListToolbar } from "./ListToolbar";
 import { getLocale } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n";
+import { getPrices, type PriceContext } from "@/lib/products/price-context";
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -33,6 +34,8 @@ export async function ObjectListPage({
   newLabel,
   extraActions,
   defaultViewName,
+  notice,
+  prices,
 }: {
   object: ObjectKey;
   user: CurrentUser;
@@ -41,6 +44,10 @@ export async function ObjectListPage({
   newLabel: string;
   extraActions?: React.ReactNode;
   defaultViewName?: string;
+  /** Aviso entre el encabezado y la barra de filtros. */
+  notice?: React.ReactNode;
+  /** Productos: la lista de precios elegida; agrega la columna «Precio». */
+  prices?: PriceContext;
 }) {
   const [def, views, users, pipelines, locale] = await Promise.all([getObjectDef(object), getListViews(object), getUsers(), getPipelines(), getLocale()]);
   const t = makeT(locale);
@@ -51,7 +58,8 @@ export async function ObjectListPage({
   const current = flatParams(searchParams);
   const view = views.find((v) => v.id === current.view) ?? null;
   const params = parseListParams(def, searchParams, view?.definition ?? null, user.preferences.page_size);
-  const { rows, count, error } = await listRecords(def, params, user.id);
+  const { rows, count, error } = await listRecords(def, params, user.id, { pricedIn: prices?.onlyPriced ? prices.book?.id : null });
+  const price = prices?.book ? { book: prices.book, byProduct: await getPrices(prices.book.id, rows.map((r) => String(r.id))) } : undefined;
   const exportQs = new URLSearchParams(current).toString();
 
   return (
@@ -77,6 +85,7 @@ export async function ObjectListPage({
           )}
         </div>
       </div>
+      {notice}
       <ListToolbar
         object={object}
         fields={def.fields}
@@ -100,7 +109,7 @@ export async function ObjectListPage({
         exportHref={`/api/export/${object}${exportQs ? `?${exportQs}` : ""}`}
       />
       {error && <Alert tone="error">No se pudo cargar la lista: {error}</Alert>}
-      <ListTable def={def} rows={rows} count={count} params={params} current={current} basePath={def.path} t={t} peek={object === "products"} />
+      <ListTable def={def} rows={rows} count={count} params={params} current={current} basePath={def.path} t={t} peek={object === "products"} price={price} />
     </div>
   );
 }

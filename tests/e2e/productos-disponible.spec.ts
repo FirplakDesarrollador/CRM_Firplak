@@ -273,3 +273,36 @@ test("la ficha de SAP del producto muestra como cifras principales las de PT-01,
   await expect(page.getByTestId("sap-otras-bodegas")).toContainText("Sumando todas las bodegas: 340 en inventario y 120 comprometidas");
   await expect(page.getByRole("row").filter({ hasText: "PT-01" })).toContainText("Disponible real");
 });
+
+test("precios en Productos: se elige la lista, aparece la columna y la selección suma con esos precios", async ({ page }) => {
+  await page.goto("/productos?q=DEMO-MB-0");
+  // Con varias listas posibles y ninguna elegida, no hay columna de precio: un aviso invita a elegir.
+  await expect(page.getByTestId("precios-aviso")).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /^Precio/ })).toHaveCount(0);
+  await page.getByTestId("precios-selector").click();
+  await page.getByRole("dialog", { name: "Elegir lista de precios" }).getByRole("button", { name: /Lista estándar COP/ }).click();
+  await expect(page).toHaveURL(/lista=[0-9a-f-]{36}/);
+  await expect(page.getByTestId("precios-aviso")).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: /^Precio/ })).toContainText("antes de IVA");
+  await expect(fila(page, "DEMO-MB-060").getByTestId("precio")).toHaveText("$1,250,000");
+
+  // La selección muestra el total con esa lista, y el panel lo desglosa.
+  await fila(page, "DEMO-MB-060").hover();
+  await fila(page, "DEMO-MB-060").getByRole("button", { name: /Agregar a la selección/ }).click();
+  await fila(page, "DEMO-MB-080").hover();
+  await fila(page, "DEMO-MB-080").getByRole("button", { name: /Agregar a la selección/ }).click();
+  await expect(page.getByTestId("seleccion-total")).toHaveText("$2,740,000");
+  await page.getByRole("button", { name: /^Selección/ }).click();
+  const panel = page.getByRole("dialog", { name: "Productos seleccionados" });
+  await expect(panel.getByTestId("seleccion-lista")).toContainText("Lista estándar COP");
+  await expect(panel.getByTestId("seleccion-totales")).toContainText("Subtotal antes de IVA");
+  await expect(panel.getByTestId("seleccion-totales")).toContainText("$3,260,600");
+  await panel.getByRole("button", { name: "Vaciar" }).click();
+
+  // La elección se recuerda al volver a Productos, y «Solo con precio» filtra por esa lista.
+  await page.goto("/productos?q=DEMO-MB-0");
+  await expect(page).toHaveURL(/lista=[0-9a-f-]{36}/);
+  await page.getByRole("link", { name: "Solo con precio" }).click();
+  await expect(page).toHaveURL(/conprecio=1/);
+  await expect(fila(page, "DEMO-MB-060").getByTestId("precio")).toHaveText("$1,250,000");
+});

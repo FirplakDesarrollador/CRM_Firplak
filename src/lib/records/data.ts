@@ -166,7 +166,7 @@ export async function fetchAllRows<T>(
   return rows;
 }
 
-export async function listRecords(def: ObjectDef, params: ListParams, userId: string, opts: { all?: boolean } = {}) {
+export async function listRecords(def: ObjectDef, params: ListParams, userId: string, opts: { all?: boolean; pricedIn?: string | null } = {}) {
   const db = await untypedClient();
   const none = "00000000-0000-0000-0000-000000000000";
   // Lo que los filtros necesitan saber de otras tablas se consulta una sola vez, antes de armar la consulta.
@@ -192,7 +192,10 @@ export async function listRecords(def: ObjectDef, params: ListParams, userId: st
   const sortColumn = sortable ? columnFor(params.sort.field) : columnFor(def.defaultSort.field);
 
   const build = () => {
-    let query = db.from(def.table).select(def.select, { count: "exact" });
+    // Productos «solo con precio»: los que tienen precio vigente en la lista elegida.
+    const priced = def.key === "products" && opts.pricedIn ? opts.pricedIn : null;
+    let query = db.from(def.table).select(priced ? `${def.select}, price_book_entries!inner(price_book_id)` : def.select, { count: "exact" });
+    if (priced) query = query.eq("price_book_entries.price_book_id", priced).eq("price_book_entries.is_active", true);
     if (params.scope === "mine" && def.hasOwner !== false) query = query.eq("owner_id", userId);
     if (params.unit) query = query.eq("business_unit", params.unit);
     if (creditIds) query = query.in("id", creditIds.length ? creditIds : [none]);

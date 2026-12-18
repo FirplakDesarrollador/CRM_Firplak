@@ -4607,4 +4607,48 @@ await check('pronóstico: el resultado se guarda por persona, se descarta cuando
   await db.exec(`delete from sap_sales where invoice = 'PG1'; delete from forecast_cache where true;`);
 });
 
+await check('listas de precios por canal: un asesor solo lee las de los canales que atiende; sin territorios toma los de su jefe', async () => {
+  const libro = async (canal) => (await q(`select id from price_books where is_active and not is_client_list and market = 'Nacional' and channel = $1`, [canal]))[0]?.id
+    ?? (await q(`insert into price_books (name, market, channel) values ($1, 'Nacional', $2) returning id`, [`Prueba ${canal}`, canal]))[0].id;
+  const b2c = await libro('Canal B2C');
+  const obra = await libro('Canal Constructores');
+  const [prod] = await q(`insert into products (name, product_code) values ('Producto de listas por canal', 'LPC-0001') returning id`);
+  await q(`insert into price_book_entries (price_book_id, product_id, unit_price) values ($1, $3, 100), ($2, $3, 200)`, [b2c, obra, prod.id]);
+  const total = await count(`select count(*)::int n from price_books`);
+  const ve = (quien) => as(quien, () => q(`select id from price_books`)).then((r) => r.map((x) => x.id));
+  const precios = (quien) => as(quien, () => q(`select unit_price::int p from price_book_entries where product_id = $1 order by 1`, [prod.id])).then((r) => r.map((x) => x.p));
+
+  // Sin territorios en su línea no hay restricción (la regla que ya usan los territorios).
+  await q(`delete from territories where user_id in ($1, $2)`, [rep.id, mgr.id]);
+  assert.equal((await ve(rep)).length, total);
+  assert.deepEqual(await precios(rep), [100, 200]);
+
+  await q(`insert into territories (user_id, channels, market) values ($1, '{"Canal B2C"}', 'Nacional')`, [rep.id]);
+  const suyas = await ve(rep);
+  assert.ok(suyas.includes(b2c) && !suyas.includes(obra));
+  assert.equal((await q(`select count(*)::int n from price_books where id = any($1) and (market <> 'Nacional' or channel not in ('Canal B2C'))`, [suyas]))[0].n,
+    (await q(`select count(*)::int n from price_books where id = any($1) and channel is null and market = 'Nacional'`, [suyas]))[0].n);
+  assert.deepEqual(await precios(rep), [100]);
+  assert.deepEqual((await as(rep, () => q(`select market, channel from my_price_scopes()`))), [{ market: 'Nacional', channel: 'Canal B2C' }]);
+
+  // Quien no tiene territorios toma los de su jefe; al tener los suyos, mandan los suyos.
+  const [antes] = await q(`select manager_id, permission_profile_id from profiles where id = $1`, [mgr.id]);
+  await q(`update profiles set manager_id = $2 where id = $1`, [mgr.id, rep.id]);
+  assert.deepEqual(await precios(mgr), [100]);
+  await q(`insert into territories (user_id, channels, market) values ($1, '{"Canal Constructores"}', 'Nacional')`, [mgr.id]);
+  assert.deepEqual(await precios(mgr), [200]);
+
+  // Administración y quien gestiona productos ven todo.
+  assert.equal((await ve(admin)).length, total);
+  assert.deepEqual(await precios(admin), [100, 200]);
+
+  for (const f of ['my_price_scopes()', 'visible_price_books()']) {
+    assert.equal((await q(`select has_function_privilege('anon', 'public.${f}', 'execute') p`))[0].p, false, f);
+  }
+  await q(`update profiles set manager_id = $2, permission_profile_id = $3 where id = $1`, [mgr.id, antes.manager_id, antes.permission_profile_id]);
+  await q(`delete from territories where user_id in ($1, $2)`, [rep.id, mgr.id]);
+  await q(`delete from products where id = $1`, [prod.id]);
+  await q(`delete from price_books where name like 'Prueba Canal %'`);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

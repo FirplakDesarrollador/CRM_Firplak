@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Check, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { formatNumber } from "@/lib/format";
+import { TAX_RATE, formatPrice, shownPrice, taxNote } from "@/lib/products/price-format";
+import { useCartPrices, usePriceChoice } from "./price-choice";
 import { useT } from "@/lib/i18n/client";
 
 // Selección de productos para cotizar («carrito»): el asesor va marcando productos mientras navega el catálogo y al
@@ -108,14 +110,26 @@ export function CartButton({ userId }: { userId: string }) {
     const current = read();
     if (current.owner !== userId) write({ owner: userId, items: current.owner === null ? current.items : [] });
   }, [userId]);
+  // Con una lista elegida en Productos, la selección muestra valores: el precio de cada producto en esa lista.
+  const choice = usePriceChoice();
+  const prices = useCartPrices(choice?.book.id ?? null, cart.items.map((i) => i.id));
   if (cart.count === 0) return null;
   const units = cart.items.reduce((n, i) => n + i.qty, 0);
+  const book = choice && prices ? choice.book : null;
+  const priceOf = (id: string) => (book && prices && prices[id] !== undefined ? prices[id] : null);
+  const net = cart.items.reduce((sum, i) => sum + (priceOf(i.id) ?? 0) * i.qty, 0);
+  const missing = book ? cart.items.filter((i) => priceOf(i.id) === null).length : 0;
+  const money = (value: number) => (book ? formatPrice(value, book.currency) : "");
+  // Lo que se ve en el botón y en cada renglón: con IVA en B2C, antes de IVA en las demás listas.
+  const shownTotal = book ? shownPrice(net, book) : 0;
+  const account = choice?.account ?? null;
 
   return (
     <>
-      <button type="button" className="btn btn-primary cart-fab fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] right-4 z-40 shadow-[var(--shadow-lg)] md:bottom-6 md:right-6"
+      <button type="button" className="btn btn-primary cart-fab fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] right-4 z-40 shadow-[var(--shadow-lg)] max-md:left-4 max-md:justify-start md:bottom-6 md:right-6"
         aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         <ShoppingCart size={20} /> {t("Selección")} <span className="badge" data-testid="seleccion-cuenta">{cart.count}</span>
+        {book && net > 0 && <span className="num ml-auto pl-2 font-semibold" data-testid="seleccion-total">{money(shownTotal)}</span>}
       </button>
       <dialog ref={dialog} aria-label={t("Productos seleccionados")}
         className="m-auto w-[min(44rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-bg p-0 text-ink shadow-[var(--shadow-lg)] backdrop:bg-black/40">
@@ -123,6 +137,7 @@ export function CartButton({ userId }: { userId: string }) {
           <div>
             <h2 className="text-lg font-medium">{t("Productos seleccionados")}</h2>
             <p className="text-sm text-muted">{formatNumber(cart.count)} {t("productos")} · {formatNumber(units)} {t("unidades")}</p>
+            {book && <p className="mt-0.5 text-sm text-muted" data-testid="seleccion-lista">{account && <>{t("Cliente")}: <span className="text-ink">{account.name}</span> · </>}{book.name} · {t(taxNote(book))}</p>}
           </div>
           <button type="button" className="rounded-full p-2 text-muted hover:text-ink" aria-label={t("Cerrar")} onClick={() => dialog.current?.close()}><X size={20} /></button>
         </div>
@@ -132,6 +147,7 @@ export function CartButton({ userId }: { userId: string }) {
               <div className="min-w-0 flex-1">
                 <p className="text-base font-medium leading-snug">{i.name}</p>
                 {i.code && <p className="mt-0.5 text-sm text-muted">{i.code}</p>}
+                {book && <p className="num mt-0.5 text-sm text-muted">{priceOf(i.id) === null ? t("Sin precio en esta lista") : <>{money(shownPrice(priceOf(i.id)!, book))} {t("c/u")} · <span className="font-semibold text-ink">{money(shownPrice(priceOf(i.id)! * i.qty, book))}</span></>}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button type="button" className="btn btn-icon" aria-label={`${t("Una menos de")} ${i.name}`} disabled={i.qty <= 1} onClick={() => cart.setQty(i.id, i.qty - 1)}><Minus size={16} /></button>
@@ -143,19 +159,36 @@ export function CartButton({ userId }: { userId: string }) {
             </li>
           ))}
         </ul>
+        {book && net > 0 && (
+          <dl className="space-y-1 border-t border-line px-5 py-3 text-[0.95rem]" data-testid="seleccion-totales">
+            {!book.withTax && <div className="flex justify-between gap-3 text-muted"><dt>{t("Subtotal antes de IVA")}</dt><dd className="num">{money(net)}</dd></div>}
+            {!book.withTax && book.currency === "COP" && <div className="flex justify-between gap-3 text-muted"><dt>{t("IVA")} {TAX_RATE} %</dt><dd className="num">{money(net * TAX_RATE / 100)}</dd></div>}
+            <div className="flex justify-between gap-3 text-lg font-semibold">
+              <dt>{t("Total")}{book.withTax && <span className="ml-1.5 text-sm font-normal text-muted">{t("IVA incluido")}</span>}</dt>
+              <dd className="num">{money(book.currency === "COP" ? net * (1 + TAX_RATE / 100) : net)}</dd>
+            </div>
+            {missing > 0 && <p className="text-sm text-muted">{formatNumber(missing)} {t("sin precio en esta lista: no suman ni entran a la cotización.")}</p>}
+          </dl>
+        )}
         <p className="border-t border-line px-5 py-3 text-sm text-muted">
           {t("El precio lo pone la lista del cliente al crear la cotización o el pedido. «Hacer pedido» es para cuando el cliente ya lo confirmó: no pasa por cotización ni entra al pronóstico. Seleccionar no reserva inventario.")}
         </p>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4">
           <button type="button" className="btn btn-ghost" onClick={() => { cart.clear(); dialog.current?.close(); }}>{t("Vaciar")}</button>
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/cotizaciones/nueva?seleccion=1" className="btn btn-primary" onClick={() => dialog.current?.close()}>{t("Convertir en cotización")}</Link>
-            <Link href="/pedidos/nuevo?seleccion=1" className="btn btn-order" onClick={() => dialog.current?.close()}>{t("Hacer pedido")}</Link>
+            <Link href={`/cotizaciones/nueva?seleccion=1${account ? `&cuenta=${account.id}` : ""}`} className="btn btn-primary" onClick={() => dialog.current?.close()}>{t("Convertir en cotización")}</Link>
+            <Link href={`/pedidos/nuevo?seleccion=1${account ? `&account=${account.id}` : ""}`} className="btn btn-order" onClick={() => dialog.current?.close()}>{t("Hacer pedido")}</Link>
           </div>
         </div>
       </dialog>
     </>
   );
+}
+
+/** Deja espacio al final de la página en el celular, para que el botón de la selección no tape la paginación de la lista. */
+export function CartSpacer() {
+  const cart = useCart();
+  return cart.count > 0 ? <div aria-hidden className="h-20 md:hidden" data-testid="seleccion-espacio" /> : null;
 }
 
 /**
