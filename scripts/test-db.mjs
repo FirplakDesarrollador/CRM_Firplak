@@ -1151,6 +1151,9 @@ await check('product_parse y product_size_from_name: nombre en inglés, color y 
     // Una frase del glosario gana sobre las palabras sueltas, y sin tilde también se reconoce.
     ['Canastilla Lavaplatos 4 in Acero Inoxidable', 'Strainer Kitchen Sink 4 in Stainless Steel', 'Acero Inoxidable', '4 in'],
     ['MESON BASICA', 'Countertop Basic', null, null],
+    // «Gas Natural» es un combustible, no un color; el color que venga después sí cuenta.
+    ['Calentador a Gas Natural MasterTemp 125', 'Calentador a Natural Gas MasterTemp 125', null, null],
+    ['Hidromasaje Santorini 180x180 Blanco - Calentador Gas Natural', 'Whirlpool Tub Santorini 180x180 White - Calentador Natural Gas', 'Blanco', '180x180'],
     // Lo que no está en el glosario queda en español.
     ['Repisa Zafiro 60 X 20 Blanco', 'Repisa Zafiro 60 X 20 White', 'Blanco', '60x20'],
   ];
