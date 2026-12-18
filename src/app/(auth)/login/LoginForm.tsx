@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { signIn } from "../actions";
 import { Alert } from "@/components/ui/Alert";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -9,10 +9,24 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Tr } from "@/components/ui/Tr";
 export function LoginForm({ next, linkError }: { next: string; linkError?: string }) {
   const [state, action] = useActionState(signIn, {});
+  const [hashError, setHashError] = useState<string | undefined>();
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash) return;
+    const params = new URLSearchParams(hash.slice(1));
+    const code = params.get("error_code");
+    const err = params.get("error");
+    if (code === "otp_expired" || err === "access_denied") {
+      setHashError("El enlace no es válido o ya expiró.");
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, []);
+
   return (
     <form action={action} className="mt-6 space-y-4">
       <input type="hidden" name="next" value={next} />
-      {(state.message || linkError) && <Alert tone="error">{state.message ?? linkError}</Alert>}
+      {(state.message || linkError || hashError) && <Alert tone="error">{state.message ?? linkError ?? hashError}</Alert>}
       <div>
         <label className="label" htmlFor="email"><Tr>Correo</Tr></label>
         <input id="email" name="email" type="email" autoComplete="email" required className="input"
