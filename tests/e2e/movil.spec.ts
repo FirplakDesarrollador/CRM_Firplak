@@ -824,3 +824,41 @@ test("prospecto nuevo en Android: abre la agenda, pregunta cuál celular y llena
   await expect(page.locator('input[name="company"]')).toHaveValue("Depósito San Miguel");
   await expect(page.locator("#f-mobile")).toHaveValue("311 555 0101");
 });
+
+test("Inicio en el celular: las filas de sus tarjetas se abren tocando cualquier parte, no solo el nombre", async ({ page }) => {
+  const tarjeta = (titulo: string) => page.locator("section", { has: page.getByRole("heading", { name: titulo }) });
+  // Se toca el borde derecho de la fila (la fecha o la flecha), lejos del nombre.
+  const tocarDerecha = async (fila: import("@playwright/test").Locator) => {
+    await fila.scrollIntoViewIfNeeded();
+    const caja = (await fila.boundingBox())!;
+    await fila.click({ position: { x: caja.width - 14, y: caja.height / 2 } });
+  };
+
+  await page.goto("/inicio");
+  await tocarDerecha(tarjeta("Mis cuentas recientes").getByRole("listitem").first());
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+
+  await page.goto("/inicio");
+  await tocarDerecha(tarjeta("Mis oportunidades abiertas").getByRole("listitem").first());
+  await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}/);
+
+  await page.goto("/inicio");
+  await tocarDerecha(tarjeta("Próximas reuniones").getByRole("listitem").first());
+  await expect(page).toHaveURL(/\/actividades\/[0-9a-f-]{36}/);
+
+  // «Para hoy»: la fila abre la actividad, pero la casilla sigue marcando sin salir de Inicio.
+  await page.goto("/inicio");
+  const tarea = tarjeta("Para hoy").getByRole("listitem").first();
+  // El área de toque de la casilla (44 px) es su etiqueta: se toca ahí, como con el dedo.
+  await tarea.locator("label.toque").click();
+  await expect(tarea.getByRole("checkbox")).toBeChecked();
+  await expect(page).toHaveURL(/\/inicio$/);
+  await tarea.locator("label.toque").click();
+  await expect(tarea.getByRole("checkbox")).not.toBeChecked();
+  await page.goto("/inicio");
+  const fila = tarjeta("Para hoy").getByRole("listitem").first();
+  await fila.scrollIntoViewIfNeeded();
+  const caja = (await fila.boundingBox())!;
+  await fila.click({ position: { x: caja.width / 2, y: 46 } });
+  await expect(page).toHaveURL(/\/actividades\/[0-9a-f-]{36}/);
+});

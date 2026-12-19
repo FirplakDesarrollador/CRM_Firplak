@@ -42,7 +42,8 @@ const TYPE_TONE: Record<string, string> = {
   note: "bg-surface-3 text-ink-2",
 };
 
-export function ActivityItem({ activity, showRelated = true, canEdit = true }: { activity: ActivityItemData; showRelated?: boolean; canEdit?: boolean }) {
+/** `openable`: el asunto abre la ficha de la actividad y, en el celular, toda la fila es tocable (Inicio). */
+export function ActivityItem({ activity, showRelated = true, canEdit = true, openable = false }: { activity: ActivityItemData; showRelated?: boolean; canEdit?: boolean; openable?: boolean }) {
   const [pending, start] = useTransition();
   const [dialog, ask] = useConfirm();
   const [status, setStatus] = useOptimistic(activity.status);
@@ -62,14 +63,14 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true }: {
         : formatDateTime(activity.created_at, locale);
 
   return (
-    <li className={`group flex gap-3 py-3 ${pending ? "opacity-60" : ""}`}>
+    <li className={`group flex gap-3 py-3 ${openable ? "fila-toque max-md:px-4" : ""} ${pending ? "opacity-60" : ""}`}>
       <span className={`mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-full ${TYPE_TONE[activity.activity_type]}`}>
         {Icon && <Icon size={15} />}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           {checkable && canEdit && (
-            <label className="toque mt-1 flex flex-none">
+            <label className="toque fila-toque-sobre mt-1 flex flex-none">
             <input
               type="checkbox"
               aria-label={t(done ? "Marcar como pendiente" : "Marcar como completada")}
@@ -85,12 +86,14 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true }: {
             />
             </label>
           )}
-          <p className={`min-w-0 flex-1 font-semibold ${done && checkable ? "text-muted line-through" : ""}`}>{activity.subject}</p>
+          <p className={`min-w-0 flex-1 font-semibold ${done && checkable ? "text-muted line-through" : ""}`}>
+            {openable ? <IntentLink href={`/actividades/${activity.id}`} className="fila-toque-enlace text-inherit no-underline hover:underline">{activity.subject}</IntentLink> : activity.subject}
+          </p>
           {activity.priority === "high" && !done && <span className="badge badge-danger">{t(PRIORITIES.high)}</span>}
           {canEdit && (
             <button
               type="button"
-              className="toque text-muted opacity-0 transition hover:text-danger focus:opacity-100 group-hover:opacity-100 max-md:opacity-100"
+              className="toque fila-toque-sobre text-muted opacity-0 transition hover:text-danger focus:opacity-100 group-hover:opacity-100 max-md:opacity-100"
               aria-label="Eliminar actividad"
               onClick={async () => {
                 if (await ask({ title: "¿Eliminar esta actividad?", confirmLabel: "Eliminar", tone: "danger" })) start(async () => { await deleteActivity(activity.id); });
@@ -109,7 +112,7 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true }: {
         {activity.email_to && <p className="mt-1 text-xs text-muted">Para: {activity.email_to}</p>}
         {activity.description && <p className="mt-1 whitespace-pre-line text-sm text-ink-2">{activity.description}</p>}
         {showRelated && (activity.opportunity || activity.account || activity.contact || activity.lead || activity.case) && (
-          <p className="mt-1 flex flex-wrap gap-x-3 text-xs">
+          <p className="fila-toque-sobre mt-1 flex w-fit flex-wrap gap-x-3 text-xs">
             {activity.lead && <IntentLink className="link" href={`/prospectos/${activity.lead.id}`}>{activity.lead.full_name}</IntentLink>}
             {activity.case && <IntentLink className="link" href={`/casos/${activity.case.id}`}>{activity.case.subject}</IntentLink>}
             {activity.opportunity && <IntentLink className="link" href={`/oportunidades/${activity.opportunity.id}`}>{activity.opportunity.name}</IntentLink>}

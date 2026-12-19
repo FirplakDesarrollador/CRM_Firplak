@@ -1814,6 +1814,15 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .fila-titulo { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .fila-enlace { color: var(--heading); text-decoration: none; }
 .fila-enlace::after { content: ""; position: absolute; inset: 0; }
+/* Inicio en el celular: las filas de sus tarjetas se abren tocando cualquier parte, como las listas. Lo que tiene
+   acción propia dentro de la fila (casilla, eliminar, enlaces relacionados) queda por encima con `.fila-toque-sobre`. */
+@media (max-width: 767.98px) {
+  .fila-toque { position: relative; }
+  .fila-toque:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .fila-toque-enlace { color: var(--heading); text-decoration: none; }
+  .fila-toque-enlace::after { content: ""; position: absolute; inset: 0; }
+  .fila-toque-sobre { position: relative; z-index: 1; }
+}
 .fila-sub { margin-top: 0.15rem; font-size: 0.82rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .fila-lado { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 0.3rem; max-width: 45%; }
 .fila-monto { font-size: 0.9rem; font-weight: 600; }

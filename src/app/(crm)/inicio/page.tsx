@@ -2,7 +2,7 @@ import { IntentLink } from "@/components/ui/IntentLink";
 import { LinkPending } from "@/components/ui/LinkPending";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { KpiTile } from "@/components/dashboard/Charts";
 import { ObjectIcon } from "@/components/ui/icons";
 import { ActivityItem } from "@/components/activities/ActivityItem";
@@ -156,10 +156,11 @@ export default async function HomePage() {
               <li className="px-4 py-8 text-center text-sm text-muted"><Tr>No tienes oportunidades abiertas.</Tr> <Link href="/oportunidades/nueva" className="link"><Tr>Crea una</Tr></Link>.</li>
             )}
             {(opps ?? []).map((o) => (
-              <li key={o.id} className="space-y-1.5 px-4 py-3">
+              <li key={o.id} className="fila-toque flex items-center gap-2 py-3 pl-4 pr-2">
+                <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <IntentLink href={`/oportunidades/${o.id}`} className="link">{o.name}<LinkPending /></IntentLink>
+                    <IntentLink href={`/oportunidades/${o.id}`} className="link fila-toque-enlace">{o.name}<LinkPending /></IntentLink>
                     <p className="text-xs text-muted">{o.account?.name}</p>
                   </div>
                   <p className="num shrink-0 font-medium" title={formatCurrency(o.amount)}>{formatCompactCurrency(o.amount)}</p>
@@ -168,6 +169,8 @@ export default async function HomePage() {
                   <StageBadge stage={o.stage as never} />
                   <span className={o.close_date < today ? "font-semibold text-danger" : "text-muted"}><Fmt date={o.close_date} /></span>
                 </div>
+                </div>
+                <ChevronRight size={18} className="flex-none text-muted" aria-hidden />
               </li>
             ))}
           </ul>
@@ -196,9 +199,9 @@ export default async function HomePage() {
             <h2 className="card-title"><Tr>Para hoy</Tr></h2>
             <Link href="/actividades" className="btn btn-sm btn-ghost"><Tr>Agenda</Tr> <ArrowRight size={14} /></Link>
           </div>
-          <ul className="divide-y divide-[var(--border)] px-4">
+          <ul className="divide-y divide-[var(--border)] md:px-4">
             {tasks.length === 0 && <li className="py-8 text-center text-sm text-muted"><Tr>Nada pendiente para hoy.</Tr></li>}
-            {tasks.map((a) => <ActivityItem key={a.id} activity={a} />)}
+            {tasks.map((a) => <ActivityItem key={a.id} activity={a} openable />)}
           </ul>
         </section>
       </div>
@@ -209,12 +212,13 @@ export default async function HomePage() {
           <ul className="divide-y divide-[var(--border)]">
             {meetings.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted"><Tr>Sin reuniones en los próximos 7 días.</Tr></li>}
             {meetings.slice(0, 6).map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{m.subject}</p>
+              <li key={m.id} className="fila-toque flex items-center justify-between gap-3 px-4 py-2.5 max-md:pr-2">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold md:truncate"><IntentLink href={`/actividades/${m.id}`} className="fila-toque-enlace text-[var(--heading)] no-underline hover:underline">{m.subject}<LinkPending /></IntentLink></p>
                   <p className="truncate text-xs text-muted">{m.location ?? m.account?.name ?? ""}</p>
                 </div>
                 <span className="badge badge-accent whitespace-nowrap"><Fmt datetime={m.start_at} /></span>
+                <ChevronRight size={18} className="flex-none text-muted md:hidden" aria-hidden />
               </li>
             ))}
           </ul>
@@ -227,12 +231,13 @@ export default async function HomePage() {
           <ul className="divide-y divide-[var(--border)]">
             {(recent ?? []).length === 0 && <li className="px-4 py-8 text-center text-sm text-muted"><Tr>Aún no tienes cuentas asignadas.</Tr></li>}
             {(recent ?? []).map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <div className="min-w-0">
-                  <IntentLink href={`/cuentas/${a.id}`} className="link">{a.name}<LinkPending /></IntentLink>
+              <li key={a.id} className="fila-toque flex items-center justify-between gap-3 px-4 py-2.5 max-md:pr-2">
+                <div className="min-w-0 flex-1">
+                  <IntentLink href={`/cuentas/${a.id}`} className="link fila-toque-enlace">{a.name}<LinkPending /></IntentLink>
                   <p className="text-xs text-muted">{[a.account_type, a.billing_city].filter(Boolean).join(" · ")}</p>
                 </div>
                 <span className="text-xs text-muted"><Fmt date={a.updated_at} /></span>
+                <ChevronRight size={18} className="flex-none text-muted md:hidden" aria-hidden />
               </li>
             ))}
           </ul>
