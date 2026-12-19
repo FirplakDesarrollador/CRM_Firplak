@@ -202,6 +202,49 @@ test.describe("asesora", () => {
     await expect(page.getByText("Cotizado sin señal")).toHaveCount(0);
   });
 
+  test("arma la selección desde Productos sin red, con la lista primero, y el cliente se pone al cotizar", async ({ page, context }) => {
+    const nombre = unico("Cotización desde la selección");
+    await prepararYAbrir(page);
+    await context.setOffline(true);
+    await expect(page.getByText("Sin señal", { exact: true })).toBeVisible();
+
+    // Productos: se elige la lista (no un cliente) y cada producto muestra su precio.
+    await page.getByRole("tab", { name: /Productos/ }).click();
+    await page.getByTestId("lista-precios").filter({ hasText: "Lista estándar COP" }).click();
+    await page.locator("#buscar-producto").fill("mb-060");
+    const fila = page.getByTestId("fila-producto");
+    await expect(fila).toHaveCount(1);
+    await expect(fila.getByTestId("precio-producto")).toHaveText("$1,250,000");
+
+    // «+» agrega a la selección; otro toque suma una unidad.
+    await fila.getByTestId("fila-agregar").click();
+    await fila.getByTestId("fila-agregar").click();
+    await expect(page.getByTestId("seleccion-cuenta")).toHaveText("1");
+    await expect(page.getByTestId("seleccion-total")).toHaveText("$2,500,000");
+    await page.getByRole("button", { name: /^Selección/ }).click();
+    await expect(page.getByTestId("seleccion-lista")).toContainText("Lista estándar COP");
+    await page.getByTestId("seleccion-cotizar").click();
+
+    // La cotización llega con el producto puesto y todavía sin cliente: muestra el precio de la lista elegida.
+    await expect(page.getByRole("heading", { name: "Nueva cotización" })).toBeVisible();
+    await expect(page.locator("#sq-account")).toHaveValue("");
+    await expect(page.getByRole("button", { name: `Quitar: ${MUEBLE}` })).toBeVisible();
+    await expect(page.locator('input[id^="sq-qty-"]')).toHaveValue("2");
+    await expect(totales(page)).toContainText("$2,500,000");
+
+    // Al elegir el cliente manda su lista: el precio cambia y se avisa.
+    await page.locator("#sq-account").selectOption({ label: "Almacenes Casa Viva" });
+    await expect(page.getByTestId("aviso-otra-lista")).toContainText("Casa Viva 2026");
+    await expect(totales(page)).toContainText("$1,920,000");
+    await page.locator("#sq-name").fill(nombre);
+    await page.getByRole("button", { name: "Guardar cotización" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: nombre })).toBeVisible();
+    expect((await bandeja(page)).filter((e) => e.title === nombre)).toEqual([{ kind: "quote", title: nombre, status: "pending", dependsOn: null }]);
+
+    // La selección ya cumplió: queda vacía.
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("firplak:seleccion") ?? "{}").items?.length ?? 0)).toBe(0);
+  });
+
   test("si el precio de lista cambió desde la descarga, el CRM respeta el cotizado y marca la línea", async ({ page, context }) => {
     const nombre = unico("Cotización precio viejo");
     await prepararYAbrir(page);

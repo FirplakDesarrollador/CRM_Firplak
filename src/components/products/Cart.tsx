@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Check, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { formatNumber } from "@/lib/format";
-import { TAX_RATE, formatPrice, shownPrice, taxNote } from "@/lib/products/price-format";
+import { TAX_RATE, formatPrice, shownPrice, taxNote, type PriceBookInfo } from "@/lib/products/price-format";
 import { useCartPrices, usePriceChoice } from "./price-choice";
 import { useT } from "@/lib/i18n/client";
 
@@ -55,6 +55,21 @@ function subscribe(notify: () => void) {
   };
 }
 
+/** La selección guardada, para leerla fuera de un componente (la cotización sin señal arranca con ella). */
+export const readCart = () => read().items;
+export const clearCart = () => write({ ...read(), items: [] });
+
+/**
+ * Sin señal no hay a quién pedirle precios ni páginas del CRM que abrir: la pantalla sin conexión entrega la lista
+ * elegida, el precio de cada producto (de lo descargado) y qué hacer al cotizar.
+ */
+export type OfflineCart = {
+  book: PriceBookInfo | null;
+  account: { id: string; name: string } | null;
+  price: (id: string) => number | null;
+  onQuote: () => void;
+};
+
 export function useCart() {
   const cart = useSyncExternalStore(subscribe, read, () => EMPTY);
   return {
@@ -102,7 +117,7 @@ export function AddToCart({ id, name, code, compact = false, className }: { id: 
  * Botón flotante «Selección (n)» y su panel: cantidades, quitar, vaciar y «Convertir en cotización». Solo aparece
  * cuando hay productos elegidos. La selección es de quien la armó: con otro usuario en el mismo equipo, empieza vacía.
  */
-export function CartButton({ userId }: { userId: string }) {
+export function CartButton({ userId, offline }: { userId: string; offline?: OfflineCart }) {
   const t = useT();
   const cart = useCart();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -112,17 +127,17 @@ export function CartButton({ userId }: { userId: string }) {
   }, [userId]);
   // Con una lista elegida en Productos, la selección muestra valores: el precio de cada producto en esa lista.
   const choice = usePriceChoice();
-  const prices = useCartPrices(choice?.book.id ?? null, cart.items.map((i) => i.id));
+  const prices = useCartPrices(offline ? null : choice?.book.id ?? null, cart.items.map((i) => i.id));
   if (cart.count === 0) return null;
   const units = cart.items.reduce((n, i) => n + i.qty, 0);
-  const book = choice && prices ? choice.book : null;
-  const priceOf = (id: string) => (book && prices && prices[id] !== undefined ? prices[id] : null);
+  const book = offline ? offline.book : choice && prices ? choice.book : null;
+  const priceOf = (id: string) => (offline ? (book ? offline.price(id) : null) : book && prices && prices[id] !== undefined ? prices[id] : null);
   const net = cart.items.reduce((sum, i) => sum + (priceOf(i.id) ?? 0) * i.qty, 0);
   const missing = book ? cart.items.filter((i) => priceOf(i.id) === null).length : 0;
   const money = (value: number) => (book ? formatPrice(value, book.currency) : "");
   // Lo que se ve en el botón y en cada renglón: con IVA en B2C, antes de IVA en las demás listas.
   const shownTotal = book ? shownPrice(net, book) : 0;
-  const account = choice?.account ?? null;
+  const account = offline ? offline.account : choice?.account ?? null;
 
   return (
     <>
@@ -174,7 +189,9 @@ export function CartButton({ userId }: { userId: string }) {
           })}
         </ul>
         <p className="border-t border-line px-5 py-3 text-sm text-muted max-md:px-4 max-md:text-xs">
-          {t("El precio lo pone la lista del cliente al crear la cotización o el pedido. «Hacer pedido» es para cuando el cliente ya lo confirmó: no pasa por cotización ni entra al pronóstico. Seleccionar no reserva inventario.")}
+          {offline
+            ? t("El precio lo pone la lista del cliente al crear la cotización: se elige en el siguiente paso. Seleccionar no reserva inventario.")
+            : t("El precio lo pone la lista del cliente al crear la cotización o el pedido. «Hacer pedido» es para cuando el cliente ya lo confirmó: no pasa por cotización ni entra al pronóstico. Seleccionar no reserva inventario.")}
         </p>
         </div>
         {book && net > 0 && (
@@ -190,10 +207,14 @@ export function CartButton({ userId }: { userId: string }) {
         )}
         <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4 max-md:flex-col-reverse max-md:items-stretch max-md:px-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pt-3">
           <button type="button" className="btn btn-ghost" onClick={() => { cart.clear(); dialog.current?.close(); }}>{t("Vaciar")}</button>
+          {offline ? (
+            <button type="button" className="btn btn-primary" data-testid="seleccion-cotizar" onClick={() => { dialog.current?.close(); offline.onQuote(); }}>{t("Convertir en cotización")}</button>
+          ) : (
           <div className="flex flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-1">
             <Link href={`/cotizaciones/nueva?seleccion=1${account ? `&cuenta=${account.id}` : ""}`} className="btn btn-primary" onClick={() => dialog.current?.close()}>{t("Convertir en cotización")}</Link>
             <Link href={`/pedidos/nuevo?seleccion=1${account ? `&account=${account.id}` : ""}`} className="btn btn-order" onClick={() => dialog.current?.close()}>{t("Hacer pedido")}</Link>
           </div>
+          )}
         </div>
         </div>
       </dialog>

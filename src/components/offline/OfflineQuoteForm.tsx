@@ -7,7 +7,9 @@ import { AmountInput, formatAmountValue } from "@/components/ui/AmountInput";
 import { formatCurrency } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { newId } from "@/lib/offline/outbox";
-import { defaultBook, marketCurrency, priceFor, priceIndex, type PriceIndex } from "@/lib/offline/prices";
+import { clearCart, readCart } from "@/components/products/Cart";
+import { readPriceChoice } from "@/components/products/price-choice";
+import { bookPrice, defaultBook, marketCurrency, priceFor, priceIndex, type PriceIndex } from "@/lib/offline/prices";
 import { lineTotal, netUnitPrice, quoteTotals } from "@/lib/offline/quotes";
 import { addOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
 import type { OfflineAccount, OfflineBook, OfflineProduct, OfflineSnapshot, OutboxItem, OutboxLine } from "@/lib/offline/types";
@@ -54,9 +56,14 @@ const fromLine = (line: OutboxLine): Draft => ({
 });
 
 /** El precio de una línea: el ya cotizado, el de la lista que le aplica al cliente o el que escriba la persona. */
-function priceOf(draft: Draft, account: OfflineAccount | undefined, sameClient: boolean, books: OfflineBook[], index: PriceIndex): Price {
+function priceOf(draft: Draft, account: OfflineAccount | undefined, sameClient: boolean, books: OfflineBook[], index: PriceIndex, preview: OfflineBook | null): Price {
   const kept = sameClient ? draft.kept : null;
   if (kept && kept.source !== "manual") return kept;
+  // Todavía sin cliente (se llegó desde la selección): se muestra el precio de la lista con que se armó.
+  if (!account && preview) {
+    const seen = bookPrice(preview, draft.product_id, index);
+    if (seen) return { unit_price: seen.unit_price, source: "lista", book: preview.name };
+  }
   const found = account && !kept ? priceFor(account, draft.product_id, books, index) : null;
   if (found) return { unit_price: found.unit_price, source: found.source, book: found.book.name };
   return { unit_price: parseAmount(draft.manual), source: "manual", book: null };
@@ -209,7 +216,7 @@ function focusError(errors: Errors) {
   document.getElementById(id)?.focus();
 }
 
-export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client }: {
+export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client, fromCart = false }: {
   userId: string;
   /** Lo descargado, con los clientes creados sin señal. */
   snapshot: OfflineSnapshot;
@@ -217,6 +224,8 @@ export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client }: 
   editing: OutboxItem | null;
   /** Cliente desde cuya ficha (o lista de precios) se abrió el formulario. */
   client: string | null;
+  /** Se abrió desde la selección de Productos: arranca con esos productos y el cliente se elige aquí. */
+  fromCart?: boolean;
 }) {
   const t = useT();
   const rejected = serverErrors(editing, FIELDS);
@@ -224,18 +233,29 @@ export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client }: 
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const original = editing?.values.account_id ?? null;
+  // Con qué lista (y para qué cliente, si se eligió uno) se armó la selección en Productos.
+  const [choice] = useState(() => (fromCart ? readPriceChoice() : null));
   const [accountId, setAccountId] = useState(() => {
-    const wanted = original ?? client ?? "";
+    const wanted = original ?? client ?? choice?.account?.id ?? "";
     return snapshot.accounts.some((a) => a.id === wanted) ? wanted : "";
   });
-  const [drafts, setDrafts] = useState<Draft[]>(() => (editing?.lines ?? []).map(fromLine));
+  const [drafts, setDrafts] = useState<Draft[]>(() => {
+    if (editing || !fromCart) return (editing?.lines ?? []).map(fromLine);
+    const products = new Map(snapshot.products.map((p) => [p.id, p]));
+    // Un producto que ya no está en lo descargado no se puede cotizar aquí.
+    return readCart().slice(0, MAX_LINES).flatMap((item) => {
+      const p = products.get(item.id);
+      return p ? [{ product_id: p.id, name: p.name, code: p.product_code, unit: p.unit, quantity: formatAmountValue(item.qty), discount: "", manual: "", kept: null }] : [];
+    });
+  });
   const v = (name: string) => editing?.values[name] ?? "";
 
   const books = snapshot.price_books;
   const index = useMemo(() => priceIndex(snapshot.prices), [snapshot.prices]);
   const account = snapshot.accounts.find((a) => a.id === accountId);
-  const currency = marketCurrency(account?.market);
   const book = account ? defaultBook(account, books) : null;
+  const preview = choice ? books.find((b) => b.id === choice.book.id) ?? null : null;
+  const currency = account ? marketCurrency(account.market) : preview?.currency ?? marketCurrency(null);
   const sameClient = Boolean(original) && accountId === original;
   const unsentClients = new Set(outbox.filter((item) => item.kind === "account" && item.status !== "sent").map((item) => item.id));
   // El CRM no acepta una cotización con una oportunidad en otra moneda: solo se ofrecen las que sirven.
@@ -243,7 +263,9 @@ export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client }: 
   const contacts = snapshot.contacts.filter((c) => c.account_id === accountId);
   const unavailable = new Set((editing?.status === "rejected" ? editing.errors ?? [] : []).filter((e) => e.field.startsWith("line:")).map((e) => e.field.slice(5)));
 
-  const prices = drafts.map((draft) => priceOf(draft, account, sameClient, books, index));
+  const prices = drafts.map((draft) => priceOf(draft, account, sameClient, books, index, preview));
+  // El cliente cotiza con su lista, que puede no ser la que se vio al armar la selección: se avisa.
+  const otherBook = Boolean(account && book && preview && book.id !== preview.id && drafts.length > 0);
   const totals = quoteTotals(
     drafts.flatMap((draft, i) => {
       const quantity = quantityOf(draft);
@@ -307,11 +329,12 @@ export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client }: 
       } else {
         await addOutbox({ id, userId, kind: "quote", title: values.name, values, currency, lines, createdAt: Date.now(), status: "pending", reason: null, sentAt: null, attempts: 0, dependsOn });
       }
+      if (fromCart) clearCart();
       requestSend();
       savedNotice(t);
       // Una cotización nueva se queda a la vista, con su número provisional; al corregir se vuelve a donde se estaba.
       if (editing) closeForm();
-      else go({ f: null, e: null, q: id });
+      else go({ f: null, e: null, s: null, q: id });
     } catch {
       setFailed(true);
       setSaving(false);
@@ -347,7 +370,13 @@ export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client }: 
               ))}
             </select>
             {account && book && <p className="help">{t("Lista de precios")}: {book.name} · {book.currency}</p>}
+            {!account && preview && drafts.length > 0 && <p className="help">{t("Los precios son de la lista")} {preview.name}. {t("Al elegir el cliente se ponen los de su lista.")}</p>}
           </Field>
+          {otherBook && book && preview && (
+            <div className="sm:col-span-2" data-testid="aviso-otra-lista">
+              <Alert tone="info">{t("Este cliente cotiza con la lista")} {book.name}, {t("no con")} {preview.name}: {t("los precios se actualizaron.")}</Alert>
+            </div>
+          )}
           {account && !book && (
             <div className="sm:col-span-2">
               <Alert tone="warning">{t("Este cliente no tiene una lista de precios que le aplique y el CRM no acepta cotizarle así. Pide que le asignen una lista o revisa su canal y su mercado.")}</Alert>

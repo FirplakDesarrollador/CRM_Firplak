@@ -124,19 +124,21 @@ test.describe("asesora", () => {
     // está en ella, la de su canal.
     await page.getByRole("button", { name: "Ver precios de este cliente" }).click();
     await expect(page.getByRole("tab", { name: /Productos/ })).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator("#precios-para")).toHaveValue(/^a:/);
-    await expect(page.locator("#panel-sin-conexion").getByRole("status")).toHaveText("Lista de precios: Casa Viva 2026 · COP · propia del cliente");
+    await expect(page.getByTestId("precios-cliente")).toContainText("Almacenes Casa Viva");
+    await expect(page.locator("#panel-sin-conexion").getByRole("status")).toHaveText("Lista de precios: Casa Viva 2026 · COP · antes de IVA · propia del cliente");
     await expect(producto(page, "DEMO-MB-060")).toContainText("$960,000");
     await expect(producto(page, "DEMO-MB-060").getByText("Precio de canal")).toHaveCount(0);
     await expect(page.getByText("Precio de canal").first()).toBeVisible();
 
-    await page.locator("#precios-para").selectOption({ label: "Lista estándar COP · COP" });
-    await expect(page.locator("#panel-sin-conexion").getByRole("status")).toHaveText("Lista de precios: Lista estándar COP · COP");
+    // Las listas van primero y a un toque; el cliente es una búsqueda aparte.
+    await page.getByTestId("lista-precios").filter({ hasText: "Lista estándar COP" }).click();
+    await expect(page.getByTestId("precios-cliente")).toHaveCount(0);
+    await expect(page.locator("#panel-sin-conexion").getByRole("status")).toHaveText("Lista de precios: Lista estándar COP · COP · antes de IVA");
     await expect(producto(page, "DEMO-MB-060")).toContainText("$1,250,000");
     await expect(page.getByText("Precio de canal")).toHaveCount(0);
 
     await page.locator("#buscar-producto").fill("mb-060");
-    await expect(page.locator("#panel-sin-conexion li")).toHaveCount(1);
+    await expect(page.getByTestId("fila-producto")).toHaveCount(1);
 
     // «Atrás» vuelve a la ficha del cliente sin pedirle nada al servidor.
     await page.goBack();

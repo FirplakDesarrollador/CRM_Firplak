@@ -683,7 +683,15 @@ test("sin conexión en el celular: secciones abajo, volver arriba y guardar fijo
   if (captura) await page.screenshot({ path: `${captura}/sc-4-cliente-nuevo.png` });
   await page.getByRole("button", { name: "Cancelar" }).click();
   await barra.getByRole("tab", { name: "Productos" }).click();
-  await page.getByRole("button", { name: /Cotizar|Nueva cotización/ }).first().click();
+  // Como en línea: se agrega a la selección y de ahí se cotiza. El botón de la selección no tapa la barra de secciones.
+  await page.getByTestId("fila-agregar").first().click();
+  const seleccion = page.getByRole("button", { name: /^Selección/ });
+  await expect(seleccion).toBeInViewport();
+  const cajaSel = (await seleccion.boundingBox())!;
+  const cajaBarra = (await barra.boundingBox())!;
+  expect(cajaSel.y + cajaSel.height).toBeLessThanOrEqual(cajaBarra.y + 1);
+  await seleccion.click();
+  await page.getByTestId("seleccion-cotizar").click();
   await expect(page.getByRole("button", { name: "Guardar cotización" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Guardar cotización" })).toBeInViewport();
   if (captura) await page.screenshot({ path: `${captura}/sc-5-cotizacion.png` });

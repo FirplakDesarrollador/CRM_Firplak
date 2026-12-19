@@ -68,7 +68,7 @@ type Outbox = {
   sessionUserId: string | null;
 };
 
-function Downloaded({ snapshot, route, outbox }: { snapshot: OfflineSnapshot; route: Route; outbox: Outbox }) {
+function Downloaded({ snapshot, route, outbox, userId }: { snapshot: OfflineSnapshot; route: Route; outbox: Outbox; userId: string | null }) {
   const t = useT();
   const { items, names } = outbox;
   const accounts = useMemo(() => new Map(snapshot.accounts.map((a) => [a.id, a])), [snapshot.accounts]);
@@ -106,7 +106,7 @@ function Downloaded({ snapshot, route, outbox }: { snapshot: OfflineSnapshot; ro
             aria-selected={route.view === view}
             aria-controls="panel-sin-conexion"
             className="tab"
-            onClick={() => go({ v: view, c: null, f: null, e: null, q: null })}
+            onClick={() => go({ v: view, c: null, f: null, e: null, q: null, s: null })}
           >
             {t(TAB_LABELS[view])} <span className={`badge num ${view === "salida" && counts.salida > 0 ? "badge-warning" : ""}`}>{counts[view]}</span>
           </button>
@@ -127,7 +127,7 @@ function Downloaded({ snapshot, route, outbox }: { snapshot: OfflineSnapshot; ro
                   aria-controls="panel-sin-conexion"
                   aria-label={t(TAB_LABELS[view])}
                   className={`relative ${active ? "dock-active" : ""}`}
-                  onClick={() => go({ v: view, c: null, f: null, e: null, q: null })}
+                  onClick={() => go({ v: view, c: null, f: null, e: null, q: null, s: null })}
                 >
                   <Icon aria-hidden="true" strokeWidth={1.8} />
                   {/* Cinco secciones en una barra de celular: «Oportunidades» no cabe entera. */}
@@ -155,7 +155,7 @@ function Downloaded({ snapshot, route, outbox }: { snapshot: OfflineSnapshot; ro
           )
           : <OfflineClients accounts={snapshot.accounts} local={local} />)}
         {route.view === "oportunidades" && <OfflineOpportunities opportunities={snapshot.opportunities} accounts={accounts} />}
-        {route.view === "productos" && <OfflineProducts snapshot={snapshot} selection={route.prices} />}
+        {route.view === "productos" && <OfflineProducts snapshot={snapshot} selection={route.prices} userId={userId} />}
         {route.view === "salida" && <OfflineOutbox {...outbox} />}
       </div>
     </>
@@ -266,7 +266,7 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
             <OfflineClientForm key={route.edit ?? "nuevo"} userId={userId} options={meta?.options} editing={editing} />
           ) : form === "cotizacion" ? (
             merged ? (
-              <OfflineQuoteForm key={route.edit ?? "nueva"} userId={userId} snapshot={merged} outbox={items} editing={editing} client={fromClient} />
+              <OfflineQuoteForm key={route.edit ?? "nueva"} userId={userId} snapshot={merged} outbox={items} editing={editing} client={fromClient} fromCart={route.cart && !route.edit} />
             ) : (
               <>
                 <Alert tone="info">{t("Para cotizar sin señal primero hay que preparar la semana: así quedan en este dispositivo los productos y sus precios.")}</Alert>
@@ -324,7 +324,7 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
             )}
             {ready && merged && (
               <ActivityActions.Provider value={activityActions}>
-                <Downloaded snapshot={merged} route={route} outbox={outbox} />
+                <Downloaded snapshot={merged} route={route} outbox={outbox} userId={userId} />
               </ActivityActions.Provider>
             )}
           </>

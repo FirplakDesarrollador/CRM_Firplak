@@ -44,6 +44,8 @@ export type Route = {
   edit: string | null;
   /** Cotización hecha sin señal que se está viendo. */
   quote: string | null;
+  /** La cotización nueva arranca con los productos de la selección. */
+  cart: boolean;
 };
 
 const FORMS = ["cliente", "actividad", "cotizacion"] as const;
@@ -65,6 +67,7 @@ export function useRoute(): Route {
       form: FORMS.find((form) => form === p.get("f")) ?? null,
       edit: p.get("e"),
       quote: p.get("q"),
+      cart: p.get("s") === "1",
     };
   }, [hash]);
 }
@@ -91,5 +94,5 @@ export function go(changes: Record<string, string | null>, push = false) {
 /** Cierra el formulario abierto: vuelve a la pantalla desde la que se abrió. */
 export function closeForm() {
   if ((window.history.state as { fp?: number } | null)?.fp) window.history.back();
-  else go({ f: null, e: null });
+  else go({ f: null, e: null, s: null });
 }
