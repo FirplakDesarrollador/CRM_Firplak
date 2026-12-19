@@ -26,10 +26,15 @@ export function PricePicker({ books, book, account, onlyPriced }: {
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   // El panel se abre hacia donde quepa: el botón puede quedar a la izquierda o a la derecha del encabezado.
-  const [toLeft, setToLeft] = useState(false);
+  // Se calcula cuánto correrlo para que quede completo dentro de la pantalla, con 16 px de margen (en el celular
+  // el botón ocupa casi todo el ancho y el panel no cabe alineado a ninguno de sus bordes).
+  const [shift, setShift] = useState(0);
   const toggle = () => {
     const rect = box.current?.getBoundingClientRect();
-    if (rect) setToLeft(rect.left + 360 > window.innerWidth);
+    if (rect) {
+      const width = Math.min(352, window.innerWidth - 32);
+      setShift(Math.max(16 - rect.left, Math.min(0, window.innerWidth - 16 - width - rect.left)));
+    }
     setOpen((v) => !v);
   };
   const chosenInUrl = search.has("lista") || search.has("cliente");
@@ -95,7 +100,7 @@ export function PricePicker({ books, book, account, onlyPriced }: {
         </button>
         {open && (
           <div role="dialog" aria-label={t("Elegir lista de precios")}
-            className={`absolute z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-line bg-bg p-3 shadow-[var(--shadow-lg)] ${toLeft ? "right-0" : "left-0"}`}>
+            className={`absolute z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-line bg-bg p-3 shadow-[var(--shadow-lg)]`} style={{ left: shift }}>
             <p className="px-1 pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{t("Por cliente")}</p>
             <LookupInput name="_cliente_precios" object="accounts" initial={account ? { id: account.id, label: account.name } : null}
               placeholder={t("Buscar cliente…")}

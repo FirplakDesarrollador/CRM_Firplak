@@ -862,3 +862,48 @@ test("Inicio en el celular: las filas de sus tarjetas se abren tocando cualquier
   await fila.click({ position: { x: caja.width / 2, y: 46 } });
   await expect(page).toHaveURL(/\/actividades\/[0-9a-f-]{36}/);
 });
+
+test("Productos en el celular: el panel de precios y el de la selección caben en la pantalla y se leen", async ({ page }) => {
+  await page.goto("/productos");
+  // Selección con nombres y referencias largos, como los del catálogo real (se guarda en el dispositivo).
+  await page.evaluate(() => {
+    const ids = [...new Set([...document.querySelectorAll('a[href^="/productos/"]')].map((a) => a.getAttribute("href")!.split("/")[2].split("?")[0]).filter((x) => /^[0-9a-f-]{36}$/.test(x)))].slice(0, 5);
+    const nombres = ["Americana Premium Derecha 152x75 CF Blanco-KT-CP", "Barra Quartzstone 160x90 cm Blanco Polar - sin Perforacion Cubierta", "Lavamanos Oslo 48x38 Brillante Blanco", "Mueble de baño flotante 60 cm", "Plato de ducha 90 x 90"];
+    localStorage.removeItem("firplak:precios");
+    localStorage.setItem("firplak:seleccion", JSON.stringify({ owner: null, items: ids.map((id, i) => ({ id, name: nombres[i], code: "VTIN01-0035-020-0100", qty: i + 1 })) }));
+  });
+  await page.goto("/productos");
+  const ancho = page.viewportSize()!.width;
+  const alto = page.viewportSize()!.height;
+
+  // El panel para elegir lista queda completo dentro de la pantalla.
+  await page.getByTestId("precios-selector").click();
+  const listas = page.getByRole("dialog", { name: "Elegir lista de precios" });
+  const cajaListas = (await listas.boundingBox())!;
+  expect(cajaListas.x).toBeGreaterThanOrEqual(0);
+  expect(cajaListas.x + cajaListas.width).toBeLessThanOrEqual(ancho);
+  await listas.getByRole("button", { name: /Lista estándar COP/ }).click();
+  await expect(page).toHaveURL(/lista=/);
+
+  // La selección abre como hoja desde abajo: no pasa del alto de la pantalla y título y botones quedan a la vista.
+  await page.getByRole("button", { name: /^Selección/ }).click();
+  const panel = page.getByRole("dialog", { name: "Productos seleccionados" });
+  const caja = (await panel.boundingBox())!;
+  expect(caja.y).toBeGreaterThanOrEqual(0);
+  expect(Math.round(caja.y + caja.height)).toBeLessThanOrEqual(alto);
+  await expect(panel.getByRole("heading", { name: "Productos seleccionados" })).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByRole("link", { name: "Convertir en cotización" })).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByRole("link", { name: "Hacer pedido" })).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByTestId("seleccion-totales")).toBeInViewport({ ratio: 1 });
+
+  // Cada producto: el nombre usa el ancho de la fila (no una columna angosta) y la cantidad va debajo.
+  const fila = panel.getByTestId("seleccion-fila").first();
+  const nombre = (await fila.getByText("Americana Premium Derecha 152x75 CF Blanco-KT-CP").boundingBox())!;
+  const cantidad = (await fila.getByRole("spinbutton").boundingBox())!;
+  expect(nombre.width).toBeGreaterThan(ancho * 0.6);
+  expect(nombre.height).toBeLessThanOrEqual(50);
+  expect(cantidad.y).toBeGreaterThanOrEqual(nombre.y + nombre.height);
+  await fila.getByRole("button", { name: /Una más de/ }).click();
+  await expect(fila.getByRole("spinbutton")).toHaveValue("2");
+  await panel.getByRole("button", { name: "Vaciar" }).click();
+});

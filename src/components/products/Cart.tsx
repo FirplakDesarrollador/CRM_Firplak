@@ -131,36 +131,54 @@ export function CartButton({ userId }: { userId: string }) {
         <ShoppingCart size={20} /> {t("Selección")} <span className="badge" data-testid="seleccion-cuenta">{cart.count}</span>
         {book && net > 0 && <span className="num ml-auto pl-2 font-semibold" data-testid="seleccion-total">{money(shownTotal)}</span>}
       </button>
+      {/* En el celular es una hoja que sube desde abajo y nunca pasa del alto de la pantalla: encabezado y botones
+          quedan fijos y solo se desplaza la lista. Cada producto va apilado: nombre a lo ancho, y debajo precio y cantidad. */}
       <dialog ref={dialog} aria-label={t("Productos seleccionados")}
-        className="m-auto w-[min(44rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-bg p-0 text-ink shadow-[var(--shadow-lg)] backdrop:bg-black/40">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-          <div>
+        className="m-auto w-[min(44rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-line bg-bg p-0 text-ink shadow-[var(--shadow-lg)] backdrop:bg-black/40 max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0">
+        <div className="flex max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top)-0.75rem))] flex-col" data-testid="seleccion-panel">
+        <div className="flex flex-none items-start justify-between gap-3 border-b border-line px-5 py-4 max-md:px-4 max-md:py-3">
+          <div className="min-w-0">
             <h2 className="text-lg font-medium">{t("Productos seleccionados")}</h2>
             <p className="text-sm text-muted">{formatNumber(cart.count)} {t("productos")} · {formatNumber(units)} {t("unidades")}</p>
             {book && <p className="mt-0.5 text-sm text-muted" data-testid="seleccion-lista">{account && <>{t("Cliente")}: <span className="text-ink">{account.name}</span> · </>}{book.name} · {t(taxNote(book))}</p>}
           </div>
-          <button type="button" className="rounded-full p-2 text-muted hover:text-ink" aria-label={t("Cerrar")} onClick={() => dialog.current?.close()}><X size={20} /></button>
+          <button type="button" className="btn btn-icon btn-ghost flex-none" aria-label={t("Cerrar")} onClick={() => dialog.current?.close()}><X size={20} /></button>
         </div>
-        <ul className="max-h-[58dvh] divide-y divide-[var(--border)] overflow-auto">
-          {cart.items.map((i) => (
-            <li key={i.id} className="flex items-center gap-3 px-5 py-3.5">
-              <div className="min-w-0 flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ul className="divide-y divide-[var(--border)]">
+          {cart.items.map((i) => {
+            const price = priceOf(i.id);
+            return (
+            <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 px-5 py-3.5 max-md:px-4 md:flex md:items-center md:gap-3" data-testid="seleccion-fila">
+              <div className="min-w-0 md:flex-1">
                 <p className="text-base font-medium leading-snug">{i.name}</p>
-                {i.code && <p className="mt-0.5 text-sm text-muted">{i.code}</p>}
-                {book && <p className="num mt-0.5 text-sm text-muted">{priceOf(i.id) === null ? t("Sin precio en esta lista") : <>{money(shownPrice(priceOf(i.id)!, book))} {t("c/u")} · <span className="font-semibold text-ink">{money(shownPrice(priceOf(i.id)! * i.qty, book))}</span></>}</p>}
+                {i.code && <p className="mt-0.5 break-all text-sm text-muted">{i.code}</p>}
+                {book && <p className="num mt-0.5 text-sm text-muted max-md:hidden">{price === null ? t("Sin precio en esta lista") : <>{money(shownPrice(price, book))} {t("c/u")} · <span className="font-semibold text-ink">{money(shownPrice(price * i.qty, book))}</span></>}</p>}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button type="button" className="btn btn-icon" aria-label={`${t("Una menos de")} ${i.name}`} disabled={i.qty <= 1} onClick={() => cart.setQty(i.id, i.qty - 1)}><Minus size={16} /></button>
-                <input type="number" min={1} inputMode="numeric" className="input num h-10 w-20 text-center text-base font-medium" aria-label={`${t("Cantidad de")} ${i.name}`}
-                  value={i.qty} onChange={(e) => cart.setQty(i.id, Number(e.target.value))} />
-                <button type="button" className="btn btn-icon" aria-label={`${t("Una más de")} ${i.name}`} onClick={() => cart.setQty(i.id, i.qty + 1)}><Plus size={16} /></button>
+              <button type="button" className="btn btn-icon btn-ghost shrink-0 text-danger max-md:-mr-2 max-md:-mt-1.5 md:order-last" aria-label={`${t("Quitar de la selección")}: ${i.name}`} onClick={() => cart.remove(i.id)}><Trash2 size={17} /></button>
+              <div className="col-span-2 flex items-center justify-between gap-3 md:shrink-0">
+                {book
+                  ? <p className="num min-w-0 leading-tight md:hidden">{price === null
+                      ? <span className="text-sm text-muted">{t("Sin precio en esta lista")}</span>
+                      : <><span className="block text-base font-semibold">{money(shownPrice(price * i.qty, book))}</span><span className="block text-xs text-muted">{money(shownPrice(price, book))} {t("c/u")}</span></>}</p>
+                  : <span className="md:hidden" />}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button type="button" className="btn btn-icon" aria-label={`${t("Una menos de")} ${i.name}`} disabled={i.qty <= 1} onClick={() => cart.setQty(i.id, i.qty - 1)}><Minus size={16} /></button>
+                  <input type="number" min={1} inputMode="numeric" className="input num h-10 w-20 text-center text-base font-medium max-md:w-16" aria-label={`${t("Cantidad de")} ${i.name}`}
+                    value={i.qty} onChange={(e) => cart.setQty(i.id, Number(e.target.value))} />
+                  <button type="button" className="btn btn-icon" aria-label={`${t("Una más de")} ${i.name}`} onClick={() => cart.setQty(i.id, i.qty + 1)}><Plus size={16} /></button>
+                </div>
               </div>
-              <button type="button" className="btn btn-icon btn-ghost shrink-0 text-danger" aria-label={`${t("Quitar de la selección")}: ${i.name}`} onClick={() => cart.remove(i.id)}><Trash2 size={17} /></button>
             </li>
-          ))}
+            );
+          })}
         </ul>
+        <p className="border-t border-line px-5 py-3 text-sm text-muted max-md:px-4 max-md:text-xs">
+          {t("El precio lo pone la lista del cliente al crear la cotización o el pedido. «Hacer pedido» es para cuando el cliente ya lo confirmó: no pasa por cotización ni entra al pronóstico. Seleccionar no reserva inventario.")}
+        </p>
+        </div>
         {book && net > 0 && (
-          <dl className="space-y-1 border-t border-line px-5 py-3 text-[0.95rem]" data-testid="seleccion-totales">
+          <dl className="flex-none space-y-1 border-t border-line px-5 py-3 text-[0.95rem] max-md:px-4 max-md:py-2.5" data-testid="seleccion-totales">
             {!book.withTax && <div className="flex justify-between gap-3 text-muted"><dt>{t("Subtotal antes de IVA")}</dt><dd className="num">{money(net)}</dd></div>}
             {!book.withTax && book.currency === "COP" && <div className="flex justify-between gap-3 text-muted"><dt>{t("IVA")} {TAX_RATE} %</dt><dd className="num">{money(net * TAX_RATE / 100)}</dd></div>}
             <div className="flex justify-between gap-3 text-lg font-semibold">
@@ -170,15 +188,13 @@ export function CartButton({ userId }: { userId: string }) {
             {missing > 0 && <p className="text-sm text-muted">{formatNumber(missing)} {t("sin precio en esta lista: no suman ni entran a la cotización.")}</p>}
           </dl>
         )}
-        <p className="border-t border-line px-5 py-3 text-sm text-muted">
-          {t("El precio lo pone la lista del cliente al crear la cotización o el pedido. «Hacer pedido» es para cuando el cliente ya lo confirmó: no pasa por cotización ni entra al pronóstico. Seleccionar no reserva inventario.")}
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4">
+        <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4 max-md:flex-col-reverse max-md:items-stretch max-md:px-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pt-3">
           <button type="button" className="btn btn-ghost" onClick={() => { cart.clear(); dialog.current?.close(); }}>{t("Vaciar")}</button>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-1">
             <Link href={`/cotizaciones/nueva?seleccion=1${account ? `&cuenta=${account.id}` : ""}`} className="btn btn-primary" onClick={() => dialog.current?.close()}>{t("Convertir en cotización")}</Link>
             <Link href={`/pedidos/nuevo?seleccion=1${account ? `&account=${account.id}` : ""}`} className="btn btn-order" onClick={() => dialog.current?.close()}>{t("Hacer pedido")}</Link>
           </div>
+        </div>
         </div>
       </dialog>
     </>
