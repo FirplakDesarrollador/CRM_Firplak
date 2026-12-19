@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ChevronDown, CloudDownload, FileUp, Mail, Plus, Settings, SlidersHorizontal, UserRound } from "lucide-react";
 import { Logo, LogoMark } from "@/components/brand/Logo";
 import { Dropdown, menuItemClass } from "@/components/ui/Dropdown";
-import { OBJECT_ICONS } from "@/components/ui/icons";
+import { ACTIVITY_ICONS, OBJECT_ICONS } from "@/components/ui/icons";
 import { SignOutForm } from "./SignOutForm";
 import { can, canSystem } from "@/lib/permissions";
 import { initials } from "@/lib/format";
@@ -23,6 +23,8 @@ export function AppHeader({ user, notifications, unread, t, items }: { user: Cur
     { href: "/oportunidades/nueva", label: t("Oportunidad"), icon: "opportunities", ok: can(user.access, "opportunities", "create") },
     { href: "/casos/nuevo", label: t("Caso"), icon: "cases", ok: can(user.access, "cases", "create") },
     { href: "/actividades/nueva", label: t("Actividad"), icon: "activities", ok: can(user.access, "activities", "create") },
+    // La visita ya hecha: abre el formulario con el tipo puesto y nace completada.
+    { href: "/actividades/nueva?tipo=visit", label: t("Visita"), icon: "visit", ok: can(user.access, "activities", "create") },
   ].filter((q) => q.ok);
 
   // Instalada en iPhone, la app ocupa también la franja de la hora y la isla dinámica (viewport-fit=cover con barra
@@ -45,7 +47,7 @@ export function AppHeader({ user, notifications, unread, t, items }: { user: Cur
           <Dropdown label="Crear" className="btn btn-primary btn-icon sm:w-auto sm:px-3" trigger={<><Plus size={16} /><span className="hidden sm:inline">{t("Nuevo")}</span></>}>
             <p className="px-2.5 pb-1 pt-1.5 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-muted">{t("Crear")}</p>
             {quick.map((q) => {
-              const Icon = OBJECT_ICONS[q.icon];
+              const Icon = OBJECT_ICONS[q.icon] ?? ACTIVITY_ICONS[q.icon];
               return (
                 <Link key={q.href} href={q.href} className={menuItemClass}>
                   <Icon size={15} className="text-muted" /> {q.label}

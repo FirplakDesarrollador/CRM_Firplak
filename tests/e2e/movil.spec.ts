@@ -988,3 +988,14 @@ test("Visita en el celular: se registra desde la ficha del cliente con enfoque y
   await page.goto("/actividades?vista=lista&q=Visita");
   await expect(page.getByText("Visita").first()).toBeVisible();
 });
+
+test("Visita desde el botón «+» en el celular: abre el formulario con el tipo, el asunto y el estado ya puestos", async ({ page }) => {
+  await page.goto("/inicio");
+  await page.getByRole("button", { name: "Crear" }).click();
+  await page.getByRole("link", { name: "Visita", exact: true }).click();
+  await expect(page).toHaveURL(/\/actividades\/nueva\?tipo=visit/);
+  await expect(page.locator('input[name="subject"]')).toHaveValue("Visita");
+  await expect(page.locator('select[name="activity_type"]')).toHaveValue("visit");
+  await expect(page.locator('select[name="status"]')).toHaveValue("completed");
+  await expect(page.locator('input[name="focus_lines"]')).toHaveCount(6);
+});
