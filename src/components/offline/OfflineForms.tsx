@@ -255,6 +255,8 @@ export function OfflineActivityForm({ userId, accounts, outbox, editing, client 
     if (tab === "visit" && !values.subject) values.subject = "Visita";
     const found: Errors = {};
     if (!values.subject) found.subject = "Escribe un asunto";
+    // La visita dice a quién se visitó; sin señal solo se puede elegir el cliente.
+    if (tab === "visit" && !values.account_id) found.account_id = "Elige el cliente visitado";
     setErrors(found);
     if (Object.keys(found).length > 0) return focusFirst(form, found);
     // Si el cliente también está sin enviar, la actividad espera a que él llegue primero al CRM.

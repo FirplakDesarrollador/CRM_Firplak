@@ -23,6 +23,9 @@ export async function insertActivity(formData: FormData, user: CurrentUser, id?:
     const v = String(formData.get(k) ?? "").trim();
     return v || null;
   };
+  if (type === "visit" && !get("account_id") && !get("opportunity_id") && !get("lead_id") && !get("contact_id")) {
+    return { ok: false, state: { errors: { account_id: "Elige el cliente visitado" }, message: "Elige a quién se visitó: una cuenta, una oportunidad, un prospecto o un contacto." } };
+  }
   const start = get("start_at");
   const duration = parseAmount(String(get("duration_minutes") ?? "")) || null;
   // La hora del formulario es la de Colombia.

@@ -1355,6 +1355,8 @@ export const UI_EN: Record<string, string> = {
   "Visitas del mes por asesor: el total y, si quieres, cuántas de ellas enfocadas en cada línea. Deja un campo vacío para quitar esa meta. La meta del equipo es la suma de la de sus asesores.": "Monthly visits per rep: the total and, optionally, how many focused on each line. Leave a field empty to remove that goal. The team goal is the sum of its reps.",
   "Guardar metas de visitas": "Save visit goals",
   "Fecha límite de la tarea, o el día de la llamada o de la visita.": "Task due date, or the day of the call or visit.",
+  "Elige a quién se visitó: una cuenta, una oportunidad, un prospecto o un contacto.": "Choose who was visited: an account, an opportunity, a lead or a contact.",
+  "Elige el cliente visitado": "Choose the customer visited",
   "Con disponible": "In stock",
   "Sin precio": "No price",
   "Precio": "Price",

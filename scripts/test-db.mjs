@@ -4664,7 +4664,7 @@ await check('visita: nace completada y con fecha de hoy, hereda la cuenta de la 
     const [m] = await q(`insert into activities (activity_type, subject) values ('meeting', 'Reunión sin enfoque') returning id, focus_lines, status`);
     assert.deepEqual(m.focus_lines, []);
     assert.equal(m.status, 'pending');
-    await assert.rejects(q(`insert into activities (activity_type, subject, focus_lines) values ('visit', 'Mala', $1)`, [['Jardinería']]), /activities_focus_lines_check/);
+    await assert.rejects(q(`insert into activities (activity_type, subject, opportunity_id, focus_lines) values ('visit', 'Mala', $2, $1)`, [['Jardinería'], repOpp.id]), /activities_focus_lines_check/);
     await assert.rejects(q(`insert into activities (activity_type, subject) values ('paseo', 'Tipo inexistente')`), /activities_activity_type_check/);
     await q(`delete from activities where id in ($1, $2)`, [v.id, m.id]);
   });
@@ -4677,7 +4677,7 @@ await check('metas de visitas: el gerente define las de su equipo, nadie la prop
   await q(`update profiles set manager_id = $2 where id = $1`, [rep.id, mgr.id]);
   await as(rep, async () => {
     await assert.rejects(q(`insert into visit_goals (user_id, month_start, focus_line, target) values ($1, $2, '', 20)`, [rep.id, mes]), /row-level security/);
-    await q(`insert into activities (activity_type, subject, focus_lines) values ('visit', 'Visita meta 1', $1), ('visit', 'Visita meta 2', $2), ('visit', 'Visita meta 3', '{}')`, [['Baños', 'Cocinas'], ['Baños']]);
+    await q(`insert into activities (activity_type, subject, opportunity_id, focus_lines) values ('visit', 'Visita meta 1', $3, $1), ('visit', 'Visita meta 2', $3, $2), ('visit', 'Visita meta 3', $3, '{}')`, [['Baños', 'Cocinas'], ['Baños'], repOpp.id]);
   });
   await as(mgr, async () => {
     await q(`insert into visit_goals (user_id, month_start, focus_line, target) values ($1, $2, '', 20), ($1, $2, 'Baños', 8)`, [rep.id, mes]);
@@ -4700,7 +4700,7 @@ await check('metas de visitas: el gerente define las de su equipo, nadie la prop
 await check('estados de actividad: no existe «En curso» y la visita queda completada llegue lo que llegue, también al editarla', async () => {
   await as(rep, async () => {
     await assert.rejects(q(`insert into activities (activity_type, subject, status) values ('task', 'Tarea en curso', 'in_progress')`), /activities_status_check/);
-    const [v] = await q(`insert into activities (activity_type, subject, status) values ('visit', 'Visita cancelada', 'cancelled') returning id, status, completed_at is not null hecho`);
+    const [v] = await q(`insert into activities (activity_type, subject, status, opportunity_id) values ('visit', 'Visita cancelada', 'cancelled', $1) returning id, status, completed_at is not null hecho`, [repOpp.id]);
     assert.deepEqual([v.status, v.hecho], ['completed', true]);
     const [e] = await q(`update activities set status = 'pending', due_date = null where id = $1 returning status, due_date is not null con_fecha`, [v.id]);
     assert.deepEqual([e.status, e.con_fecha], ['completed', true]);
@@ -4708,6 +4708,18 @@ await check('estados de actividad: no existe «En curso» y la visita queda comp
     const [m] = await q(`insert into activities (activity_type, subject, status) values ('meeting', 'Reunión cancelada', 'cancelled') returning id, status`);
     assert.equal(m.status, 'cancelled');
     await q(`delete from activities where id in ($1, $2)`, [v.id, m.id]);
+  });
+});
+
+await check('la visita exige cuenta, oportunidad, prospecto o contacto, al crearla y al editarla; los demás tipos no', async () => {
+  await as(rep, async () => {
+    await assert.rejects(q(`insert into activities (activity_type, subject) values ('visit', 'Visita suelta')`), /debe quedar ligada/);
+    const [t] = await q(`insert into activities (activity_type, subject) values ('task', 'Tarea suelta') returning id`);
+    const [v] = await q(`insert into activities (activity_type, subject, opportunity_id) values ('visit', 'Visita ligada', $1) returning id, account_id`, [repOpp.id]);
+    assert.ok(v.account_id);
+    await assert.rejects(q(`update activities set account_id = null, opportunity_id = null where id = $1`, [v.id]), /debe quedar ligada/);
+    await assert.rejects(q(`update activities set activity_type = 'visit' where id = $1`, [t.id]), /debe quedar ligada/);
+    await q(`delete from activities where id in ($1, $2)`, [t.id, v.id]);
   });
 });
 

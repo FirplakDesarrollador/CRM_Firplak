@@ -8,6 +8,8 @@ test("visitas por enfoque: se define la meta del mes y la visita registrada cuen
   // Una visita con enfoque en Baños, desde el formulario completo.
   await page.goto("/actividades/nueva?tipo=visit");
   await page.locator('input[name="focus_lines"][value="Baños"]').check();
+  await page.locator("#f-account_id").fill("a");
+  await page.locator('ul[role="listbox"] [role="option"]').first().click();
   await page.getByRole("button", { name: "Guardar actividad" }).click();
   await expect(page).toHaveURL(/\/actividades(\/|\?|$)/);
 

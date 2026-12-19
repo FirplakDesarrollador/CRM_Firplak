@@ -74,6 +74,11 @@ export async function persistRecord(
     values.pipeline_id = stage.pipeline_id;
   }
   if (!values.owner_id) delete values.owner_id;
+  // La visita dice a quién se visitó: sin eso contaría para la meta sin quedar en el historial de nadie.
+  if (objectKey === "activities" && values.activity_type === "visit"
+    && !values.account_id && !values.opportunity_id && !values.lead_id && !values.contact_id) {
+    return { ok: false, state: { errors: { account_id: "Elige a quién se visitó: una cuenta, una oportunidad, un prospecto o un contacto." }, values: echo, message: "Revisa los campos marcados." } };
+  }
 
   // Cotización sin oportunidad: al crearla se crea una oportunidad con su nombre (ver más abajo). Al editar, es obligatoria.
   const newOpportunityForQuote = objectKey === "quotes" && !values.opportunity_id;

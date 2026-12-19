@@ -1006,6 +1006,12 @@ test("Visita desde el botón «+» en el celular: abre el formulario con el tipo
   await expect(page.locator('select[name="status"] option:not([value=""])')).toHaveText(["Pendiente", "Completada", "Cancelada"]);
   await page.locator('select[name="activity_type"]').selectOption("visit");
   await expect(page.locator('select[name="status"]')).toHaveCount(0);
+  // Sin decir a quién se visitó no se guarda: el aviso sale en la cuenta.
+  await page.getByRole("button", { name: "Guardar actividad" }).click();
+  await expect(page.getByText("Elige a quién se visitó: una cuenta, una oportunidad, un prospecto o un contacto.")).toBeVisible();
+  await expect(page).toHaveURL(/\/actividades\/nueva/);
+  await page.locator("#f-account_id").fill("a");
+  await page.locator('ul[role="listbox"] [role="option"]').first().click();
   await page.getByRole("button", { name: "Guardar actividad" }).click();
   await expect(page).toHaveURL(/\/actividades\/[0-9a-f-]{36}/);
   await expect(page.getByText("Completada").first()).toBeVisible();
