@@ -4670,4 +4670,31 @@ await check('visita: nace completada y con fecha de hoy, hereda la cuenta de la 
   });
 });
 
+await check('metas de visitas: el gerente define las de su equipo, nadie la propia; el resumen cuenta cada enfoque y el total una vez', async () => {
+  const mes = (await q(`select date_trunc('month', (now() at time zone 'America/Bogota'))::date::text d`))[0].d;
+  const fin = (await q(`select (date_trunc('month', (now() at time zone 'America/Bogota')) + interval '1 month - 1 day')::date::text d`))[0].d;
+  const antes = (await q(`select manager_id from profiles where id = $1`, [rep.id]))[0];
+  await q(`update profiles set manager_id = $2 where id = $1`, [rep.id, mgr.id]);
+  await as(rep, async () => {
+    await assert.rejects(q(`insert into visit_goals (user_id, month_start, focus_line, target) values ($1, $2, '', 20)`, [rep.id, mes]), /row-level security/);
+    await q(`insert into activities (activity_type, subject, focus_lines) values ('visit', 'Visita meta 1', $1), ('visit', 'Visita meta 2', $2), ('visit', 'Visita meta 3', '{}')`, [['Baños', 'Cocinas'], ['Baños']]);
+  });
+  await as(mgr, async () => {
+    await q(`insert into visit_goals (user_id, month_start, focus_line, target) values ($1, $2, '', 20), ($1, $2, 'Baños', 8)`, [rep.id, mes]);
+    await assert.rejects(q(`insert into visit_goals (user_id, month_start, focus_line, target) values ($1, $2, 'Jardinería', 1)`, [rep.id, mes]), /visit_goals_focus_line_check/);
+  });
+  for (const who of [rep, mgr]) {
+    const rows = await as(who, () => q(`select focus_line, visits, target from visit_focus_summary($1, $2, $3)`, [mes, fin, rep.id]));
+    const de = (line) => rows.find((r) => r.focus_line === line);
+    assert.deepEqual([de('').visits, de('').target], [3, 20]);
+    assert.deepEqual([de('Baños').visits, de('Baños').target], [2, 8]);
+    assert.deepEqual([de('Cocinas').visits, de('Cocinas').target], [1, null]);
+    assert.deepEqual([de('Sin enfoque').visits, de('Sin enfoque').target], [1, null]);
+  }
+  assert.equal((await q(`select has_function_privilege('anon', 'public.visit_focus_summary(date, date, uuid)', 'execute') p`))[0].p, false);
+  await q(`delete from activities where subject like 'Visita meta %'`);
+  await q(`delete from visit_goals where user_id = $1`, [rep.id]);
+  await q(`update profiles set manager_id = $2 where id = $1`, [rep.id, antes.manager_id]);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

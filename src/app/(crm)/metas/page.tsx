@@ -11,8 +11,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getUsers } from "@/lib/records/data";
 import { canSystem } from "@/lib/permissions";
 import { formatCompactCurrency, formatCompactUsd, formatNumber, formatPercent, todayISO } from "@/lib/format";
-import { GOAL_COLUMNS, elapsedFraction, periodLabel, periodStart, shiftPeriod, type GoalCurrency, type GoalMetric, type GoalPeriodType } from "@/lib/goals/periods";
-import { saveGoals } from "@/lib/goals/actions";
+import { GOAL_COLUMNS, elapsedFraction, periodEnd, periodLabel, periodStart, shiftPeriod, type GoalCurrency, type GoalMetric, type GoalPeriodType } from "@/lib/goals/periods";
+import { saveGoals, saveVisitGoals } from "@/lib/goals/actions";
+import { summarizeVisits, visitsByUser, type VisitCell, type VisitRow } from "@/lib/goals/visits";
+import { VisitFocus } from "@/components/goals/VisitFocus";
+import { FOCUS_LINES } from "@/lib/objects/picklists";
 import { getLocale } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/session";
 import { AmountInput } from "@/components/ui/AmountInput";
@@ -35,10 +38,19 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
 
   const supabase = await createClient();
   const year = Number(start.slice(0, 4));
-  const [{ data }, { data: budget }] = await Promise.all([
+  const [{ data }, { data: budget }, { data: visitsRaw }] = await Promise.all([
     supabase.rpc("goal_progress", { p_period_type: type, p_period_start: start }),
     supabase.from("budget_rates").select("rate").eq("year", year).maybeSingle(),
+    supabase.rpc("visit_focus_summary", { p_from: start, p_to: periodEnd(type, start) }),
   ]);
+  // Visitas por enfoque: lo hecho y la meta de cada asesor (la del equipo es la suma).
+  const visitRows = (visitsRaw ?? []) as VisitRow[];
+  const visitUsers = visitsByUser(visitRows);
+  const visitTeam = summarizeVisits(visitRows);
+  const visitTarget = (userId: string, line: string) => visitRows.find((r) => r.user_id === userId && r.focus_line === line)?.target ?? null;
+  const visitCell = (c: VisitCell) => (
+    <td className="num text-right">{c.visits}{c.target !== null && <span className="text-muted"> / {c.target}</span>}</td>
+  );
   const num = (v: number | null) => (v === null || v === undefined ? null : Number(v));
   const progress = ((data ?? []) as Progress[]).map((p) => ({ ...p, target: Number(p.target), actual: Number(p.actual), target_cop: num(p.target_cop), actual_cop: num(p.actual_cop), budget_rate: num(p.budget_rate) }));
   const budgetRate = budget ? Number(budget.rate) : null;
@@ -171,6 +183,66 @@ export default async function GoalsPage({ searchParams }: PageProps<"/metas">) {
           </div>
         )}
       </section>
+
+      <VisitFocus summary={visitTeam} scope={periodLabel(type, start, locale)} />
+
+      {visitUsers.length > 0 && (
+        <section className="card overflow-hidden" data-testid="visitas-por-asesor">
+          <div className="card-header"><h2 className="card-title"><Tr>Visitas por asesor</Tr></h2></div>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr><th><Tr>Asesor</Tr></th><th className="text-right"><Tr>Total</Tr></th>{FOCUS_LINES.map((line) => <th key={line} className="text-right">{line}</th>)}<th className="text-right"><Tr>Sin enfoque</Tr></th></tr>
+              </thead>
+              <tbody>
+                {visitUsers.map((u) => (
+                  <tr key={u.id}>
+                    <td className="font-medium">{u.name}</td>
+                    {visitCell(u.summary.total)}
+                    {u.summary.lines.map((l) => <td key={l.line} className="num text-right">{l.visits}{l.target !== null && <span className="text-muted"> / {l.target}</span>}</td>)}
+                    <td className="num text-right text-muted">{u.summary.none}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t border-line px-4 py-2.5 text-xs text-muted"><Tr>Hechas / meta. Una visita con dos enfoques cuenta en las dos líneas y una sola vez en el total.</Tr></p>
+        </section>
+      )}
+
+      {manageable.length > 0 && (
+        <details id="definir-visitas" className="card scroll-mt-24" open={sp.definir === "visitas"}>
+          <summary className="cursor-pointer list-none px-5 py-3 font-medium text-brand"><Tr>Definir metas de visitas</Tr></summary>
+          {type !== "month" ? (
+            <p className="border-t border-line p-4 text-sm text-muted"><Tr>Las metas de visitas se definen mes a mes: cambia a la vista «Mes». El trimestre y el año suman las de sus meses.</Tr></p>
+          ) : (
+            <ActionForm key={`visitas-${start}`} action={saveVisitGoals.bind(null, start)} className="space-y-3 border-t border-line p-4">
+              <div className="overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr><th><Tr>Asesor</Tr></th><th><Tr>Total</Tr></th>{FOCUS_LINES.map((line) => <th key={line}>{line}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {manageable.map((u) => (
+                      <tr key={u.id}>
+                        <td className="font-medium">{u.full_name}</td>
+                        {["", ...FOCUS_LINES].map((line, index) => (
+                          <td key={line}>
+                            <AmountInput name={`v:${u.id}:${index}`} className="input num h-8 min-w-16 text-right max-md:h-11" decimals={0}
+                              aria-label={`${u.full_name} · ${line || "Total de visitas"}`} defaultValue={visitTarget(u.id, line)} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted"><Tr>Visitas del mes por asesor: el total y, si quieres, cuántas de ellas enfocadas en cada línea. Deja un campo vacío para quitar esa meta. La meta del equipo es la suma de la de sus asesores.</Tr></p>
+              <div className="flex justify-end"><SubmitButton pendingText="Guardando…"><Tr>Guardar metas de visitas</Tr></SubmitButton></div>
+            </ActionForm>
+          )}
+        </details>
+      )}
 
       {canEdit && (
         <details id="definir-metas" className="card scroll-mt-24" open={sp.definir === "1"}>

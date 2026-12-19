@@ -13,6 +13,7 @@ import { Val } from "@/components/ui/Val";
 import type { T } from "@/lib/i18n";
 import { columnAlign } from "./column-align";
 import { ProductPeek } from "@/components/products/ProductPeek";
+import { SwipeRow } from "@/components/products/SwipeRow";
 import { ListPager } from "./ListPager";
 import { ListSort } from "./ListSort";
 import { formatPrice, shownPrice, taxNote, type PriceBookInfo } from "@/lib/products/price-format";
@@ -81,8 +82,8 @@ function PhoneRows({ def, rows, columns, peek, emptyText, price, t }: { def: Obj
         const sub = others.map((c) => ({ c, v: plain(c, row) })).filter((x) => x.v !== null).slice(0, 2);
         const stateValue = state ? (state.type === "stage" ? (row[state.relation!] as Rel)?.name : plain(state, row)) : null;
         const link = <IntentLink href={href} className="fila-enlace">{String(fieldValue(row, title.name) ?? "(sin nombre)")}<LinkPending /></IntentLink>;
-        return (
-          <li key={row.id} className="fila-lista" data-fila>
+        const body = (
+          <>
             <div className="min-w-0 flex-1">
               <p className="fila-titulo">
                 {peek ? <ProductPeek id={String(row.id)} name={String(row.name ?? "")} code={(row.product_code as string | null) ?? null}>{link}</ProductPeek> : link}
@@ -98,6 +99,13 @@ function PhoneRows({ def, rows, columns, peek, emptyText, price, t }: { def: Obj
                 {state && stateValue && (state.type === "stage" ? <StageBadge stage={row[state.relation!] as Rel} /> : <span className="badge">{stateValue}</span>)}
               </div>
             )}
+          </>
+        );
+        // Productos: la fila se desliza para agregarla a la selección y lleva su botón «+» en vez de la flecha.
+        if (peek) return <SwipeRow key={row.id} id={String(row.id)} name={String(row.name ?? "")} code={(row.product_code as string | null) ?? null}>{body}</SwipeRow>;
+        return (
+          <li key={row.id} className="fila-lista" data-fila>
+            {body}
             <ChevronRight size={18} className="flex-none text-muted" aria-hidden />
           </li>
         );

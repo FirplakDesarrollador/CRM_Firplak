@@ -999,3 +999,49 @@ test("Visita desde el botón «+» en el celular: abre el formulario con el tipo
   await expect(page.locator('select[name="status"]')).toHaveValue("completed");
   await expect(page.locator('input[name="focus_lines"]')).toHaveCount(6);
 });
+
+test("Productos en el celular: deslizar la fila a la izquierda agrega a la selección; el botón «+» hace lo mismo", async ({ page }) => {
+  await page.goto("/productos");
+  // El gesto lo arma la página al terminar de cargar.
+  await page.waitForLoadState("networkidle");
+  const row = page.getByTestId("fila-producto").first();
+  await row.scrollIntoViewIfNeeded();
+  const plus = row.getByTestId("fila-agregar");
+  expect((await plus.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  const swipe = async (distance: number) => {
+    const box = (await row.boundingBox())!;
+    const y = box.y + box.height / 2;
+    const x = box.x + box.width * 0.6;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - distance, y + 2, { steps: 8 });
+    await page.mouse.up();
+  };
+
+  // Deslizar un poco deja «Agregar +1» a la vista, sin entrar al producto.
+  await swipe(110);
+  await expect(row).toHaveAttribute("data-abierta");
+  await expect(page).toHaveURL(/\/productos(\?|$)/);
+  await expect(row.getByTestId("desliza-quitar")).toHaveCount(0);
+  await row.getByTestId("desliza-agregar").click();
+  await expect(plus).toHaveText("×1");
+  await expect(row).not.toHaveAttribute("data-abierta");
+  await expect(page.getByTestId("seleccion-cuenta")).toHaveText("1");
+
+  // Deslizar hasta más de la mitad agrega de una vez.
+  await swipe(240);
+  await expect(plus).toHaveText("×2");
+  await expect(row).not.toHaveAttribute("data-abierta");
+
+  // El botón «+» suma con un toque; ya en la selección, deslizar ofrece también «Quitar».
+  await plus.click();
+  await expect(plus).toHaveText("×3");
+  await swipe(110);
+  await row.getByTestId("desliza-quitar").click();
+  await expect(plus).not.toContainText("×");
+  await expect(page.getByTestId("seleccion-cuenta")).toHaveCount(0);
+
+  // Un toque normal sigue abriendo el producto.
+  await row.locator(".fila-enlace").click({ position: { x: 10, y: 5 } });
+  await expect(page).toHaveURL(/\/productos\/[0-9a-f-]{36}/);
+});

@@ -1,3 +1,5 @@
+import { VisitFocus } from "@/components/goals/VisitFocus";
+import { summarizeVisits, type VisitRow } from "@/lib/goals/visits";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -73,13 +75,15 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
   // Meta del periodo (si el periodo es un mes, un trimestre o un año): la misión de arriba y el aro de cada asesor.
   const goalType: GoalPeriodType | null = period === "this_month" || period === "last_month" ? "month"
     : period === "this_quarter" ? "quarter" : period === "this_year" ? "year" : null;
-  const [{ data: raw, error }, { data: closing }, { data: extraRaw }, { data: funnelsRaw }, { data: goalsRaw }] = await Promise.all([
+  const [{ data: raw, error }, { data: closing }, { data: extraRaw }, { data: funnelsRaw }, { data: goalsRaw }, { data: visitsRaw }] = await Promise.all([
     supabase.rpc("crm_dashboard", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
     closingQuery,
     supabase.rpc("crm_dashboard_extra", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
     supabase.rpc("crm_funnels", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
     goalType ? supabase.rpc("goal_progress", { p_period_type: goalType, p_period_start: from }) : Promise.resolve({ data: [] }),
+    supabase.rpc("visit_focus_summary", { p_from: from, p_to: to, p_owner: owner ?? undefined }),
   ]);
+  const visits = summarizeVisits((visitsRaw ?? []) as VisitRow[]);
   const num = (v: number | null | undefined) => (v === null || v === undefined ? null : Number(v));
   const goals = ((goalsRaw ?? []) as GoalRow[]).map((g) => ({ ...g, target: Number(g.target), actual: Number(g.actual), target_cop: num(g.target_cop), actual_cop: num(g.actual_cop), budget_rate: num(g.budget_rate) }));
   const goalMetric = pickGoalMetric(goals);
@@ -146,6 +150,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
       </Suspense>
 
       <p className="sala-mono sala-crm pt-2"><Tr>Gestión comercial · CRM</Tr></p>
+
+      {/* Trabajo en campo: visitas hechas contra su meta, por línea de enfoque. Sin visitas ni metas no ocupa espacio. */}
+      {(visits.total.visits > 0 || visits.total.target !== null || visits.lines.some((l) => l.target !== null)) && (
+        <VisitFocus summary={visits} scope={owner ? users.find((u) => u.id === owner)?.full_name : undefined} />
+      )}
 
       <KpiGroup id="seguimiento" title="Seguimiento comercial" className="xl:grid-cols-4">
         <KpiCell label="Nuevas oportunidades" value={formatNumber(n("new_count"))} sub={`${formatCompactCurrency(n("new_amount"))} ${t("creadas en el periodo")}`} />

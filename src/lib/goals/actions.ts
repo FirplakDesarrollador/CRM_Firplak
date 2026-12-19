@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { parseAmount, type FormState } from "@/lib/records/form";
 import { GOAL_COLUMNS, type GoalPeriodType } from "./periods";
+import { FOCUS_LINES } from "@/lib/objects/picklists";
 
 /**
  * Guarda la grilla de metas: `g:<userId|company>:<metric>:<moneda>`; vacío elimina la meta. Con ella va la TRM de
@@ -49,6 +50,38 @@ export async function saveGoals(periodType: GoalPeriodType, start: string, _prev
         : await supabase.from("budget_rates").upsert({ year, rate }, { onConflict: "year" });
       if (error) errors.push(error.message.includes("row-level security") ? "Sin permiso para definir la TRM de presupuesto" : error.message);
     }
+  }
+  revalidatePath("/", "layout");
+  if (errors.length) return { message: [...new Set(errors)].join(" · ") };
+  return { ok: true, message: `${saved} meta(s) guardada(s)` };
+}
+
+/**
+ * Guarda las metas de visitas del mes: `v:<userId>:<n>`, con n = 0 para el total y 1… para cada línea de enfoque,
+ * en el orden de `FOCUS_LINES`. Vacío quita esa meta.
+ */
+export async function saveVisitGoals(month: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const supabase = await createClient();
+  const lines = ["", ...FOCUS_LINES];
+  let saved = 0;
+  const errors: string[] = [];
+  for (const [key, raw] of fd.entries()) {
+    if (!key.startsWith("v:")) continue;
+    const [, userId, index] = key.split(":");
+    const line = lines[Number(index)];
+    if (!userId || line === undefined) continue;
+    const value = String(raw).trim();
+    if (!value) {
+      const { error } = await supabase.from("visit_goals").delete().eq("user_id", userId).eq("month_start", month).eq("focus_line", line);
+      if (error) errors.push(error.message);
+      continue;
+    }
+    const target = parseAmount(value);
+    if (target === null || target < 0 || !Number.isInteger(target)) { errors.push(`Valor no válido: ${value}`); continue; }
+    const { error } = await supabase.from("visit_goals")
+      .upsert({ user_id: userId, month_start: month, focus_line: line, target }, { onConflict: "user_id,month_start,focus_line" });
+    if (error) errors.push(error.message.includes("row-level security") ? "Sin permiso para alguna de las metas" : error.message);
+    else saved += 1;
   }
   revalidatePath("/", "layout");
   if (errors.length) return { message: [...new Set(errors)].join(" · ") };

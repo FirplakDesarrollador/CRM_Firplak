@@ -5073,6 +5073,54 @@ export type Database = {
         Relationships: [
         ]
       }
+      visit_goals: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          focus_line: string
+          id: string
+          month_start: string
+          target: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          focus_line?: string
+          id?: string
+          month_start: string
+          target: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          focus_line?: string
+          id?: string
+          month_start?: string
+          target?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "visit_goals_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "visit_goals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       zone_places: {
         Row: {
           city: string | null
@@ -6876,6 +6924,20 @@ export type Database = {
       visible_price_books: {
         Args: never
         Returns: string[]
+      }
+      visit_focus_summary: {
+        Args: {
+          p_from: string
+          p_to: string
+          p_owner?: string
+        }
+        Returns: {
+          user_id: string
+          user_name: string
+          focus_line: string
+          visits: number
+          target: number
+        }[]
       }
       won_stage_of: {
         Args: {
