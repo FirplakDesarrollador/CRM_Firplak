@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ListTodo, Plus } from "lucide-react";
 import { ActivityViewSwitcher } from "@/components/activities/ViewSwitcher";
 import { ObjectListPage } from "@/components/records/ObjectListPage";
 import { ObjectIcon } from "@/components/ui/icons";
@@ -8,6 +8,7 @@ import { ActivityItem } from "@/components/activities/ActivityItem";
 import { activityDate, getMyOpenActivities, getUpcomingMeetings, type ActivityRow } from "@/components/activities/data";
 import { addDaysISO, todayISO } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { decodeFilters } from "@/lib/records/filters";
 import { requireUser } from "@/lib/session";
 import { getLocale } from "@/lib/i18n/server";
 
@@ -25,9 +26,24 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
   const switcher = <ActivityViewSwitcher active={list ? "lista" : "agenda"} />;
 
   if (list) {
+    // «Pendientes» de un toque: quita las completadas y las canceladas (y se quita tocándolo otra vez).
+    const filters = decodeFilters(typeof sp.f === "string" ? sp.f : "");
+    const isClosed = (f: { field: string; op: string; value?: string }) => f.field === "status" && f.op === "neq" && (f.value === "completed" || f.value === "cancelled");
+    const onlyPending = filters.filter(isClosed).length === 2;
+    const next = onlyPending ? filters.filter((f) => !isClosed(f)) : [...filters.filter((f) => f.field !== "status"), { field: "status", op: "neq" as const, value: "completed" }, { field: "status", op: "neq" as const, value: "cancelled" }];
+    const qs = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" && k !== "f" && k !== "page" ? [[k, v]] : [])));
+    if (next.length) qs.set("f", JSON.stringify(next));
+    const pendingHref = `/actividades?${qs.toString()}`;
     return (
       <ObjectListPage object="activities" user={user} searchParams={sp} newHref="/actividades/nueva" newLabel="Nueva actividad"
-        defaultViewName="Todas las actividades" extraActions={switcher} />
+        defaultViewName="Todas las actividades"
+        extraActions={<>
+          <Link href={pendingHref} aria-pressed={onlyPending} data-testid="solo-pendientes"
+            className={`btn ${onlyPending ? "border-brand bg-brand-soft text-brand" : ""}`} title="Sin las completadas ni las canceladas">
+            <ListTodo size={16} /> <Tr>Pendientes</Tr>
+          </Link>
+          {switcher}
+        </>} />
     );
   }
 
@@ -37,7 +53,11 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
     getUpcomingMeetings(user.id, `${today}T00:00:00-05:00`, `${addDaysISO(today, 14)}T23:59:59-05:00`),
   ]);
   const tasks = open.filter((a) => a.activity_type !== "meeting");
+  // Reuniones que ya pasaron y siguen abiertas: sin esto desaparecían de la agenda y había que buscarlas en la lista.
+  const nowIso = new Date().toISOString();
+  const pastMeetings = open.filter((a) => a.activity_type === "meeting" && a.start_at && new Date(a.start_at).toISOString() < nowIso);
   const groups: { key: string; title: string; tone?: string; items: ActivityRow[] }[] = [
+    { key: "meetings", title: "Reuniones por cerrar", tone: "text-danger", items: pastMeetings },
     { key: "overdue", title: "Vencidas", tone: "text-danger", items: tasks.filter((a) => a.due_date && a.due_date < today) },
     { key: "today", title: "Hoy", items: tasks.filter((a) => a.due_date === today) },
     { key: "week", title: "Próximos 7 días", items: tasks.filter((a) => a.due_date && a.due_date > today && a.due_date <= addDaysISO(today, 7)) },
@@ -67,13 +87,13 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="card">
-          <div className="card-header"><h2 className="card-title"><Tr>Tareas y llamadas pendientes</Tr> <span className="badge">{tasks.length}</span></h2></div>
+          <div className="card-header"><h2 className="card-title"><Tr>Pendientes</Tr> <span className="badge">{tasks.length + pastMeetings.length}</span></h2></div>
           <div className="space-y-4 px-4 pb-4 pt-2">
-            {tasks.length === 0 && <p className="py-8 text-center text-sm text-muted"><Tr>No tienes pendientes. ¡Buen trabajo!</Tr></p>}
+            {tasks.length + pastMeetings.length === 0 && <p className="py-8 text-center text-sm text-muted"><Tr>No tienes pendientes. ¡Buen trabajo!</Tr></p>}
             {groups.filter((g) => g.items.length).map((g) => (
               <div key={g.key}>
                 <h3 className={`text-[0.7rem] font-medium uppercase tracking-[0.18em] ${g.tone ?? "text-muted"}`}>{g.title} · {g.items.length}</h3>
-                <ul className="divide-y divide-[var(--border)]">{g.items.map((a) => <ActivityItem key={a.id} activity={a} />)}</ul>
+                <ul className="divide-y divide-[var(--border)] max-md:-mx-4">{g.items.map((a) => <ActivityItem key={a.id} activity={a} openable />)}</ul>
               </div>
             ))}
           </div>
@@ -87,7 +107,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                 <h3 className={`text-[0.7rem] font-medium uppercase tracking-[0.18em] ${day === today ? "text-brand" : "text-muted"}`}>
                   {day === today ? <><Tr>Hoy</Tr> · </> : ""}{weekdayFmt(locale).format(new Date(`${day}T00:00:00Z`))}
                 </h3>
-                <ul className="divide-y divide-[var(--border)]">{items.map((a) => <ActivityItem key={a.id} activity={a} />)}</ul>
+                <ul className="divide-y divide-[var(--border)] max-md:-mx-4">{items.map((a) => <ActivityItem key={a.id} activity={a} openable />)}</ul>
               </div>
             ))}
             <p className="text-xs text-muted">Hasta el <Fmt date={addDaysISO(today, 14)} />.</p>

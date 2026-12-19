@@ -10,10 +10,10 @@ export function ActivityViewSwitcher({ active }: { active: "agenda" | "calendari
     { key: "lista", href: "/actividades?vista=lista", label: "Lista", Icon: List },
   ] as const;
   return (
-    <div className="segmented">
+    <div className="segmented max-md:w-full" role="group" aria-label="Vista">
       {items.map(({ key, href, label, Icon }) => (
         <Link key={key} href={href} aria-current={active === key ? "page" : undefined}
-          className={`btn btn-sm border-0 ${active === key ? "bg-brand text-[var(--brand-contrast)] hover:bg-brand" : "btn-ghost"}`}>
+          className={`btn btn-sm border-0 max-md:flex-1 ${active === key ? "bg-brand text-[var(--brand-contrast)] hover:bg-brand" : "btn-ghost"}`}>
           <Icon size={14} /> <Tr>{label}</Tr>
         </Link>
       ))}

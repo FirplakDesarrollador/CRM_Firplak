@@ -70,11 +70,11 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true, ope
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           {checkable && canEdit && (
-            <label className="toque fila-toque-sobre mt-1 flex flex-none">
+            <label className="toque fila-toque-sobre mt-1 flex flex-none max-md:mt-0">
             <input
               type="checkbox"
               aria-label={t(done ? "Marcar como pendiente" : "Marcar como completada")}
-              className="h-4 w-4 flex-none accent-[var(--success)]"
+              className="h-4 w-4 flex-none accent-[var(--success)] max-md:h-[1.375rem] max-md:w-[1.375rem]"
               checked={done}
               onChange={(e) => {
                 const next = e.target.checked ? "completed" : "pending";

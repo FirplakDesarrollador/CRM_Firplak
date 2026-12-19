@@ -1126,6 +1126,10 @@ svg.lucide {
     .kanban-etapa { position: relative; z-index: 1; display: block; width: 100%; }
     .kanban-etapa > span { position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); font-size: 0.8rem; color: var(--muted); pointer-events: none; }
     .kanban-etapa > .select-compact { width: 100%; max-width: none; height: 44px; padding: 0 2.1rem 0 3.6rem; border-radius: 13px; font-size: 0.9rem; background-position: right 0.7rem center; background-size: 14px; }
+    /* Control segmentado (De Línea · Sobre Pedido, Agenda · Calendario · Lista): sus opciones llenan el alto del
+       control, que mide lo mismo que los botones vecinos (44 px), en vez de quedar como pastillas pequeñas. */
+    .segmented { align-items: stretch; min-height: 44px; }
+    .segmented > .btn-sm { height: auto; min-height: 38px; padding-inline: 0.8rem; font-size: 0.875rem; border-radius: 12px; }
     .toque,
     .btn-sm { position: relative; }
     .toque::after,

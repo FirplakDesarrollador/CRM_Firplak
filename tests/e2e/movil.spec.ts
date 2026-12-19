@@ -907,3 +907,48 @@ test("Productos en el celular: el panel de precios y el de la selección caben e
   await expect(fila.getByRole("spinbutton")).toHaveValue("2");
   await panel.getByRole("button", { name: "Vaciar" }).click();
 });
+
+test("Actividades en el celular: controles a la medida del dedo, «Pendientes» de un toque y completar desde la ficha", async ({ page }) => {
+  // Agenda · Calendario · Lista: las opciones llenan el control (antes eran pastillas de 30 px con un hueco debajo).
+  await page.goto("/actividades");
+  const vistas = page.getByRole("group", { name: "Vista" });
+  const control = (await vistas.boundingBox())!;
+  const opcion = (await vistas.getByRole("link", { name: "Agenda" }).boundingBox())!;
+  expect(control.height).toBeGreaterThanOrEqual(44);
+  expect(control.height - opcion.height).toBeLessThanOrEqual(6);
+
+  // Lista: «Pendientes» quita completadas y canceladas, y se quita tocándolo otra vez.
+  await page.goto("/actividades?vista=lista");
+  await expect(page.getByText("Completada").first()).toBeVisible();
+  await page.getByTestId("solo-pendientes").click();
+  await expect(page).toHaveURL(/status/);
+  await expect(page.getByTestId("solo-pendientes")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/^Completada/)).toHaveCount(0);
+  await page.getByTestId("solo-pendientes").click();
+  await expect(page).not.toHaveURL(/status/);
+
+  // Agenda: tocar la fila abre la ficha y ahí se completa de un toque, sin pasar por «Editar».
+  await page.goto("/actividades");
+  const fila = page.getByRole("listitem").filter({ hasText: "Llevar muestra física al hotel" }).first();
+  await fila.scrollIntoViewIfNeeded();
+  const caja = (await fila.boundingBox())!;
+  await fila.click({ position: { x: caja.width / 2, y: 46 } });
+  await expect(page).toHaveURL(/\/actividades\/[0-9a-f-]{36}/);
+  await page.getByTestId("actividad-estado").filter({ hasText: "Marcar completada" }).first().click();
+  await expect(page.getByText("Completada").first()).toBeVisible();
+  // Y se puede reabrir (queda en «Más» en el celular).
+  await page.locator(".acciones-mas").click();
+  await page.getByTestId("actividad-estado").filter({ hasText: "Reabrir" }).click();
+  await expect(page.getByTestId("actividad-estado").filter({ hasText: "Marcar completada" }).first()).toBeVisible();
+});
+
+test("Productos en el celular: De Línea · Sobre Pedido llena su control", async ({ page }) => {
+  await page.goto("/productos");
+  const grupo = page.getByRole("group", { name: "Tipo TOC" });
+  await grupo.getByRole("link", { name: "De Línea" }).click();
+  await expect(page).toHaveURL(/toc_type/);
+  const control = (await grupo.boundingBox())!;
+  const opcion = (await grupo.getByRole("link", { name: "De Línea" }).boundingBox())!;
+  expect(control.height).toBeGreaterThanOrEqual(44);
+  expect(control.height - opcion.height).toBeLessThanOrEqual(6);
+});
