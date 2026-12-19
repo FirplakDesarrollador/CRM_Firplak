@@ -201,7 +201,7 @@ begin
     ('task', 'Enviar cotización ajustada Torre 3', 'Incluir descuento por volumen del 4 %.', 'pending', 'high', 1, null, null, null, null, 'Constructora Altos del Valle S.A.S.', 'Altos del Valle · Torre 3 muebles de baño'),
     ('meeting', 'Reunión de cierre Torre 3', 'Con gerencia y compras.', 'pending', 'high', null, 50, 60, 'Oficinas Altos del Valle', null, 'Constructora Altos del Valle S.A.S.', 'Altos del Valle · Torre 3 muebles de baño'),
     ('call', 'Seguimiento cotización cocinas', null, 'completed', 'normal', -2, null, 12, null, 'Interesado, pide nueva visita', 'Constructora Altos del Valle S.A.S.', 'Altos del Valle · Etapa 2 cocinas'),
-    ('task', 'Preparar fichas técnicas Punta Arena', null, 'in_progress', 'normal', 3, null, null, null, null, 'Inmobiliaria Brisas del Caribe', 'Brisas del Caribe · Condominio Punta Arena'),
+    ('task', 'Preparar fichas técnicas Punta Arena', null, 'pending', 'normal', 3, null, null, null, null, 'Inmobiliaria Brisas del Caribe', 'Brisas del Caribe · Condominio Punta Arena'),
     ('meeting', 'Visita técnica obra Manzanillo', 'Levantamiento de medidas de baños tipo.', 'pending', 'normal', null, 120, 120, 'Obra Punta Arena, Cartagena', null, 'Inmobiliaria Brisas del Caribe', 'Brisas del Caribe · Condominio Punta Arena'),
     ('task', 'Llevar muestra física al hotel', null, 'pending', 'high', -1, null, null, null, null, 'Hotel Mirador de la Bahía', 'Mirador de la Bahía · Remodelación 180 hab.'),
     ('call', 'Llamada con gerente de mantenimiento', null, 'completed', 'normal', -4, null, 20, null, 'Confirma presupuesto aprobado', 'Hotel Mirador de la Bahía', 'Mirador de la Bahía · Remodelación 180 hab.'),

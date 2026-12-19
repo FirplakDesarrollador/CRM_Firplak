@@ -63,7 +63,7 @@ export const SECTIONS_EN: Record<string, string> = {
 
 export const OPTION_LABELS_EN: Record<string, string> = {
   task: "Task", call: "Call", meeting: "Meeting", visit: "Visit", email: "Email", note: "Note",
-  pending: "Pending", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled",
+  pending: "Pending", completed: "Completed", cancelled: "Cancelled",
   high: "High", normal: "Normal", low: "Low",
   pipeline: "Pipeline", best_case: "Best case", commit: "Commit", closed: "Closed", omitted: "Omitted",
 };

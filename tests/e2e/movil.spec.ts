@@ -996,8 +996,19 @@ test("Visita desde el botón «+» en el celular: abre el formulario con el tipo
   await expect(page).toHaveURL(/\/actividades\/nueva\?tipo=visit/);
   await expect(page.locator('input[name="subject"]')).toHaveValue("Visita");
   await expect(page.locator('select[name="activity_type"]')).toHaveValue("visit");
-  await expect(page.locator('select[name="status"]')).toHaveValue("completed");
   await expect(page.locator('input[name="focus_lines"]')).toHaveCount(6);
+  // Una visita siempre queda completada: no se pregunta el estado ni lo que no aplica (prioridad, horario, llamada).
+  for (const name of ["status", "priority", "start_at", "end_at", "call_result", "duration_minutes"]) {
+    await expect(page.locator(`[name="${name}"]`)).toHaveCount(0);
+  }
+  // Con otro tipo vuelven, y «En curso» ya no existe; al volver a Visita se esconden otra vez.
+  await page.locator('select[name="activity_type"]').selectOption("meeting");
+  await expect(page.locator('select[name="status"] option:not([value=""])')).toHaveText(["Pendiente", "Completada", "Cancelada"]);
+  await page.locator('select[name="activity_type"]').selectOption("visit");
+  await expect(page.locator('select[name="status"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Guardar actividad" }).click();
+  await expect(page).toHaveURL(/\/actividades\/[0-9a-f-]{36}/);
+  await expect(page.getByText("Completada").first()).toBeVisible();
 });
 
 test("Productos en el celular: deslizar la fila a la izquierda agrega a la selección; el botón «+» hace lo mismo", async ({ page }) => {

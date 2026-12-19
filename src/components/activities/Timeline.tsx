@@ -7,7 +7,7 @@ import { Tr } from "@/components/ui/Tr";
 /** Línea de tiempo: primero lo pendiente (vencido, próximo) y luego el historial. */
 export function Timeline({ activities, showRelated = false }: { activities: ActivityRow[]; showRelated?: boolean }) {
   const today = todayISO();
-  const open = activities.filter((a) => ["pending", "in_progress"].includes(a.status) && ["task", "call", "meeting"].includes(a.activity_type));
+  const open = activities.filter((a) => a.status === "pending" && ["task", "call", "meeting"].includes(a.activity_type));
   const past = activities.filter((a) => !open.includes(a));
   open.sort((a, b) => activityDate(a).localeCompare(activityDate(b)));
   past.sort((a, b) => activityDate(b).localeCompare(activityDate(a)));

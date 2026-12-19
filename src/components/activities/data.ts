@@ -47,7 +47,7 @@ export async function getMyOpenActivities(userId: string, opts: { until?: string
     .from("activities")
     .select(SELECT)
     .eq("owner_id", userId)
-    .in("status", ["pending", "in_progress"])
+    .eq("status", "pending")
     .in("activity_type", ["task", "call", "meeting"])
     .order("due_date", { ascending: true, nullsFirst: false })
     .order("start_at", { ascending: true, nullsFirst: false })

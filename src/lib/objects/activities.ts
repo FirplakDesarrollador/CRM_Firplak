@@ -1,6 +1,9 @@
 import type { ObjectDef } from "./types";
 import { ACTIVITY_STATUSES, ACTIVITY_TYPES, CALL_RESULTS, FOCUS_LINES, PRIORITIES } from "./picklists";
 
+/** Lo que no aplica a una visita ya hecha: no tiene estado que elegir, prioridad, horario ni datos de llamada. */
+const NOT_FOR_VISIT = { formHiddenFor: { field: "activity_type", values: ["visit"] } };
+
 export const activities: ObjectDef = {
   key: "activities",
   table: "activities",
@@ -37,16 +40,16 @@ export const activities: ObjectDef = {
     },
     {
       name: "status", label: "Estado", type: "select", required: true,
-      options: Object.keys(ACTIVITY_STATUSES), optionLabels: ACTIVITY_STATUSES, section: "info",
+      options: Object.keys(ACTIVITY_STATUSES), optionLabels: ACTIVITY_STATUSES, section: "info", ...NOT_FOR_VISIT,
     },
-    { name: "priority", label: "Prioridad", type: "select", options: Object.keys(PRIORITIES), optionLabels: PRIORITIES, section: "info" },
-    { name: "due_date", label: "Fecha límite", type: "date", section: "info" },
-    { name: "start_at", label: "Inicio", type: "datetime", section: "info" },
-    { name: "end_at", label: "Fin", type: "datetime", section: "info" },
+    { name: "priority", label: "Prioridad", type: "select", options: Object.keys(PRIORITIES), optionLabels: PRIORITIES, section: "info", ...NOT_FOR_VISIT },
+    { name: "due_date", label: "Fecha", type: "date", help: "Fecha límite de la tarea, o el día de la llamada o de la visita.", section: "info" },
+    { name: "start_at", label: "Inicio", type: "datetime", section: "info", ...NOT_FOR_VISIT },
+    { name: "end_at", label: "Fin", type: "datetime", section: "info", ...NOT_FOR_VISIT },
     { name: "location", label: "Lugar", type: "text", section: "info" },
     { name: "focus_lines", label: "Enfoque", type: "multiselect", options: FOCUS_LINES, help: "Para visitas y reuniones: en qué líneas se centró.", section: "info" },
-    { name: "call_result", label: "Resultado de la llamada", type: "select", options: CALL_RESULTS, section: "info" },
-    { name: "duration_minutes", label: "Duración (min)", type: "number", section: "info" },
+    { name: "call_result", label: "Resultado de la llamada", type: "select", options: CALL_RESULTS, section: "info", ...NOT_FOR_VISIT },
+    { name: "duration_minutes", label: "Duración (min)", type: "number", section: "info", ...NOT_FOR_VISIT },
     { name: "owner_id", label: "Asignada a", type: "user", relation: "owner", section: "info" },
     { name: "account_id", label: "Cuenta", type: "lookup", lookup: "accounts", relation: "account", section: "related" },
     { name: "contact_id", label: "Contacto", type: "lookup", lookup: "contacts", relation: "contact", section: "related" },

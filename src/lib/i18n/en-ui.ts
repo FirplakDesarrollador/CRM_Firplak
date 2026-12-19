@@ -1354,6 +1354,7 @@ export const UI_EN: Record<string, string> = {
   "Las metas de visitas se definen mes a mes: cambia a la vista «Mes». El trimestre y el año suman las de sus meses.": "Visit goals are set month by month: switch to the Month view. Quarter and year add up their months.",
   "Visitas del mes por asesor: el total y, si quieres, cuántas de ellas enfocadas en cada línea. Deja un campo vacío para quitar esa meta. La meta del equipo es la suma de la de sus asesores.": "Monthly visits per rep: the total and, optionally, how many focused on each line. Leave a field empty to remove that goal. The team goal is the sum of its reps.",
   "Guardar metas de visitas": "Save visit goals",
+  "Fecha límite de la tarea, o el día de la llamada o de la visita.": "Task due date, or the day of the call or visit.",
   "Con disponible": "In stock",
   "Sin precio": "No price",
   "Precio": "Price",

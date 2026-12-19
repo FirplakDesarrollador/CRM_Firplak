@@ -108,6 +108,19 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
     form.addEventListener("change", onFlag);
     return () => form.removeEventListener("change", onFlag);
   }, [fields]);
+  // Listas que esconden otros campos (`formHiddenFor`): lo elegido en pantalla; sin tocarlas, vale lo guardado.
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const form = formRef.current;
+    const names = new Set(fields.flatMap((f) => (f.formHiddenFor ? [f.formHiddenFor.field] : [])));
+    if (!form || !names.size) return;
+    const onPick = (e: Event) => {
+      const el = e.target as HTMLSelectElement | null;
+      if (el?.tagName === "SELECT" && names.has(el.name)) setPicks((prev) => ({ ...prev, [el.name]: el.value }));
+    };
+    form.addEventListener("change", onPick);
+    return () => form.removeEventListener("change", onPick);
+  }, [fields]);
   const custom = (record?.custom_fields ?? {}) as Record<string, unknown>;
   // Valor actual de un campo (el devuelto tras un error de validación, o el del borrador, manda sobre el guardado).
   const currentValue = (name: string) => {
@@ -176,7 +189,8 @@ export function RecordForm({ def, fields, record, ctx, action, cancelHref, retur
     return next;
   });
   const visible = (f: FieldDef) => (!f.formCurrency || f.formCurrency === currency) && (!f.formChannel || f.formChannel === channel)
-    && (!f.formWhen || (flags[f.formWhen] ?? ["true", "on"].includes(currentValue(f.formWhen))));
+    && (!f.formWhen || (flags[f.formWhen] ?? ["true", "on"].includes(currentValue(f.formWhen))))
+    && !(f.formHiddenFor && f.formHiddenFor.values.includes(picks[f.formHiddenFor.field] ?? currentValue(f.formHiddenFor.field)));
   const filled = (f: FieldDef) => !["", "false"].includes(currentValue(f.name));
 
   const drop = () => {

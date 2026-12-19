@@ -70,6 +70,8 @@ export function parseRecordForm(def: ObjectDef, formData: FormData, existingCust
   for (const field of editableFields(def)) {
     // Un campo que viene de la cuenta lo calcula la base; solo se guarda lo escrito a mano (con su casilla).
     if (field.derived && !(field.manualFlag && ["on", "true"].includes(String(formData.get(field.manualFlag) ?? "")))) continue;
+    // Un campo que no aplica a lo elegido en otra lista (el estado de una visita) no se muestra ni se guarda.
+    if (field.formHiddenFor && field.formHiddenFor.values.includes(String(formData.get(field.formHiddenFor.field) ?? ""))) continue;
     const raw = formData.getAll(field.name).map((v) => String(v).trim());
     echo[field.name] = raw.join("|");
     const value = convert(field, raw, errors);

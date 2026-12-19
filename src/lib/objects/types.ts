@@ -93,6 +93,11 @@ export type FieldDef = {
   accountPicker?: "deliveryPoints";
   /** En el formulario, solo aparece con esa casilla del mismo formulario marcada (p. ej. los datos del cliente final). */
   formWhen?: string;
+  /**
+   * En el formulario, no aparece (ni se guarda) cuando esa lista del mismo formulario tiene uno de esos valores:
+   * p. ej. el estado de una «Visita», que siempre queda completada.
+   */
+  formHiddenFor?: { field: string; values: string[] };
 };
 
 export type ObjectDef = {

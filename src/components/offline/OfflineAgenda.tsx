@@ -38,7 +38,7 @@ export function agendaGroups(activities: OfflineActivity[], today = todayISO()):
   for (const a of activities) {
     const day = dayOf(a);
     // Lo que se acaba de completar aquí sigue a la vista mientras no se envíe, para poder deshacerlo.
-    const open = a.status === "pending" || a.status === "in_progress" || (a.local_change !== undefined && a.local_change !== "sent");
+    const open = a.status === "pending" || (a.local_change !== undefined && a.local_change !== "sent");
     if (!day) {
       if (open) undated.push(a);
     } else if (day < today) {

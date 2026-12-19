@@ -63,7 +63,6 @@ export const ACTIVITY_TYPES: Record<string, string> = {
 export const FOCUS_LINES = ["Baños", "Cocinas", "Labores", "Hidromasajes", "Grifería", "Carpintería de Obra"];
 export const ACTIVITY_STATUSES: Record<string, string> = {
   pending: "Pendiente",
-  in_progress: "En curso",
   completed: "Completada",
   cancelled: "Cancelada",
 };

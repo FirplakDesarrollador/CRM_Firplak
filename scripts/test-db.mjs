@@ -4697,4 +4697,18 @@ await check('metas de visitas: el gerente define las de su equipo, nadie la prop
   await q(`update profiles set manager_id = $2 where id = $1`, [rep.id, antes.manager_id]);
 });
 
+await check('estados de actividad: no existe «En curso» y la visita queda completada llegue lo que llegue, también al editarla', async () => {
+  await as(rep, async () => {
+    await assert.rejects(q(`insert into activities (activity_type, subject, status) values ('task', 'Tarea en curso', 'in_progress')`), /activities_status_check/);
+    const [v] = await q(`insert into activities (activity_type, subject, status) values ('visit', 'Visita cancelada', 'cancelled') returning id, status, completed_at is not null hecho`);
+    assert.deepEqual([v.status, v.hecho], ['completed', true]);
+    const [e] = await q(`update activities set status = 'pending', due_date = null where id = $1 returning status, due_date is not null con_fecha`, [v.id]);
+    assert.deepEqual([e.status, e.con_fecha], ['completed', true]);
+    // Las demás siguen con sus tres estados.
+    const [m] = await q(`insert into activities (activity_type, subject, status) values ('meeting', 'Reunión cancelada', 'cancelled') returning id, status`);
+    assert.equal(m.status, 'cancelled');
+    await q(`delete from activities where id in ($1, $2)`, [v.id, m.id]);
+  });
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);
