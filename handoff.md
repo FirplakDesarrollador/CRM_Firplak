@@ -241,6 +241,8 @@ Fases 1 a 26 (ver la tabla de módulos del README) más los ajustes de noviembre
 
 ## 6. Pendientes
 
+- **Ubicación del celular en la «Visita» (aplazado por Luis, 2026-12-18):** Luis decidió que todavía no es necesario guardar la ubicación al registrar una visita; pidió retomarlo hacia marzo de 2027. Hasta entonces la visita no se puede comprobar, y las metas de visitas por línea dependen de lo que marque el asesor. No construir sin su visto bueno.
+
 ### Velocidad y navegación (2026-12-16)
 - **Guardar el resultado del pronóstico (`forecast_real_bundle`): descartado por Luis el 2026-12-16** («no lo veo necesario, veo más grande el riesgo»). Tarda ≈ 1 s y no se guarda nunca, pero no bloquea Inicio (llega aparte) y siempre muestra el dato fresco. No volver a proponerlo salvo que Luis lo pida.
 - Sin causa identificada: episodio del 2026-12-16 a las 7:00 a. m. con consultas triviales de 2 a 8 s. Sin medir: el tramo entre el celular y el servidor.
