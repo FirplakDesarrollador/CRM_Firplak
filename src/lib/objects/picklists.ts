@@ -55,9 +55,12 @@ export const ACTIVITY_TYPES: Record<string, string> = {
   task: "Tarea",
   call: "Llamada",
   meeting: "Reunión",
+  visit: "Visita",
   email: "Correo",
   note: "Nota",
 };
+/** En qué líneas se enfocó una visita o una reunión (opcional). La lista también vive en la restricción de la base. */
+export const FOCUS_LINES = ["Baños", "Cocinas", "Labores", "Hidromasajes", "Grifería", "Carpintería de Obra"];
 export const ACTIVITY_STATUSES: Record<string, string> = {
   pending: "Pendiente",
   in_progress: "En curso",

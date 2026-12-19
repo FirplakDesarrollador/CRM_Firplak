@@ -4,6 +4,7 @@ import { syncActivityToMicrosoft } from "@/lib/ms365/sync";
 import type { CurrentUser } from "@/lib/session";
 import { parseAmount, type FormState } from "./form";
 import { friendlyError } from "./persist";
+import { FOCUS_LINES } from "@/lib/objects/picklists";
 
 export type ActivityResult = { ok: true; id: string } | { ok: false; state: FormState };
 
@@ -14,7 +15,8 @@ export type ActivityResult = { ok: true; id: string } | { ok: false; state: Form
  */
 export async function insertActivity(formData: FormData, user: CurrentUser, id?: string): Promise<ActivityResult> {
   const type = String(formData.get("activity_type") ?? "task");
-  const subject = String(formData.get("subject") ?? "").trim();
+  // La visita se registra en la calle: sin asunto escrito queda como «Visita».
+  const subject = String(formData.get("subject") ?? "").trim() || (type === "visit" ? "Visita" : "");
   if (!subject) return { ok: false, state: { errors: { subject: "Escribe un asunto" } } };
 
   const get = (k: string) => {
@@ -42,6 +44,10 @@ export async function insertActivity(formData: FormData, user: CurrentUser, id?:
     end_at: endIso,
     location: get("location"),
     call_result: get("call_result"),
+    // Enfoque por línea, solo en visita y reunión. Sin señal viaja en un solo valor separado por «|».
+    focus_lines: type === "visit" || type === "meeting"
+      ? [...new Set(formData.getAll("focus_lines").flatMap((value) => String(value).split("|")).filter((line) => FOCUS_LINES.includes(line)))]
+      : [],
     duration_minutes: duration,
     account_id: get("account_id"),
     contact_id: get("contact_id"),

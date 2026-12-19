@@ -52,6 +52,7 @@ export const TYPE_TONE: Record<string, string> = {
   task: "bg-info-soft text-info",
   call: "bg-success-soft text-success",
   meeting: "bg-accent-soft text-accent",
+  visit: "bg-warning-soft text-warning",
   email: "bg-brand-soft text-brand",
   note: "bg-surface-3 text-ink-2",
 };

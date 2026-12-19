@@ -1827,6 +1827,16 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .fila-toque-enlace::after { content: ""; position: absolute; inset: 0; }
   .fila-toque-sobre { position: relative; z-index: 1; }
 }
+/* Enfoque de visita o reunión: casillas con forma de pastilla. La marcada se llena con el color de marca. */
+.enfoque-opcion { display: inline-flex; cursor: pointer; }
+.enfoque-opcion > span {
+  display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.85rem;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; font-size: 0.875rem; font-weight: 500;
+  background: var(--control-bg); transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.enfoque-opcion > input:checked + span { background: var(--brand); border-color: var(--brand); color: var(--brand-contrast); }
+.enfoque-opcion > input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 767.98px) { .enfoque-opcion > span { min-height: 2.75rem; padding: 0 1rem; } }
 .fila-sub { margin-top: 0.15rem; font-size: 0.82rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .fila-lado { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 0.3rem; max-width: 45%; }
 .fila-monto { font-size: 0.9rem; font-weight: 600; }

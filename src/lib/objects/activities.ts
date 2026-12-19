@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { ACTIVITY_STATUSES, ACTIVITY_TYPES, CALL_RESULTS, PRIORITIES } from "./picklists";
+import { ACTIVITY_STATUSES, ACTIVITY_TYPES, CALL_RESULTS, FOCUS_LINES, PRIORITIES } from "./picklists";
 
 export const activities: ObjectDef = {
   key: "activities",
@@ -44,6 +44,7 @@ export const activities: ObjectDef = {
     { name: "start_at", label: "Inicio", type: "datetime", section: "info" },
     { name: "end_at", label: "Fin", type: "datetime", section: "info" },
     { name: "location", label: "Lugar", type: "text", section: "info" },
+    { name: "focus_lines", label: "Enfoque", type: "multiselect", options: FOCUS_LINES, help: "Para visitas y reuniones: en qué líneas se centró.", section: "info" },
     { name: "call_result", label: "Resultado de la llamada", type: "select", options: CALL_RESULTS, section: "info" },
     { name: "duration_minutes", label: "Duración (min)", type: "number", section: "info" },
     { name: "owner_id", label: "Asignada a", type: "user", relation: "owner", section: "info" },

@@ -124,7 +124,8 @@ export function applyFilter<T>(query: T, def: ObjectDef, filter: Filter, userId:
     case "neq":
       return q.or(`${col}.neq.${sanitize(v)},${col}.is.null`) as unknown as T;
     case "contains":
-      if (field.type === "multiselect") return q.filter(`custom_fields->${field.name.slice(3)}`, "cs", JSON.stringify([v])) as unknown as T;
+      // Selección múltiple: campo personalizado (en `custom_fields`) o columna propia de tipo arreglo (enfoque).
+      if (field.type === "multiselect") return (field.name.startsWith("cf_") ? q.filter(`custom_fields->${field.name.slice(3)}`, "cs", JSON.stringify([v])) : q.filter(col, "cs", `{"${sanitize(v)}"}`)) as unknown as T;
       return q.ilike(col, `%${sanitize(v)}%`) as unknown as T;
     case "starts":
       return q.ilike(col, `${sanitize(v)}%`) as unknown as T;

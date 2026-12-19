@@ -4651,4 +4651,23 @@ await check('listas de precios por canal: un asesor solo lee las de los canales 
   await q(`delete from price_books where name like 'Prueba Canal %'`);
 });
 
+await check('visita: nace completada y con fecha de hoy, hereda la cuenta de la oportunidad y guarda el enfoque por línea', async () => {
+  await as(rep, async () => {
+    const [v] = await q(`insert into activities (activity_type, subject, opportunity_id, focus_lines) values ('visit', 'Visita', $1, $2)
+      returning id, status, completed_at is not null hecho, due_date = (now() at time zone 'America/Bogota')::date hoy, account_id, focus_lines`, [repOpp.id, ['Baños', 'Cocinas']]);
+    assert.equal(v.status, 'completed');
+    assert.equal(v.hecho, true);
+    assert.equal(v.hoy, true);
+    assert.ok(v.account_id);
+    assert.deepEqual(v.focus_lines, ['Baños', 'Cocinas']);
+    // El enfoque es opcional, y solo admite las líneas de la lista.
+    const [m] = await q(`insert into activities (activity_type, subject) values ('meeting', 'Reunión sin enfoque') returning id, focus_lines, status`);
+    assert.deepEqual(m.focus_lines, []);
+    assert.equal(m.status, 'pending');
+    await assert.rejects(q(`insert into activities (activity_type, subject, focus_lines) values ('visit', 'Mala', $1)`, [['Jardinería']]), /activities_focus_lines_check/);
+    await assert.rejects(q(`insert into activities (activity_type, subject) values ('paseo', 'Tipo inexistente')`), /activities_activity_type_check/);
+    await q(`delete from activities where id in ($1, $2)`, [v.id, m.id]);
+  });
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

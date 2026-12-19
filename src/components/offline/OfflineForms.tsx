@@ -1,5 +1,6 @@
 "use client";
 
+import { FocusPicker } from "@/components/activities/FocusPicker";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
@@ -12,6 +13,7 @@ import { addOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
 import type { OfflineAccount, OfflineOptions, OutboxItem } from "@/lib/offline/types";
 import { BarTitle } from "./parts";
 import { closeForm, go } from "./route";
+import { todayISO } from "@/lib/format";
 import { showNotice } from "./useOutbox";
 
 // Formularios para crear sin señal. Lo que se guarda queda en la bandeja de salida del dispositivo con el mismo
@@ -212,14 +214,15 @@ export function OfflineClientForm({ userId, options, editing }: { userId: string
 const TABS = [
   { key: "task", label: "Tarea", placeholder: "Ej. Enviar cotización ajustada" },
   { key: "call", label: "Llamada", placeholder: "Ej. Seguimiento a la propuesta" },
-  { key: "meeting", label: "Reunión", placeholder: "Ej. Visita técnica a la obra" },
+  { key: "meeting", label: "Reunión", placeholder: "Ej. Reunión de avance con el cliente" },
+  { key: "visit", label: "Visita", placeholder: "Visita" },
   { key: "email", label: "Correo", placeholder: "Ej. Envío de catálogo de muebles de baño" },
   { key: "note", label: "Nota", placeholder: "Ej. Preferencias del cliente" },
 ] as const;
 
 type Tab = (typeof TABS)[number]["key"];
 
-const ACTIVITY_FIELDS = ["subject", "account_id", "start_at", "duration_minutes", "location", "call_result", "due_date", "priority", "description"];
+const ACTIVITY_FIELDS = ["subject", "account_id", "start_at", "duration_minutes", "location", "call_result", "due_date", "priority", "description", "focus_lines"];
 
 export function OfflineActivityForm({ userId, accounts, outbox, editing, client }: {
   userId: string;
@@ -245,6 +248,11 @@ export function OfflineActivityForm({ userId, accounts, outbox, editing, client 
     event.preventDefault();
     const form = event.currentTarget;
     const values = read(form);
+    // Varias casillas con el mismo nombre: viajan en un solo valor separado por «|».
+    const focus = new FormData(form).getAll("focus_lines").map(String).filter(Boolean);
+    if (focus.length) values.focus_lines = focus.join("|");
+    else delete values.focus_lines;
+    if (tab === "visit" && !values.subject) values.subject = "Visita";
     const found: Errors = {};
     if (!values.subject) found.subject = "Escribe un asunto";
     setErrors(found);
@@ -275,13 +283,13 @@ export function OfflineActivityForm({ userId, accounts, outbox, editing, client 
       title={t(editing ? "Corregir actividad" : "Registrar actividad")}
       help={t("Queda guardada en este dispositivo y se envía al CRM cuando haya conexión.")}
     >
-      {/* Los cinco tipos siempre a la vista, como en el CRM: ícono sobre la etiqueta. */}
-      <div role="tablist" aria-label={t("Tipo de actividad")} className="grid grid-cols-5 gap-1 border-b border-line pb-2">
+      {/* Los seis tipos siempre a la vista, como en el CRM: ícono sobre la etiqueta. */}
+      <div role="tablist" aria-label={t("Tipo de actividad")} className="grid grid-cols-6 gap-0.5 sm:gap-1 border-b border-line pb-2">
         {TABS.map((item) => {
           const Icon = ACTIVITY_ICONS[item.key];
           return (
             <button key={item.key} type="button" role="tab" aria-selected={tab === item.key}
-              className="tab m-0 min-h-11 flex-col justify-center gap-0.5 px-1 py-1.5 text-xs" onClick={() => setTab(item.key)}>
+              className="tab m-0 min-h-11 flex-col justify-center gap-0.5 px-0.5 py-1.5 text-[0.7rem] sm:px-1 sm:text-xs" onClick={() => setTab(item.key)}>
               <Icon size={15} aria-hidden="true" /> {t(item.label)}
             </button>
           );
@@ -291,7 +299,7 @@ export function OfflineActivityForm({ userId, accounts, outbox, editing, client 
         <input type="hidden" name="activity_type" value={tab} />
         <Rejection item={editing} others={rejected.others} />
         {failed && <Alert tone="error">{t("No se pudo guardar en este dispositivo. Revisa que el navegador tenga espacio y vuelve a intentar.")}</Alert>}
-        <Field id="sa-subject" label={t("Asunto")} error={errors.subject} required>
+        <Field id="sa-subject" label={t("Asunto")} error={errors.subject} required={tab !== "visit"}>
           <input id="sa-subject" name="subject" className="input" defaultValue={v("subject")} placeholder={t(current.placeholder)} autoComplete="off" maxLength={200} {...invalid("sa-subject", errors.subject)} />
         </Field>
         <Field id="sa-account" label={t("Cliente")} error={errors.account_id}>
@@ -340,15 +348,28 @@ export function OfflineActivityForm({ userId, accounts, outbox, editing, client 
             </Field>
           </div>
         )}
-        <Field id="sa-desc" label={t(tab === "note" ? "Nota" : "Descripción")} error={errors.description}>
-          <textarea id="sa-desc" name="description" className="textarea" defaultValue={v("description")} rows={tab === "note" || tab === "email" ? 4 : 2} />
+        {tab === "visit" && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="sa-visit-date" label={t("Fecha de la visita")} error={errors.due_date}>
+              <input id="sa-visit-date" name="due_date" type="date" className="input" defaultValue={v("due_date", todayISO())} max={todayISO()} />
+            </Field>
+            <Field id="sa-visit-place" label={t("Lugar")} error={errors.location}>
+              <input id="sa-visit-place" name="location" className="input" defaultValue={v("location")} placeholder={t("Oficina, obra, sala de ventas…")} autoComplete="off" />
+            </Field>
+          </div>
+        )}
+        {(tab === "visit" || tab === "meeting") && <FocusPicker selected={v("focus_lines").split("|").filter(Boolean)} />}
+        <Field id="sa-desc" label={t(tab === "note" ? "Nota" : tab === "visit" ? "Observaciones" : "Descripción")} error={errors.description}>
+          <textarea id="sa-desc" name="description" className="textarea" defaultValue={v("description")} rows={tab === "note" || tab === "email" || tab === "visit" ? 4 : 2}
+            placeholder={tab === "visit" ? t("Qué se habló, qué quedó pendiente, quién atendió…") : undefined} />
         </Field>
+        {tab === "visit" && <p className="help md:hidden">{t("Para dictar, toca el micrófono del teclado.")}</p>}
         {tab === "call" && (
           <label className="flex min-h-9 items-center gap-2 text-sm font-medium">
             <input type="checkbox" name="completed" defaultChecked={!editing || editing.values.completed === "on"} className="h-4 w-4 accent-[var(--brand)]" /> {t("Ya realizada")}
           </label>
         )}
-        <Actions saving={saving} label={t(tab === "note" ? "Guardar nota" : tab === "email" ? "Registrar correo" : "Guardar")} />
+        <Actions saving={saving} label={t(tab === "note" ? "Guardar nota" : tab === "email" ? "Registrar correo" : tab === "visit" ? "Registrar visita" : "Guardar")} />
       </form>
     </Shell>
   );

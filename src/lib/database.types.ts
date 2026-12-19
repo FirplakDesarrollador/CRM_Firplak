@@ -324,6 +324,7 @@ export type Database = {
           email_provider_id: string | null
           email_to: string | null
           end_at: string | null
+          focus_lines: string[]
           id: string
           is_demo: boolean
           lead_id: string | null
@@ -354,6 +355,7 @@ export type Database = {
           email_provider_id?: string | null
           email_to?: string | null
           end_at?: string | null
+          focus_lines?: string[]
           id?: string
           is_demo?: boolean
           lead_id?: string | null
@@ -384,6 +386,7 @@ export type Database = {
           email_provider_id?: string | null
           email_to?: string | null
           end_at?: string | null
+          focus_lines?: string[]
           id?: string
           is_demo?: boolean
           lead_id?: string | null

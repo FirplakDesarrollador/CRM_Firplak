@@ -22,6 +22,7 @@ const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July
 const WEEKDAYS_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const TONE: Record<string, string> = {
   meeting: "bg-[var(--navy-700)] text-[var(--cream-50)]",
+  visit: "bg-warning-soft text-warning",
   call: "bg-success-soft text-success",
   task: "bg-info-soft text-info",
   email: "bg-brand-soft text-brand",

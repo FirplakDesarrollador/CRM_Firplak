@@ -12,10 +12,13 @@ import { useFormDraft } from "@/components/records/useFormDraft";
 
 import { Tr } from "@/components/ui/Tr";
 import { AmountInput } from "@/components/ui/AmountInput";
+import { FocusPicker } from "./FocusPicker";
+import { todayISO } from "@/lib/format";
 const TABS = [
   { key: "task", label: "Tarea" },
   { key: "call", label: "Llamada" },
   { key: "meeting", label: "Reunión" },
+  { key: "visit", label: "Visita" },
   { key: "email", label: "Correo" },
   { key: "note", label: "Nota" },
 ] as const;
@@ -23,7 +26,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["key"];
 
 /** Lo que se guarda como borrador en el dispositivo mientras se escribe. */
-const DRAFT_FIELDS = ["activity_type", "subject", "description", "due_date", "priority", "start_at", "duration_minutes", "location", "call_result", "owner_id", "completed"];
+const DRAFT_FIELDS = ["activity_type", "subject", "description", "due_date", "priority", "start_at", "duration_minutes", "location", "call_result", "owner_id", "completed", "focus_lines"];
 
 type Related = { account_id?: string | null; contact_id?: string | null; opportunity_id?: string | null; lead_id?: string | null; case_id?: string | null };
 
@@ -45,20 +48,21 @@ export function Composer({ related, users, currentUserId }: { related: Related; 
   const placeholder: Record<string, string> = {
     task: "Ej. Enviar cotización ajustada",
     call: "Ej. Seguimiento a la propuesta",
-    meeting: "Ej. Visita técnica a la obra",
+    meeting: "Ej. Reunión de avance con el cliente",
+    visit: "Visita",
     email: "Ej. Envío de catálogo de muebles de baño",
     note: "Ej. Preferencias del cliente",
   };
 
   return (
     <div>
-      {/* Los cinco tipos siempre a la vista (antes se cortaban «Correo» y «Nota»): ícono sobre la etiqueta. */}
-      <div role="tablist" className="grid grid-cols-5 gap-1 border-b border-line pb-2">
+      {/* Los seis tipos siempre a la vista (antes se cortaban «Correo» y «Nota»): ícono sobre la etiqueta. */}
+      <div role="tablist" className="grid grid-cols-6 gap-0.5 sm:gap-1 border-b border-line pb-2">
         {TABS.map((item) => {
           const Icon = ACTIVITY_ICONS[item.key];
           return (
             <button key={item.key} type="button" role="tab" aria-selected={tab === item.key}
-              className="tab m-0 min-h-11 flex-col justify-center gap-0.5 px-1 py-1.5 text-xs" onClick={() => setPicked(item.key)}>
+              className="tab m-0 min-h-11 flex-col justify-center gap-0.5 px-0.5 py-1.5 text-[0.7rem] sm:px-1 sm:text-xs" onClick={() => setPicked(item.key)}>
               <Icon size={15} /> {t(item.label)}
             </button>
           );
@@ -79,7 +83,7 @@ export function Composer({ related, users, currentUserId }: { related: Related; 
           </p>
         )}
         <div>
-          <label className="label" htmlFor="act-subject"><Tr>Asunto</Tr></label>
+          <label className="label" htmlFor="act-subject"><Tr>Asunto</Tr>{tab === "visit" && <span className="font-normal text-muted"> · {t("opcional")}</span>}</label>
           <input id="act-subject" name="subject" className="input" defaultValue={initial("subject")} placeholder={t(placeholder[tab])} />
           {state.errors?.subject && <p className="error-text">{state.errors.subject}</p>}
         </div>
@@ -101,6 +105,19 @@ export function Composer({ related, users, currentUserId }: { related: Related; 
             </div>
           </div>
         )}
+        {tab === "visit" && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label" htmlFor="act-visit-date"><Tr>Fecha de la visita</Tr></label>
+              <input id="act-visit-date" name="due_date" type="date" className="input" defaultValue={initial("due_date", todayISO())} max={todayISO()} />
+            </div>
+            <div>
+              <label className="label" htmlFor="act-visit-place"><Tr>Lugar</Tr></label>
+              <input id="act-visit-place" name="location" className="input" defaultValue={initial("location")} placeholder={t("Oficina, obra, sala de ventas…")} />
+            </div>
+          </div>
+        )}
+        {(tab === "visit" || tab === "meeting") && <FocusPicker selected={initial("focus_lines").split("|").filter(Boolean)} />}
         {tab === "call" && (
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -131,8 +148,10 @@ export function Composer({ related, users, currentUserId }: { related: Related; 
           </div>
         )}
         <div>
-          <label className="label" htmlFor="act-desc">{t(tab === "note" ? "Nota" : "Descripción")}</label>
-          <textarea id="act-desc" name="description" className="textarea" defaultValue={initial("description")} rows={tab === "note" || tab === "email" ? 4 : 2} />
+          <label className="label" htmlFor="act-desc">{t(tab === "note" ? "Nota" : tab === "visit" ? "Observaciones" : "Descripción")}</label>
+          <textarea id="act-desc" name="description" className="textarea" defaultValue={initial("description")} rows={tab === "note" || tab === "email" || tab === "visit" ? 4 : 2}
+            placeholder={tab === "visit" ? t("Qué se habló, qué quedó pendiente, quién atendió…") : undefined} />
+          {tab === "visit" && <p className="help md:hidden"><Tr>Para dictar, toca el micrófono del teclado.</Tr></p>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
@@ -148,7 +167,7 @@ export function Composer({ related, users, currentUserId }: { related: Related; 
             )}
           </div>
           <SubmitButton className="btn btn-primary btn-sm" pendingText="Guardando…">
-            <Tr>{tab === "note" ? "Guardar nota" : tab === "email" ? "Registrar correo" : "Guardar"}</Tr>
+            <Tr>{tab === "note" ? "Guardar nota" : tab === "email" ? "Registrar correo" : tab === "visit" ? "Registrar visita" : "Guardar"}</Tr>
           </SubmitButton>
         </div>
       </form>

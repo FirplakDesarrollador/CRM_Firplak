@@ -22,6 +22,7 @@ export type ActivityItemData = {
   end_at: string | null;
   location: string | null;
   call_result: string | null;
+  focus_lines?: string[] | null;
   duration_minutes: number | null;
   completed_at: string | null;
   created_at: string;
@@ -38,6 +39,7 @@ const TYPE_TONE: Record<string, string> = {
   task: "bg-info-soft text-info",
   call: "bg-success-soft text-success",
   meeting: "bg-accent-soft text-accent",
+  visit: "bg-warning-soft text-warning",
   email: "bg-brand-soft text-brand",
   note: "bg-surface-3 text-ink-2",
 };
@@ -109,6 +111,7 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true, ope
           {activity.owner && <span>{activity.owner.full_name || activity.owner.email}</span>}
         </p>
         {activity.call_result && <p className="mt-1 text-xs"><span className="badge">{activity.call_result}</span></p>}
+        {Boolean(activity.focus_lines?.length) && <p className="mt-1 flex flex-wrap gap-1 text-xs">{activity.focus_lines!.map((line) => <span key={line} className="badge badge-brand">{line}</span>)}</p>}
         {activity.email_to && <p className="mt-1 text-xs text-muted">Para: {activity.email_to}</p>}
         {activity.description && <p className="mt-1 whitespace-pre-line text-sm text-ink-2">{activity.description}</p>}
         {showRelated && (activity.opportunity || activity.account || activity.contact || activity.lead || activity.case) && (

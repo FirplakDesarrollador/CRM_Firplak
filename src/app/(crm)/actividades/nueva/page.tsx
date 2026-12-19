@@ -12,7 +12,7 @@ export default async function NewActivityPage({ searchParams }: PageProps<"/acti
   return (
     <RecordFormPage object="activities" user={user} returnTo={typeof sp.volver === "string" && sp.volver.startsWith("/") ? sp.volver : undefined}
       defaults={{
-        activity_type: meeting ? "meeting" : "task",
+        activity_type: meeting ? "meeting" : sp.tipo === "visit" ? "visit" : "task",
         status: "pending",
         priority: "normal",
         due_date: date,

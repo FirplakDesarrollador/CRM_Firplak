@@ -1,6 +1,6 @@
 import {
   Building2, CalendarCheck, PieChart, Flag, LineChart, Gauge, Home, Settings, Target, UserRound, UserPlus, Package, FileText, LifeBuoy, Megaphone,
-  Phone, Users, Mail, StickyNote, CheckSquare, BadgeCheck, ClipboardList, type LucideIcon,
+  Phone, Users, Mail, StickyNote, CheckSquare, BadgeCheck, ClipboardList, MapPinCheck, type LucideIcon,
 } from "lucide-react";
 
 export const OBJECT_ICONS: Record<string, LucideIcon> = {
@@ -27,6 +27,7 @@ export const ACTIVITY_ICONS: Record<string, LucideIcon> = {
   task: CheckSquare,
   call: Phone,
   meeting: Users,
+  visit: MapPinCheck,
   email: Mail,
   note: StickyNote,
 };

@@ -952,3 +952,39 @@ test("Productos en el celular: De Línea · Sobre Pedido llena su control", asyn
   expect(control.height).toBeGreaterThanOrEqual(44);
   expect(control.height - opcion.height).toBeLessThanOrEqual(6);
 });
+
+test("Visita en el celular: se registra desde la ficha del cliente con enfoque y observaciones, y nace completada", async ({ page }) => {
+  await page.goto("/cuentas");
+  await page.getByRole("link", { name: "Almacenes Casa Viva" }).first().click();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+  const observacion = unico("Atendió la jefe de compras; piden muestra de mesón");
+
+  // Los seis tipos caben a lo ancho sin desbordar.
+  const tipos = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Visita" }) });
+  await tipos.scrollIntoViewIfNeeded();
+  expect(await tipos.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await tipos.getByRole("tab", { name: "Visita" }).click();
+
+  // Asunto opcional, fecha de hoy puesta, enfoque opcional con casillas a la medida del dedo.
+  const hoy = await page.getByLabel("Fecha de la visita").inputValue();
+  expect(hoy).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  const banos = page.locator("label.enfoque-opcion", { hasText: "Baños" });
+  expect((await banos.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await banos.click();
+  await page.locator("label.enfoque-opcion", { hasText: "Cocinas" }).click();
+  await page.getByLabel("Observaciones").fill(observacion);
+  await page.getByRole("button", { name: "Registrar visita" }).click();
+
+  // Queda en la línea de tiempo como visita, con su enfoque, y ya completada (no entre los pendientes).
+  const registrada = page.getByRole("listitem").filter({ hasText: observacion });
+  await expect(registrada).toBeVisible();
+  await expect(registrada).toContainText("Visita");
+  await expect(registrada).toContainText("Baños");
+  await expect(registrada).toContainText("Cocinas");
+  await expect(registrada).not.toContainText("Labores");
+  await expect(registrada.getByRole("checkbox")).toHaveCount(0);
+
+  // En la lista de actividades aparece como «Visita · Completada».
+  await page.goto("/actividades?vista=lista&q=Visita");
+  await expect(page.getByText("Visita").first()).toBeVisible();
+});
