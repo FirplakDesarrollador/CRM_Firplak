@@ -56,3 +56,17 @@ test("el aviso de enlace vencido se lee sobre la foto", async ({ page }) => {
   expect(estilo[1]).toBe("rgba(9, 16, 22, 0.66)");
   expect(estilo[2]).toContain("blur(18px)");
 });
+
+// Supabase devuelve el enlace vencido en el fragmento de la dirección (#…), que el servidor no ve.
+test("un enlace vencido que llega en el fragmento de la dirección muestra el aviso y limpia la dirección", async ({ page }) => {
+  await page.goto("/login#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+  await expect(page.getByRole("alert").filter({ hasText: "El enlace no es válido o ya expiró." })).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+  // El aviso sigue ahí aunque la dirección ya quedó limpia y el formulario se vuelva a dibujar.
+  await page.getByLabel(/correo/i).fill("alguien@firplak.com");
+  await expect(page.getByRole("alert").filter({ hasText: "El enlace no es válido o ya expiró." })).toBeVisible();
+  // Sin fragmento no hay aviso.
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Ingresa a tu cuenta" })).toBeVisible();
+  await expect(page.getByText("El enlace no es válido o ya expiró.")).toHaveCount(0);
+});

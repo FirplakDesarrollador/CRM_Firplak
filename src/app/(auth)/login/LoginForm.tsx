@@ -1,27 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useSyncExternalStore } from "react";
 import { signIn } from "../actions";
 import { Alert } from "@/components/ui/Alert";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
 import { Tr } from "@/components/ui/Tr";
+const noSubscription = () => () => {};
+function hashSaysExpired() {
+  const hash = window.location.hash;
+  if (!hash) return false;
+  const params = new URLSearchParams(hash.slice(1));
+  return params.get("error_code") === "otp_expired" || params.get("error") === "access_denied";
+}
+
 export function LoginForm({ next, linkError }: { next: string; linkError?: string }) {
   const [state, action] = useActionState(signIn, {});
-  const [hashError, setHashError] = useState<string | undefined>();
+  // Supabase devuelve el enlace vencido en el fragmento de la dirección (#error_code=…), que el servidor no ve:
+  // se lee en el navegador al dibujar, se recuerda y después se limpia de la dirección.
+  const linkExpired = useRef(false);
+  const expired = useSyncExternalStore(
+    noSubscription,
+    () => {
+      if (hashSaysExpired()) linkExpired.current = true;
+      return linkExpired.current;
+    },
+    () => false,
+  );
+  const hashError = expired ? "El enlace no es válido o ya expiró." : undefined;
 
   useEffect(() => {
-    const hash = window.location.hash;
-    if (!hash) return;
-    const params = new URLSearchParams(hash.slice(1));
-    const code = params.get("error_code");
-    const err = params.get("error");
-    if (code === "otp_expired" || err === "access_denied") {
-      setHashError("El enlace no es válido o ya expiró.");
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
-  }, []);
+    if (expired && window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, [expired]);
 
   return (
     <form action={action} className="mt-6 space-y-4">
