@@ -450,7 +450,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/pronost
         </section>
       )}
       <p className="text-xs text-muted">
-        <Tr>Cada negocio cae en el mes en que se entrega y factura, según la «Entrega estimada» de sus cotizaciones (y de cada línea, si es por partes); si el cliente tiene cierre de facturación y la entrega cae ese día o después, pasa al mes siguiente. Sin cotización con fecha, cae en la fecha de cierre de la oportunidad.</Tr>
+        <Tr>Cada negocio cae en el mes en que se entrega y factura, según la «Entrega estimada» de sus cotizaciones (y de cada línea, si es por partes); si el cliente tiene cierre de facturación y la entrega cae ese día o después, pasa al mes siguiente. Sin cotización con fecha, va por la «Entrega estimada» de la oportunidad; sin ninguna de las dos, no suma al pronóstico.</Tr>
       </p>
       <p className="text-xs text-muted">
         <Tr>La categoría de pronóstico viene de la etapa de cada oportunidad (Configuración → Pipelines y etapas) y se puede cambiar en la oportunidad.</Tr>
@@ -479,7 +479,7 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
   const filtered = activeFilters(filters);
   // Lo elegido en un tablero (o el canal de la barra) se abre en sus clientes, debajo de los tableros.
   const pickedDim = (["zone", "seller", "group", "country", "channel"] as const).find((k) => filters[k]) ?? null;
-  const [{ data: bundleRaw, error: bundleError }, { data: realGoal }, { data: staleRows }, { data: shiftRows }, pickedCustomers] = await Promise.all([
+  const [{ data: bundleRaw, error: bundleError }, { data: realGoal }, { data: staleRows }, { data: undatedRows }, { data: shiftRows }, pickedCustomers] = await Promise.all([
     // La serie por día, la composición por corte y el detalle de la proyección, en una sola consulta: la proyección
     // se calcula una vez. Los filtros de pantalla aplican a las tres.
     supabase.rpc("forecast_real_bundle", { p_period_type: type, p_period_start: start, ...(seesAll ? {} : { p_user: user.id }),
@@ -491,6 +491,8 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
       .eq("metric", "invoiced_amount").eq("currency", "COP").eq("period_type", type).eq("period_start", start).maybeSingle(),
     // Pedidos y entregas vencidos hace más de 30 días: no suman al pronóstico, se listan para revisarlos en SAP.
     supabase.rpc("forecast_stale_backlog", seesAll ? {} : { p_user: user.id }),
+    // Oportunidades abiertas sin fecha de entrega: no suman al pronóstico, se listan para completarlas.
+    supabase.rpc("forecast_undated_opportunities", seesAll ? {} : { p_user: user.id }),
     // Pedidos con ajuste de fecha: lo que cuenta en este periodo por decisión comercial y no por la fecha de SAP.
     supabase.rpc("forecast_shift_candidates", seesAll ? {} : { p_user: user.id }),
     pickedDim ? loadBreakdownCustomers(type, start, pickedDim, filters[pickedDim]!, seesAll ? null : user.id, filtered).catch(() => []) : null,
@@ -514,6 +516,8 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
   const layers = (r: NonNullable<typeof breakdownRows>[number]) => ({ invoiced: Number(r.invoiced), backlog: Number(r.backlog), opportunities: Number(r.opportunities), projected: Number(r.projected) });
   const stale = (staleRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) }));
   const staleTotal = stale.reduce((n, r) => n + r.amount, 0);
+  const undated = (undatedRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) }));
+  const undatedTotal = undated.reduce((n, r) => n + r.amount, 0);
   // Acumulado día a día: lo facturado hasta cada día y lo que se espera facturar hasta él.
   const realToday = todayISO();
   const byDay = new Map((realRows ?? []).map((r) => [r.day, r]));
@@ -623,6 +627,43 @@ async function RealPart({ type, start, end, userId, seesAll, locale, filters }: 
                       <td className="num text-right">{formatCurrency(r.base)}</td>
                       <td className="num text-right">{formatCurrency(r.placed)}</td>
                       <td className="num text-right font-medium">{formatCurrency(r.projected)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+        {undated.length > 0 && (
+          <details className="group/sinfecha mt-3 border-t border-line pt-3" data-testid="real-sin-entrega">
+            <summary className="inline-flex cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronRight size={14} aria-hidden="true" className="transition-transform group-open/sinfecha:rotate-90" />
+              <Tr>Sin fecha de entrega</Tr>
+              <span className="num">{formatCompactCurrency(undatedTotal)}</span>
+              <span className="text-xs font-normal text-muted">· {undated.length} {t(undated.length === 1 ? "oportunidad" : "oportunidades")} · <Tr>no suma al pronóstico</Tr></span>
+            </summary>
+            <p className="mt-2 max-w-[80ch] text-xs text-muted"><Tr>Oportunidades abiertas sin cotización con fecha de entrega y sin «Entrega estimada». La fecha de cierre dice cuándo se cierra el negocio, no cuándo se factura: para que sumen, ponles la «Entrega estimada».</Tr>{filtered ? <> <Tr>Esta lista no sigue los filtros de la pantalla.</Tr></> : null}</p>
+            <div className="max-h-80 overflow-auto">
+              <table className="table mt-2">
+                <thead>
+                  <tr>
+                    <th><Tr>Oportunidad</Tr></th>
+                    <th><Tr>Cuenta</Tr></th>
+                    <th><Tr>Asesor</Tr></th>
+                    <th><Tr>Etapa</Tr></th>
+                    <th><Tr>Fecha de cierre</Tr></th>
+                    <th className="text-right"><Tr>Valor</Tr></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {undated.map((r) => (
+                    <tr key={r.opportunity_id}>
+                      <td><Link href={`/oportunidades/${r.opportunity_id}`} className="link">{r.name}</Link></td>
+                      <td>{r.account_name ?? "—"}</td>
+                      <td>{r.owner_name ?? "—"}</td>
+                      <td>{r.stage_name ?? "—"}</td>
+                      <td className="num whitespace-nowrap">{formatDate(r.close_date, locale)}</td>
+                      <td className="num text-right">{formatCurrency(r.amount)}</td>
                     </tr>
                   ))}
                 </tbody>

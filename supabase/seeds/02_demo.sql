@@ -418,5 +418,10 @@ begin
   join public.price_books b on b.id = e.price_book_id and b.is_standard;
 
   update public.orders set status = 'En producción' where id = v_order;
+
+  -- La facturación va por la entrega: las abiertas de demostración se entregan al cierre, salvo una que queda sin fecha
+  -- para ver el renglón «Sin fecha de entrega» del pronóstico.
+  update public.opportunities set estimated_delivery_date = close_date
+  where is_demo and not is_closed and name <> 'Plaza Andina · Baterías sanitarias';
 end
 $$;

@@ -66,7 +66,12 @@ export const opportunities: ObjectDef = {
     },
     { name: "currency", label: "Moneda", type: "text", readOnly: true, formHidden: true, section: "forecast" },
     { name: "exchange_rate", label: "TRM", type: "number", readOnly: true, formHidden: true, hideEmpty: true, section: "forecast" },
-    { name: "close_date", label: "Fecha de cierre", type: "date", required: true, section: "forecast" },
+    { name: "close_date", label: "Fecha de cierre", type: "date", required: true, section: "forecast", help: "Cuándo se espera cerrar el negocio. No es la fecha de facturación." },
+    // La facturación va por la entrega: primero las fechas de las cotizaciones; sin ellas, esta.
+    {
+      name: "estimated_delivery_date", label: "Entrega estimada", type: "date", section: "forecast",
+      help: "Cuándo se espera entregar y facturar. La usa el pronóstico de ventas mientras las cotizaciones no tengan fecha de entrega; sin ninguna de las dos, la oportunidad no suma al pronóstico.",
+    },
     { name: "probability", label: "Probabilidad", type: "percent", section: "forecast", help: "Se actualiza al cambiar de etapa." },
     { name: "expected_revenue", label: "Ingreso esperado", type: "currency", readOnly: true, formHidden: true, section: "forecast" },
     {

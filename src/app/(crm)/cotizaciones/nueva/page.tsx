@@ -16,7 +16,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/cotizac
     const supabase = await createClient();
     const { data } = await supabase
       .from("opportunities")
-      .select("id, name, close_date, project_segment, sale_type, delivery_address, delivery_city, account:accounts!opportunities_account_id_fkey(id, name, industry, market), contact:contacts!opportunities_contact_id_fkey(id, full_name)")
+      .select("id, name, close_date, estimated_delivery_date, project_segment, sale_type, delivery_address, delivery_city, account:accounts!opportunities_account_id_fkey(id, name, industry, market), contact:contacts!opportunities_contact_id_fkey(id, full_name)")
       .eq("id", sp.opportunity)
       .maybeSingle();
     if (data) {
@@ -28,8 +28,9 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/cotizac
       // Canal Constructores: la obra de la oportunidad es el sitio de entrega.
       if (data.delivery_address) defaults.shipping_address = data.delivery_address;
       if (data.delivery_city) defaults.delivery_city = data.delivery_city;
-      // La entrega estimada parte de la fecha de cierre de la oportunidad, si todavía no pasó.
-      if (data.close_date && data.close_date >= todayISO()) defaults.delivery_date = data.close_date;
+      // La entrega estimada parte de la que ya tenga la oportunidad; si no, de su fecha de cierre. Nunca una fecha pasada.
+      const entrega = data.estimated_delivery_date ?? data.close_date;
+      if (entrega && entrega >= todayISO()) defaults.delivery_date = entrega;
     }
   }
   // Desde un prospecto recién convertido para cotizarle: su cuenta y su contacto ya vienen puestos.

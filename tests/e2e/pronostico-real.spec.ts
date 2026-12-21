@@ -7,6 +7,27 @@ import { sesion } from "./ayuda";
 
 const millones = (texto: string) => Number(texto.replace(/[^\d.]/g, ""));
 
+// Clic real dentro de una tajada: el centro de su caja cae en el hueco de la rueda cuando la tajada pasa de la mitad.
+async function tocarTajada(page: import("@playwright/test").Page, tajada: import("@playwright/test").Locator) {
+  await tajada.scrollIntoViewIfNeeded();
+  const buscar = () => tajada.locator("path").first().evaluate((el) => {
+    const forma = el as SVGGeometryElement;
+    const caja = forma.getBBox();
+    const matriz = forma.getScreenCTM()!;
+    for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) {
+      const p = new DOMPoint(caja.x + (caja.width * i) / 20, caja.y + (caja.height * j) / 20);
+      if (!forma.isPointInFill(p)) continue;
+      const enPantalla = p.matrixTransform(matriz);
+      if (document.elementFromPoint(enPantalla.x, enPantalla.y) === forma) return { x: enPantalla.x, y: enPantalla.y };
+    }
+    return null;
+  });
+  // La rueda se descubre con un barrido: hasta que termina, la tajada no recibe el toque.
+  await expect.poll(buscar, { timeout: 10_000 }).not.toBeNull();
+  const punto = (await buscar())!;
+  await page.mouse.click(punto.x, punto.y);
+}
+
 test("la dirección ve las tres capas del pronóstico real, su suma y las barras con la línea del total", async ({ browser }) => {
   const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
   await page.goto("/pronostico?tipo=year");
@@ -68,10 +89,10 @@ test("la dirección ve las tres capas del pronóstico real, su suma y las barras
   await expect(tableros.locator('[data-tablero="rank"]').first()).toHaveAttribute("aria-label", "Pronóstico por vendedor");
   await expect(tableros.getByTestId("frase-del-tablero").first()).toBeVisible();
   // Tocar una tajada del pastel filtra por ese canal, igual que su fila; otro toque lo quita.
-  await pastel.locator(".tajada").first().click();
+  await tocarTajada(page, pastel.locator(".tajada").first());
   await expect(page).toHaveURL(/canal=/);
   await expect(detalle).toBeVisible();
-  await pastel.locator(".tajada").first().click();
+  await tocarTajada(page, pastel.locator(".tajada").first());
   await expect(page).not.toHaveURL(/canal=/);
   await expect(detalle).toHaveCount(0);
   // Al tocar un vendedor aparece el detalle con sus clientes y las cifras por capa; otro toque lo quita.
@@ -155,4 +176,28 @@ test("al tocar una fila de un tablero toda la página queda filtrada, y otro toq
   await expect(page).not.toHaveURL(/zona=/);
   await expect(detalle).toHaveCount(0);
   await expect.poll(titular).toBe(total);
+});
+
+test("una oportunidad sin fecha de entrega no suma: se lista aparte, y al ponerle «Entrega estimada» sale de la lista", async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+  await page.goto("/pronostico?tipo=year");
+  const sinEntrega = page.getByTestId("real-sin-entrega");
+  await expect(sinEntrega).toContainText("Sin fecha de entrega");
+  await expect(sinEntrega).toContainText("no suma al pronóstico");
+  await sinEntrega.locator("summary").click();
+  const fila = sinEntrega.getByRole("row", { name: /Plaza Andina · Baterías sanitarias/ });
+  await expect(fila).toBeVisible();
+  // Desde la lista se abre la oportunidad; el formulario pide la «Entrega estimada» aparte de la fecha de cierre.
+  await fila.getByRole("link").click();
+  await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}$/);
+  await page.goto(`${page.url()}/editar`);
+  await expect(page.getByLabel(/Fecha de cierre/)).toBeVisible();
+  const entrega = page.getByLabel(/Entrega estimada/);
+  await expect(entrega).toHaveValue("");
+  await entrega.fill("2031-08-15");
+  await page.getByRole("button", { name: "Guardar" }).first().click();
+  await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}$/);
+  await page.goto("/pronostico?tipo=year");
+  await expect(page.getByRole("region", { name: "Pronóstico con lo real de SAP" })).toBeVisible();
+  await expect(page.getByTestId("real-sin-entrega").getByRole("row", { name: /Plaza Andina · Baterías sanitarias/ })).toHaveCount(0);
 });

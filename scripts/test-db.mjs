@@ -624,6 +624,8 @@ await check('el reparto 50/50 acredita a cada vendedor la mitad en metas, pronó
   const [opp] = await q(`select id, amount, close_date from opportunities
                          where owner_id = $1 and is_won and amount > 0 order by close_date desc limit 1`, [admin.id]);
   const start = (await q(`select date_trunc('month', $1::date)::date::text d`, [opp.close_date]))[0].d;
+  // Sin «Entrega estimada» ni fechas en la cotización, la ganada cae en su mes de cierre (con ella, iría a ese mes).
+  await q(`update opportunities set estimated_delivery_date = null where id = $1`, [opp.id]);
   await q(`insert into sales_goals (user_id, metric, period_type, period_start, target)
            values ($1, 'won_amount', 'month', $2, 1) on conflict do nothing`, [rep.id, start]);
   const repWon = async () => Number((await as(admin, () => q(`select actual from goal_progress('month', $1::date) where user_id = $2 and metric = 'won_amount'`, [start, rep.id])))[0]?.actual ?? 0);
@@ -2697,8 +2699,16 @@ await check('una cotización con entregas en dos meses reparte el negocio entre 
       ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Primera entrega', 50, 1000, 1),
       ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Segunda entrega', 50, 1000, 2)`, [qt.id]);
   });
+  // Sin fechas de entrega ni «Entrega estimada» no suma en ningún mes: la fecha de cierre no es la de facturación.
+  const sinFecha = async () => (await as(admin, () => q(`select name, amount::float a from forecast_undated_opportunities() where opportunity_id = $1`, [opp.id])));
+  assert.deepEqual([await mes('2031-03-01'), await mes('2031-04-01'), await mes('2031-05-01')], [0, 0, 0]);
+  assert.deepEqual(await sinFecha(), [{ name: 'Negocio por Entregas', a: 100000 }]);
+  // Con «Entrega estimada» cae en ese mes y sale de la lista de pendientes.
+  await as(admin, () => q(`update opportunities set estimated_delivery_date = '2031-03-10' where id = $1`, [opp.id]));
   assert.deepEqual([await mes('2031-03-01'), await mes('2031-04-01'), await mes('2031-05-01')], [100000, 0, 0]);
-  // La cotización dice abril: todo pasa a abril.
+  assert.deepEqual(await sinFecha(), []);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_undated_opportunities(uuid)', 'execute') ok`))[0].ok, false);
+  // La cotización dice abril: priman sus fechas y todo pasa a abril.
   await as(admin, () => q(`update quotes set delivery_date = '2031-04-15' where id = $1`, [qt.id]));
   assert.deepEqual([await mes('2031-03-01'), await mes('2031-04-01'), await mes('2031-05-01')], [0, 100000, 0]);
   // La segunda línea se entrega en mayo: mitad y mitad. El trimestre sigue sumando el total.
@@ -3020,8 +3030,8 @@ await check('el pronóstico real suma facturado, pedidos y entregas abiertos (fe
   assert.equal((await q(`select row_count from sap_backlog_state`))[0].row_count, 1);
   assert.equal((await q(`select has_function_privilege('anon', 'public.sap_agent_backlog_load(uuid, jsonb, boolean)', 'execute') ok`))[0].ok, false);
   // Una oportunidad abierta con cierre vencido se cuenta hoy; una ganada no suma (ya está en SAP).
-  await as(admin, () => q(`insert into opportunities (name, account_id, stage_id, amount, close_date)
-    select 'Abierta vencida real', $1, s.id, 7000, '${hoy}'::date - 20 from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación'`, [acc.id]));
+  await as(admin, () => q(`insert into opportunities (name, account_id, stage_id, amount, close_date, estimated_delivery_date)
+    select 'Abierta vencida real', $1, s.id, 7000, '${hoy}'::date - 20, '${hoy}'::date - 20 from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación'`, [acc.id]));
   const conOpp = (await as(admin, () => q(`select day::text d, opportunities::float p from forecast_real_days('year', date_trunc('year', now())::date, $1) where opportunities > 0 and day = '${hoy}'`, [admin.id])))[0];
   assert.ok(conOpp && conOpp.p >= 7000);
   // Un asesor no ve el total de la compañía ni lo de otra persona; sí lo suyo.
@@ -4239,9 +4249,9 @@ await check('la categoría de pronóstico la decide la etapa: no se cambia a man
 await check('una oportunidad borrada se descuenta de las fotos del pronóstico en las que sumaba', async () => {
   const [base] = await q(`select id from opportunities where not is_closed and owner_id is not null
                           and forecast_category in ('commit', 'best_case', 'pipeline') order by name limit 1`);
-  const [nueva] = await q(`insert into opportunities (name, account_id, pipeline_id, stage_id, amount, close_date, owner_id)
+  const [nueva] = await q(`insert into opportunities (name, account_id, pipeline_id, stage_id, amount, close_date, estimated_delivery_date, owner_id)
                            select 'Ensayo para borrar', account_id, pipeline_id, stage_id, 77000000,
-                                  (now() at time zone 'America/Bogota')::date, owner_id
+                                  (now() at time zone 'America/Bogota')::date, (now() at time zone 'America/Bogota')::date, owner_id
                            from opportunities where id = $1 returning id, owner_id`, [base.id]);
   await as(admin, () => q(`select take_forecast_snapshot()`));
   const detalle = await q(`select taken_on::text, period_type, period_start::text, bucket, amount::float

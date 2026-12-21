@@ -2624,6 +2624,7 @@ export type Database = {
           delivery_address: string | null
           delivery_city: string | null
           description: string | null
+          estimated_delivery_date: string | null
           exchange_rate: number | null
           expected_revenue: number | null
           forecast_category: string
@@ -2663,6 +2664,7 @@ export type Database = {
           delivery_address?: string | null
           delivery_city?: string | null
           description?: string | null
+          estimated_delivery_date?: string | null
           exchange_rate?: number | null
           expected_revenue?: never
           forecast_category?: string
@@ -2702,6 +2704,7 @@ export type Database = {
           delivery_address?: string | null
           delivery_city?: string | null
           description?: string | null
+          estimated_delivery_date?: string | null
           exchange_rate?: number | null
           expected_revenue?: never
           forecast_category?: string
@@ -5848,6 +5851,20 @@ export type Database = {
           pipeline: number
           quota: number
           forecast: number
+        }[]
+      }
+      forecast_undated_opportunities: {
+        Args: {
+          p_user?: string
+        }
+        Returns: {
+          opportunity_id: string
+          name: string
+          account_name: string
+          owner_name: string
+          stage_name: string
+          amount: number
+          close_date: string
         }[]
       }
       format_address: {
