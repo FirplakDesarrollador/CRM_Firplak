@@ -5543,6 +5543,23 @@ export type Database = {
           pause_note: string
         }[]
       }
+      forecast_early_opportunities: {
+        Args: {
+          p_period_type: string
+          p_period_start: string
+          p_user?: string
+        }
+        Returns: {
+          opportunity_id: string
+          name: string
+          account_name: string
+          owner_name: string
+          stage_name: string
+          probability: number
+          amount: number
+          forecast_date: string
+        }[]
+      }
       forecast_items: {
         Args: {
           p_period_type: string
@@ -5560,6 +5577,10 @@ export type Database = {
           last_date: string
           close_date: string
         }[]
+      }
+      forecast_min_probability: {
+        Args: never
+        Returns: number
       }
       forecast_outside_customers: {
         Args: {

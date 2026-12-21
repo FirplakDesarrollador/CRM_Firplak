@@ -201,3 +201,19 @@ test("una oportunidad sin fecha de entrega no suma: se lista aparte, y al ponerl
   await expect(page.getByRole("region", { name: "Pronóstico con lo real de SAP" })).toBeVisible();
   await expect(page.getByTestId("real-sin-entrega").getByRole("row", { name: /Plaza Andina · Baterías sanitarias/ })).toHaveCount(0);
 });
+
+test("una oportunidad en etapa de 30 % o menos no suma al pronóstico: se lista aparte como etapa temprana", async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
+  // «Santa Lucía · Torre de hospitalización» está en Prospección y se entrega en unos 150 días: se mira su año.
+  const entrega = new Date(Date.now() + 150 * 86_400_000).toISOString().slice(0, 10);
+  await page.goto(`/pronostico?tipo=year&inicio=${entrega}`);
+  const seccion = page.getByRole("region", { name: "Pronóstico con lo real de SAP" });
+  await expect(seccion).toContainText("Abiertas en el CRM con más de 30 % de probabilidad");
+  const temprana = seccion.getByTestId("real-etapa-temprana");
+  await expect(temprana).toContainText("En etapa temprana");
+  await expect(temprana).toContainText("no suma al pronóstico");
+  await temprana.locator("summary").click();
+  const fila = temprana.getByRole("row", { name: /Santa Lucía · Torre de hospitalización/ });
+  await expect(fila).toContainText("Prospección");
+  await expect(fila).toContainText("$430,000,000");
+});

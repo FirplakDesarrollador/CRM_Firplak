@@ -3032,6 +3032,17 @@ await check('el pronóstico real suma facturado, pedidos y entregas abiertos (fe
   // Una oportunidad abierta con cierre vencido se cuenta hoy; una ganada no suma (ya está en SAP).
   await as(admin, () => q(`insert into opportunities (name, account_id, stage_id, amount, close_date, estimated_delivery_date)
     select 'Abierta vencida real', $1, s.id, 7000, '${hoy}'::date - 20, '${hoy}'::date - 20 from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación'`, [acc.id]));
+  // En una etapa de 30 % o menos todavía no suma al pronóstico de ventas: queda en la lista de etapa temprana.
+  const oppsHoy = async () => Number((await as(admin, () => q(`select coalesce(sum(opportunities), 0)::float p from forecast_real_days('year', date_trunc('year', now())::date, $1) where day = '${hoy}'`, [admin.id])))[0].p);
+  const temprana = () => as(admin, () => q(`select name, probability <= 30 temprana, amount::float a from forecast_early_opportunities('year', date_trunc('year', now())::date) where name = 'Abierta Vencida Real'`));
+  const sinElla = await oppsHoy();
+  assert.deepEqual(await temprana(), [{ name: 'Abierta Vencida Real', temprana: true, a: 7000 }]);
+  assert.equal((await q(`select public.forecast_min_probability() n`))[0].n, 30);
+  // Al pasar a una etapa de más de 30 % entra al pronóstico y sale de esa lista.
+  await as(admin, () => q(`update opportunities o set stage_id = (select s.id from pipeline_stages s where s.pipeline_id = o.pipeline_id and s.category = 'open' and s.probability > 30 order by s.sort_order limit 1) where o.name = 'Abierta Vencida Real'`));
+  assert.equal((await oppsHoy()) - sinElla, 7000);
+  assert.deepEqual(await temprana(), []);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.forecast_early_opportunities(text, date, uuid)', 'execute') ok`))[0].ok, false);
   const conOpp = (await as(admin, () => q(`select day::text d, opportunities::float p from forecast_real_days('year', date_trunc('year', now())::date, $1) where opportunities > 0 and day = '${hoy}'`, [admin.id])))[0];
   assert.ok(conOpp && conOpp.p >= 7000);
   // Un asesor no ve el total de la compañía ni lo de otra persona; sí lo suyo.
