@@ -4215,6 +4215,27 @@ await check('permisos: solo quien tiene «activar pedidos» cambia su estado, y 
   await q(`update permission_profiles set permissions = jsonb_set(jsonb_set(permissions, '{system}', $1::jsonb), '{orders}', $2::jsonb) where name = 'Asesor comercial'`, [JSON.stringify(antes.s), JSON.stringify(antes.o)]);
 });
 
+await check('la categoría de pronóstico la decide la etapa: no se cambia a mano y sigue a la configuración del embudo', async () => {
+  const [o] = await q(`select o.id, o.stage_id, s.forecast_category etapa from opportunities o join pipeline_stages s on s.id = o.stage_id
+                       where not o.is_closed order by o.name limit 1`);
+  const otra = o.etapa === 'commit' ? 'best_case' : 'commit';
+  const leer = async () => (await q(`select forecast_category c from opportunities where id = $1`, [o.id]))[0].c;
+  assert.equal(await leer(), o.etapa);
+  // Ni el administrador la cambia a mano: vuelve a la de la etapa.
+  await as(admin, () => q(`update opportunities set forecast_category = $2 where id = $1`, [o.id, otra]));
+  assert.equal(await leer(), o.etapa);
+  // Al cambiar la categoría de la etapa, sus oportunidades la siguen.
+  await q(`update pipeline_stages set forecast_category = $2 where id = $1`, [o.stage_id, otra]);
+  assert.equal(await leer(), otra);
+  await q(`update pipeline_stages set forecast_category = $2 where id = $1`, [o.stage_id, o.etapa]);
+  assert.equal(await leer(), o.etapa);
+  assert.equal((await q(`select count(*)::int n from opportunities o join pipeline_stages s on s.id = o.stage_id
+                         where o.forecast_category is distinct from s.forecast_category`))[0].n, 0);
+  for (const f of ['opportunity_forecast_from_stage()', 'stage_forecast_to_opportunities()']) {
+    assert.equal((await q(`select has_function_privilege('authenticated', 'public.${f}', 'execute') ok`))[0].ok, false);
+  }
+});
+
 await check('una oportunidad borrada se descuenta de las fotos del pronóstico en las que sumaba', async () => {
   const [base] = await q(`select id from opportunities where not is_closed and owner_id is not null
                           and forecast_category in ('commit', 'best_case', 'pipeline') order by name limit 1`);

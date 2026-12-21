@@ -67,6 +67,8 @@ test.describe("administrador", () => {
     await page.goto("/oportunidades/nueva");
     await page.getByLabel(/Nombre de la oportunidad/).fill(nombre);
     await buscarYElegir(page, /^Cuenta/, "Casa Viva");
+    // La categoría de pronóstico la pone la etapa: el formulario no la pide.
+    await expect(page.locator('[name="forecast_category"]')).toHaveCount(0);
     // Casa Viva es del Canal Distribución: solo se ofrecen las etapas de su pipeline.
     await expect(page.getByText("Pipeline del Canal Distribución · Nacional: Distribución y retail.")).toBeVisible();
     await expect(page.getByLabel(/Etapa/).locator("option", { hasText: "Prospección" })).toHaveCount(0);

@@ -72,6 +72,8 @@ export const opportunities: ObjectDef = {
     {
       name: "forecast_category", label: "Categoría de pronóstico", type: "select",
       options: Object.keys(FORECAST_CATEGORIES), optionLabels: FORECAST_CATEGORIES, section: "forecast",
+      // La decide la etapa (Configuración → Embudos); nadie la edita a mano.
+      readOnly: true, formHidden: true, help: "La define la etapa de la oportunidad.",
     },
     { name: "is_closed", label: "Cerrada", type: "checkbox", readOnly: true, formHidden: true, section: "forecast" },
     { name: "is_won", label: "Ganada", type: "checkbox", readOnly: true, formHidden: true, section: "forecast" },

@@ -1369,6 +1369,7 @@ export const UI_EN: Record<string, string> = {
   "Este cliente cotiza con la lista": "This customer is quoted with the list",
   "no con": "not with",
   "los precios se actualizaron.": "prices were updated.",
+  "La define la etapa de la oportunidad.": "Set by the stage of the opportunity.",
   "Con disponible": "In stock",
   "Sin precio": "No price",
   "Precio": "Price",
