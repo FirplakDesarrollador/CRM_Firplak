@@ -11,7 +11,14 @@
     "typecheck": "tsc --noEmit",
     "db:types": "supabase gen types typescript --linked --schema public > src/lib/database.types.ts",
     "db:types:local": "node scripts/gen-types-local.mjs",
+    "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "qa:focused": "node quality/qa.mjs focused",
+    "qa:quick": "node quality/qa.mjs quick",
+    "qa:gate": "node quality/qa.mjs gate",
+    "qa:drift": "node quality/checks.mjs drift",
+    "qa:baseline:update": "node quality/checks.mjs baseline-update",
+    "qa:release": "node quality/qa.mjs release",
     "db:test": "node scripts/test-db.mjs",
     "db:bundle": "node scripts/bundle-sql.mjs",
     "db:bundle:produccion": "node scripts/bundle-sql.mjs --produccion",
@@ -44,9 +51,11 @@
     "@types/web-push": "3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "jsdom": "^31.0.1",
     "supabase": "^2.122.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=20.9"
