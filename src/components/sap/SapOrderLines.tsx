@@ -28,12 +28,12 @@ export function SapOrderLines({ docNum, lines }: { docNum: number; lines: SapOrd
     <>
       <button type="button" className="link num" onClick={() => ref.current?.showModal()} aria-haspopup="dialog">{docNum}</button>
       <dialog ref={ref} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}
-        className="m-auto w-[min(76rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[var(--shadow-lg)]">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+        className="ventana-sap m-auto w-[min(76rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[var(--shadow-lg)]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3">
           <h2 className="text-lg font-medium"><Tr>Pedido</Tr> <span className="num">{docNum}</span> · <Tr>líneas y despachos</Tr></h2>
           <button type="button" className="btn btn-sm" onClick={() => ref.current?.close()} aria-label="Cerrar"><X size={15} /></button>
         </div>
-        <div className="max-h-[80vh] overflow-auto p-5">
+        <div className="ventana-sap-cuerpo p-5">
           {lines.length >= SUMMARY_FROM && (
             <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {totals.map((k) => (
@@ -44,6 +44,7 @@ export function SapOrderLines({ docNum, lines }: { docNum: number; lines: SapOrd
               ))}
             </dl>
           )}
+          <div className="ventana-sap-tabla">
           <table className="table">
             <thead>
               <tr>
@@ -72,6 +73,7 @@ export function SapOrderLines({ docNum, lines }: { docNum: number; lines: SapOrd
               ))}
             </tbody>
           </table>
+          </div>
           <p className="mt-3 text-xs text-muted"><Tr>«En despacho» es lo que producción ya entregó a despacho y aún no se factura. «Por producir» es lo pedido menos lo facturado y lo que está en despacho.</Tr></p>
         </div>
       </dialog>

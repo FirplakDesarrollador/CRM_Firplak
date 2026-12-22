@@ -81,6 +81,12 @@ test.describe("SAP por agente", () => {
       await expect(ventana.getByRole("definition")).toHaveCount(0);
       // La ventana usa el ancho disponible (hasta 76rem).
       expect((await ventana.boundingBox())!.width).toBeGreaterThan(1100);
+      // Ventana rígida: ella no se desplaza; el cuerpo solo en vertical y la tabla solo a los lados (en el celular
+      // un único contenedor en dos ejes dejaba arrastrar todo en diagonal).
+      const ejes = (l: Locator) => l.evaluate((el) => { const c = getComputedStyle(el); return `${c.overflowX} ${c.overflowY}`; });
+      expect(await ejes(ventana)).toBe("hidden hidden");
+      expect(await ejes(ventana.locator(".ventana-sap-cuerpo"))).toBe("hidden auto");
+      expect(await ejes(ventana.locator(".ventana-sap-tabla"))).toBe("auto hidden");
       await ventana.getByRole("button", { name: "Cerrar" }).click();
       await expect(ventana).toBeHidden();
 

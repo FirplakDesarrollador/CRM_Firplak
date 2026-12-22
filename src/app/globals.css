@@ -2873,3 +2873,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
   .kanban-nombre.link { color: var(--heading); font-weight: 500; text-decoration: none; }
   .kanban-column li.card:active { opacity: 0.85; }
 }
+
+/* Ventanas de líneas de SAP (pedido, entrega, factura): rígidas. La ventana no se mueve; el cuerpo solo baja y sube,
+   y solo la tabla se desplaza a los lados. Con un único contenedor en dos ejes el dedo podía arrastrar en diagonal. */
+dialog.ventana-sap[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); overflow: hidden; }
+.ventana-sap-cuerpo { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.ventana-sap-tabla { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+html:has(dialog.ventana-sap[open]), html:has(dialog.ventana-sap[open]) body { overflow: hidden; }
