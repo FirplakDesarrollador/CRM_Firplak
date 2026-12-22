@@ -4,10 +4,11 @@ import { IntentLink } from "@/components/ui/IntentLink";
 import { LinkPending } from "@/components/ui/LinkPending";
 import { useOptimistic, useState, useTransition } from "react";
 import { CalendarDays, GripVertical } from "lucide-react";
-import { moveOpportunityStage } from "@/lib/records/actions";
+import { moveOpportunityStage, winOpportunityParts } from "@/lib/records/actions";
 import type { StageRow } from "@/lib/records/data";
 import { formatCompactCurrency, formatCurrency, todayISO } from "@/lib/format";
 import { LossDialog } from "./LossDialog";
+import { WinDialog, type WinChoice } from "./WinDialog";
 
 import { Tr } from "@/components/ui/Tr";
 import { Fmt } from "@/components/ui/Fmt";
@@ -34,6 +35,8 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
   const [over, setOver] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingLoss, setPendingLoss] = useState<{ id: string; stageId: string } | null>(null);
+  const [pendingWin, setPendingWin] = useState<{ id: string; stageId: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const today = todayISO();
 
   const doMove = (id: string, stageId: string, lossReason?: string) => {
@@ -49,13 +52,32 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
 
   const requestMove = (id: string, stageId: string) => {
     const stage = stages.find((s) => s.id === stageId);
+    const card = cards.find((c) => c.id === id);
+    if (!card || card.stage_id === stageId) return;
     if (stage?.category === "lost") setPendingLoss({ id, stageId });
+    else if (stage?.category === "won") setPendingWin({ id, stageId });
     else doMove(id, stageId);
+  };
+
+  // Ganar con cotizaciones abiertas es decir cuáles se ganaron; sin ellas, mover a la etapa ganada.
+  const win = ({ quoteIds, all }: WinChoice) => {
+    const p = pendingWin!;
+    setPendingWin(null);
+    if (quoteIds.length === 0) return doMove(p.id, p.stageId);
+    setError(null);
+    setNotice(null);
+    start(async () => {
+      if (all) moveCard({ id: p.id, stageId: p.stageId });
+      const res = await winOpportunityParts(p.id, quoteIds);
+      if (res.message) setError(res.message);
+      else if (res.partial) setNotice("Lo ganado quedó en su propia oportunidad ganada. La original sigue abierta con lo que falta.");
+    });
   };
 
   return (
     <div>
       {error && <p className="mb-2 rounded-lg bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">{error}</p>}
+      {notice && <p className="mb-2 rounded-lg bg-surface-3 px-3 py-2 text-sm" role="status"><Tr>{notice}</Tr></p>}
       <div className="flex gap-3 overflow-x-auto pb-3" aria-busy={pending}>
         {stages.map((stage) => {
           const column = cards.filter((c) => c.stage_id === stage.id);
@@ -135,6 +157,7 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
           );
         })}
       </div>
+      <WinDialog opportunityId={pendingWin?.id ?? null} onCancel={() => setPendingWin(null)} onConfirm={win} />
       <LossDialog
         reasons={lossReasons}
         open={pendingLoss !== null}

@@ -67,6 +67,43 @@ export async function moveOpportunityStage(id: string, stageId: string, lossReas
   return { ok: true };
 }
 
+export type QuotePart = { id: string; quote_number: string | null; name: string; status: string; net_total: number; currency: string };
+
+/** Cotizaciones abiertas de la oportunidad (sus partes): las que «Marcar ganada» pregunta si se ganaron. */
+export async function openQuoteParts(id: string): Promise<{ parts: QuotePart[]; message?: string }> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const supabase = await createClient();
+  const { data: opp } = await supabase.from("opportunities").select("currency").eq("id", id).maybeSingle();
+  if (!opp) return { parts: [], message: "La oportunidad no existe o no tienes acceso." };
+  const { data, error } = await supabase.from("quotes").select("id, quote_number, name, status, net_total, currency")
+    .eq("opportunity_id", id).eq("currency", opp.currency).not("status", "in", "(Aceptada,Rechazada,Reemplazada)").order("created_at");
+  if (error) return { parts: [], message: friendlyError(error.message) };
+  // Un borrador vacío no es una parte del negocio: ni suma ni se puede ganar.
+  return { parts: (data ?? []).filter((q) => !(q.status === "Borrador" && Number(q.net_total) === 0)).map((q) => ({ ...q, net_total: Number(q.net_total) })) };
+}
+
+/**
+ * Gana la oportunidad diciendo qué cotizaciones se ganaron. Todas: la oportunidad queda ganada. Algunas: cada una se
+ * separa en su oportunidad ganada y esta sigue abierta con lo que falta (`partial`).
+ */
+export async function winOpportunityParts(id: string, quoteIds: string[]): Promise<FormState & { partial?: boolean }> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const supabase = await createClient();
+  const { data: before } = await supabase.from("quotes").select("*").in("id", quoteIds).eq("opportunity_id", id);
+  if (!before?.length || before.length !== new Set(quoteIds).size) return { message: "Alguna de las cotizaciones elegidas ya no está en esta oportunidad: vuelve a intentarlo." };
+  for (const quote of before) {
+    const invalid = await validateRecord("quotes", { ...quote, status: "Aceptada" }, user.id);
+    if (invalid) return { message: `${quote.quote_number ?? quote.name}: ${invalid.message}` };
+  }
+  const { data, error } = await supabase.rpc("win_opportunity_parts", { p_opp: id, p_quotes: quoteIds });
+  if (error) return { message: friendlyError(error.message) };
+  for (const quote of before) await runAutomations("quotes", "update", quote.id, quote as Record<string, unknown>, user.id);
+  revalidatePath("/", "layout");
+  return { ok: true, partial: data === "partial" };
+}
+
 // ---------------------------------------------------------------------------
 // Actividades
 // ---------------------------------------------------------------------------

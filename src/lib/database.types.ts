@@ -6977,6 +6977,13 @@ export type Database = {
           target: number
         }[]
       }
+      win_opportunity_parts: {
+        Args: {
+          p_opp: string
+          p_quotes: string[]
+        }
+        Returns: string
+      }
       won_stage_of: {
         Args: {
           p_pipeline: string

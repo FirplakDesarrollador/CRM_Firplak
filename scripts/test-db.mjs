@@ -2095,6 +2095,69 @@ await check('partes: la última abierta aceptada gana la original; un pedido act
       [['Propuesta comercial', 'propuesta'], ['Pedido en negociación', 'negociacion']]);
   });
 });
+await check('ganar eligiendo cotizaciones: todas ganan la original, algunas se separan y lo demás sigue abierto; no se gana dejando partes abiertas', async () => {
+  let pendiente;
+  await as(admin, async () => {
+    const [acc] = await q(`select id from accounts where name ilike 'Promotora Torres del Parque'`);
+    const nueva = async (name, amount = 0) => (await q(`insert into opportunities (name, account_id, stage_id, amount)
+      select $2, $1, s.id, $3 from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación' returning id`, [acc.id, name, amount]))[0].id;
+    const parte = async (oppId, name, valor, extra = `'Medellín', 'Hotelería'`) => {
+      const [qt] = await q(`insert into quotes (name, opportunity_id, delivery_city, project_segment) values ($1, $2, ${extra}) returning id`, [name, oppId]);
+      if (valor) await q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price) values ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Mueble', 1, $2)`, [qt.id, valor]);
+      return qt.id;
+    };
+    const ganada = `(select s.id from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.category = 'won')`;
+    const op = async (id) => (await q(`select amount::float amount, is_closed, is_won from opportunities where id = $1`, [id]))[0];
+    const ganar = async (id, partes) => (await q(`select win_opportunity_parts($1, $2::uuid[]) r`, [id, partes]))[0].r;
+    // Con partes abiertas no se pasa a la etapa ganada a mano; hay que decir cuáles se ganaron (y al menos una).
+    const a = await nueva('Ganar Todas');
+    const a1 = await parte(a, 'Bloque A', 400), a2 = await parte(a, 'Bloque B', 600);
+    await parte(a, 'Borrador vacío', 0);
+    await assert.rejects(q(`update opportunities set stage_id = ${ganada} where id = $1`, [a]), /tiene cotizaciones abiertas: usa «Marcar ganada»/);
+    await assert.rejects(ganar(a, []), /Elige al menos una cotización ganada/);
+    // Todas: la original queda ganada por la suma, sin separar nada; el borrador vacío no cuenta.
+    assert.equal(await ganar(a, [a1, a2]), 'won');
+    assert.deepEqual(await op(a), { amount: 1000, is_closed: true, is_won: true });
+    assert.equal(Number((await q(`select count(*) n from opportunities where parent_opportunity_id = $1`, [a]))[0].n), 0);
+    assert.deepEqual((await q(`select status from quotes where id = any($1::uuid[])`, [[a1, a2]])).map((r) => r.status), ['Aceptada', 'Aceptada']);
+    await assert.rejects(ganar(a, [a1]), /ya está cerrada/);
+    // Algunas: cada elegida se separa ganada y la original sigue abierta con lo que falta.
+    const b = await nueva('Ganar Algunas');
+    const b1 = await parte(b, 'Torre 1', 500), b2 = await parte(b, 'Torre 2', 700), b3 = await parte(b, 'Torre 3', 300);
+    assert.equal(await ganar(b, [b1, b3]), 'partial');
+    assert.deepEqual(await op(b), { amount: 700, is_closed: false, is_won: false });
+    assert.deepEqual((await q(`select o.amount::float amount, o.is_won from opportunities o where o.parent_opportunity_id = $1 order by o.amount`, [b])),
+      [{ amount: 300, is_won: true }, { amount: 500, is_won: true }]);
+    assert.equal((await q(`select opportunity_id from quotes where id = $1`, [b2]))[0].opportunity_id, b);
+    // Una parte de otra oportunidad, o ya cerrada, no se acepta por aquí.
+    await assert.rejects(ganar(b, [a1]), /ya no está abierta en esta oportunidad/);
+    await assert.rejects(ganar(b, [b1]), /ya no está abierta en esta oportunidad/);
+    // Si una de las elegidas no cumple sus reglas (aquí, vencida), no cambia ninguna.
+    const c = await nueva('Ganar Con Falla');
+    const c1 = await parte(c, 'Completa', 200), c2 = await parte(c, 'Vencida', 100);
+    await q(`update quotes set created_at = now() - interval '400 days' where id = $1`, [c2]);
+    await assert.rejects(ganar(c, [c1, c2]), /venció el .*renuévala/);
+    assert.deepEqual((await q(`select status from quotes where id = any($1::uuid[])`, [[c1, c2]])).map((r) => r.status), ['Borrador', 'Borrador']);
+    assert.equal((await op(c)).is_closed, false);
+    // Sin cotizaciones se gana directo con el valor escrito.
+    const d = await nueva('Ganar Sin Cotización', 900);
+    await q(`update opportunities set stage_id = ${ganada} where id = $1`, [d]);
+    assert.deepEqual(await op(d), { amount: 900, is_closed: true, is_won: true });
+    const ids = `select id from opportunities where id = any($1::uuid[]) or parent_opportunity_id = any($1::uuid[])`;
+    await q(`delete from quotes where opportunity_id in (${ids})`, [[a, b, d]]);
+    await q(`delete from opportunities where id in (${ids})`, [[a, b, d]]);
+    pendiente = { c, c1 };
+  });
+  // En revisión (lo pone el flujo de aprobación) no se puede marcar ganada.
+  await q(`alter table quotes disable trigger user`);
+  await q(`update quotes set status = 'En revisión' where id = $1`, [pendiente.c1]);
+  await q(`alter table quotes enable trigger user`);
+  await as(admin, () => assert.rejects(q(`select win_opportunity_parts($1, $2::uuid[])`, [pendiente.c, [pendiente.c1]]), /espera aprobación/));
+  await q(`delete from quotes where opportunity_id = $1`, [pendiente.c]);
+  await q(`delete from opportunities where id = $1`, [pendiente.c]);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.win_opportunity_parts(uuid, uuid[])', 'execute') and not has_function_privilege('anon', 'public.win_opportunity_parts(uuid, uuid[])', 'execute') ok`))[0].ok, true);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.opportunity_won_needs_parts_closed()', 'execute') ok`))[0].ok, false);
+});
 await check('permisos de las funciones nuevas', async () => {
   for (const fn of ['quote_line_price(uuid,uuid)', 'crm_funnels(date,date,uuid)', 'default_price_book(uuid,text)', 'channel_price_book(uuid,text)', 'channel_pipeline(uuid)',
     'market_of(text)', 'market_currency(text)', 'price_book_problem(uuid,uuid)', 'missing_price_book_message(uuid)',

@@ -2011,4 +2011,11 @@ export const UI_EN: Record<string, string> = {
   "Ya hay cuentas con un nombre parecido:": "There are accounts with a similar name:",
   "Continuar a la cotización": "Continue to the quote", "Preparando la cotización…": "Preparing the quote…",
   "Ordenar por": "Sort by", "Orden ascendente": "Ascending order", "Orden descendente": "Descending order",
+  "¿Qué cotizaciones se ganaron?": "Which quotes were won?", "Seleccionar todas": "Select all", 
+  "Buscando sus cotizaciones…": "Looking up its quotes…",
+  "Pasa a la etapa ganada y cuenta como venta en Indicadores, Metas y Pronóstico.": "It moves to the won stage and counts as a sale in Dashboards, Goals and Forecast.",
+  "Las que elijas quedan Aceptadas. Si eliges todas, la oportunidad queda ganada. Si eliges solo algunas, lo ganado pasa a su propia oportunidad ganada y esta sigue abierta con lo que falta.": "The ones you pick become Accepted. Pick all and the opportunity is won. Pick only some and what was won moves to its own won opportunity, while this one stays open with the rest.",
+  "espera aprobación, no se puede marcar ganada": "awaiting approval, cannot be marked won",
+  "Lo ganado quedó en su propia oportunidad ganada. Esta sigue abierta con lo que falta.": "What was won is now in its own won opportunity. This one stays open with the rest.",
+  "Lo ganado quedó en su propia oportunidad ganada. La original sigue abierta con lo que falta.": "What was won is now in its own won opportunity. The original stays open with the rest.",
 };

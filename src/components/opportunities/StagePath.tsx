@@ -2,14 +2,14 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { Check, Trophy, XCircle } from "lucide-react";
-import { moveOpportunityStage } from "@/lib/records/actions";
+import { moveOpportunityStage, winOpportunityParts } from "@/lib/records/actions";
 import type { StageRow } from "@/lib/records/data";
 import { LossDialog } from "./LossDialog";
+import { WinDialog, type WinChoice } from "./WinDialog";
 import { PhaseSheet } from "@/components/records/PhaseSheet";
 
 import { Tr } from "@/components/ui/Tr";
 import { useValueLabel } from "@/lib/i18n/client";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
 /** Ruta de etapas de la oportunidad: clic en una etapa para avanzar o retroceder. */
 export function StagePath({ opportunityId, stages, currentStageId, canEdit, lossReasons }: {
   opportunityId: string; stages: StageRow[]; currentStageId: string; canEdit: boolean; lossReasons?: string[];
@@ -19,7 +19,8 @@ export function StagePath({ opportunityId, stages, currentStageId, canEdit, loss
   const [stageId, setStageId] = useOptimistic(currentStageId);
   const [error, setError] = useState<string | null>(null);
   const [askLoss, setAskLoss] = useState<string | null>(null);
-  const [dialog, ask] = useConfirm();
+  const [askWin, setAskWin] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const open = stages.filter((s) => s.category === "open");
   const won = stages.find((s) => s.category === "won");
@@ -34,6 +35,21 @@ export function StagePath({ opportunityId, stages, currentStageId, canEdit, loss
       setStageId(id);
       const res = await moveOpportunityStage(opportunityId, id, lossReason);
       if (res.message) setError(res.message);
+    });
+  };
+
+  // Con cotizaciones abiertas, ganar es decir cuáles se ganaron; sin ellas, pasar a la etapa ganada.
+  const win = ({ quoteIds, all }: WinChoice) => {
+    setAskWin(false);
+    if (!won) return;
+    if (quoteIds.length === 0) return move(won.id);
+    setError(null);
+    setNotice(null);
+    start(async () => {
+      if (all) setStageId(won.id);
+      const res = await winOpportunityParts(opportunityId, quoteIds);
+      if (res.message) setError(res.message);
+      else if (res.partial) setNotice("Lo ganado quedó en su propia oportunidad ganada. Esta sigue abierta con lo que falta.");
     });
   };
 
@@ -81,13 +97,7 @@ export function StagePath({ opportunityId, stages, currentStageId, canEdit, loss
             {/* Cerrada, solo se muestra su resultado: para reabrirla se elige una etapa abierta. */}
             {won && current?.id !== lost?.id && (
               <button type="button" className={`btn btn-sm ${current?.id === won.id ? "btn-primary" : ""}`} disabled={pending || current?.id === won.id}
-                onClick={async () => {
-                  if (await ask({
-                    title: "¿Marcar la oportunidad como ganada?",
-                    body: "Pasa a la etapa ganada y cuenta como venta en Indicadores, Metas y Pronóstico. Si tiene cotizaciones abiertas, la pestaña Cotizaciones te las muestra para cerrarlas.",
-                    confirmLabel: "Marcar ganada",
-                  })) move(won.id);
-                }}>
+                onClick={() => setAskWin(true)}>
                 <Trophy size={14} /> <Tr>{current?.id === won.id ? "Ganada" : "Marcar ganada"}</Tr>
               </button>
             )}
@@ -100,7 +110,8 @@ export function StagePath({ opportunityId, stages, currentStageId, canEdit, loss
         )}
       </div>
       {error && <p className="error-text">{error}</p>}
-      {dialog}
+      {notice && <p className="mt-2 text-sm text-muted" role="status"><Tr>{notice}</Tr></p>}
+      <WinDialog opportunityId={askWin ? opportunityId : null} onCancel={() => setAskWin(false)} onConfirm={win} />
       <LossDialog
         reasons={lossReasons}
         open={askLoss !== null}
