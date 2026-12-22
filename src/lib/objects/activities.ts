@@ -1,5 +1,5 @@
 import type { ObjectDef } from "./types";
-import { ACTIVITY_STATUSES, ACTIVITY_TYPES, CALL_RESULTS, FOCUS_LINES, PRIORITIES } from "./picklists";
+import { ACTIVITY_STATUSES, ACTIVITY_TYPES, CALL_RESULTS, DISTRIBUTION_CHANNEL, FOCUS_LINES, PRIORITIES } from "./picklists";
 
 /** Lo que no aplica a una visita ya hecha: no tiene estado que elegir, prioridad, horario ni datos de llamada. */
 const NOT_FOR_VISIT = { formHiddenFor: { field: "activity_type", values: ["visit"] } };
@@ -15,7 +15,8 @@ export const activities: ObjectDef = {
   select: [
     "*",
     "owner:profiles!activities_owner_id_fkey(id, full_name, email)",
-    "account:accounts!activities_account_id_fkey(id, name)",
+    "account:accounts!activities_account_id_fkey(id, name, industry)",
+    "delivery_point:account_delivery_points!activities_delivery_point_id_fkey(id, name)",
     "contact:contacts!activities_contact_id_fkey(id, full_name)",
     "opportunity:opportunities!activities_opportunity_id_fkey(id, name)",
     "lead:leads!activities_lead_id_fkey(id, full_name)",
@@ -52,6 +53,12 @@ export const activities: ObjectDef = {
     { name: "duration_minutes", label: "Duración (min)", type: "number", section: "info", ...NOT_FOR_VISIT },
     { name: "owner_id", label: "Asignada a", type: "user", relation: "owner", section: "info" },
     { name: "account_id", label: "Cuenta", type: "lookup", lookup: "accounts", relation: "account", section: "related" },
+    {
+      name: "delivery_point_id", label: "Punto de venta visitado", type: "text", relation: "delivery_point", section: "related", hideEmpty: true, sortable: false,
+      accountPicker: "visitPoints", formChannel: DISTRIBUTION_CHANNEL,
+      formHiddenFor: { field: "activity_type", values: Object.keys(ACTIVITY_TYPES).filter((type) => type !== "visit") },
+      help: "Tienda, sala o punto de venta de la cuenta. Se crean en la cuenta, en «Tiendas y puntos de entrega».",
+    },
     { name: "contact_id", label: "Contacto", type: "lookup", lookup: "contacts", relation: "contact", section: "related" },
     { name: "opportunity_id", label: "Oportunidad", type: "lookup", lookup: "opportunities", relation: "opportunity", section: "related" },
     { name: "lead_id", label: "Prospecto", type: "lookup", lookup: "leads", relation: "lead", section: "related" },

@@ -2,7 +2,7 @@
 
 import { IntentLink } from "@/components/ui/IntentLink";
 import { useOptimistic, useTransition } from "react";
-import { Clock, MapPin, Trash2 } from "lucide-react";
+import { Clock, MapPin, Store, Trash2 } from "lucide-react";
 import { ACTIVITY_ICONS } from "@/components/ui/icons";
 import { ACTIVITY_TYPES, PRIORITIES } from "@/lib/objects/picklists";
 import { deleteActivity, setActivityStatus } from "@/lib/records/actions";
@@ -23,6 +23,7 @@ export type ActivityItemData = {
   location: string | null;
   call_result: string | null;
   focus_lines?: string[] | null;
+  delivery_point?: { id: string; name: string } | null;
   duration_minutes: number | null;
   completed_at: string | null;
   created_at: string;
@@ -107,6 +108,7 @@ export function ActivityItem({ activity, showRelated = true, canEdit = true, ope
         </div>
         <p className={`mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs ${overdue ? "font-semibold text-danger" : "text-muted"}`}>
           <span className="inline-flex items-center gap-1"><Clock size={12} /> {t(ACTIVITY_TYPES[activity.activity_type])} · {when}</span>
+          {activity.delivery_point && <span className="inline-flex items-center gap-1"><Store size={12} /> {activity.delivery_point.name}</span>}
           {activity.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {activity.location}</span>}
           {activity.owner && <span>{activity.owner.full_name || activity.owner.email}</span>}
         </p>

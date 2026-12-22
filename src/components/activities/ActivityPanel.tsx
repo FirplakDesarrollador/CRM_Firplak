@@ -4,7 +4,9 @@ import type { ActivityRow } from "./data";
 import type { UserOption } from "@/lib/records/data";
 
 import { Tr } from "@/components/ui/Tr";
-export function ActivityPanel({
+import { getVisitPoints } from "@/lib/delivery-points/data";
+
+export async function ActivityPanel({
   related,
   activities,
   users,
@@ -17,11 +19,13 @@ export function ActivityPanel({
   userId: string;
   canCreate: boolean;
 }) {
+  // Canal Distribución: si la cuenta tiene tiendas o puntos de venta, la visita dice a cuál fue.
+  const points = canCreate ? await getVisitPoints(related.account_id) : [];
   return (
     <section id="actividad" className="glass scroll-mt-24">
       <div className="card-header"><h2 className="card-title"><Tr>Actividad</Tr></h2></div>
       <div className="px-4 pb-4">
-        {canCreate && <Composer related={related} users={users} currentUserId={userId} />}
+        {canCreate && <Composer related={related} users={users} currentUserId={userId} points={points} />}
         <div className="mt-4 border-t border-line pt-3">
           <Timeline activities={activities} showRelated={!related.opportunity_id} />
         </div>

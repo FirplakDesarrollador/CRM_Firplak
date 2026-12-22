@@ -2158,6 +2158,44 @@ await check('ganar eligiendo cotizaciones: todas ganan la original, algunas se s
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.win_opportunity_parts(uuid, uuid[])', 'execute') and not has_function_privilege('anon', 'public.win_opportunity_parts(uuid, uuid[])', 'execute') ok`))[0].ok, true);
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.opportunity_won_needs_parts_closed()', 'execute') ok`))[0].ok, false);
 });
+await check('visita por tienda: el punto debe ser de la cuenta visitada, solo aplica a visitas y se cuenta por punto', async () => {
+  await as(admin, async () => {
+    const cuenta = async (name) => (await q(`insert into accounts (name, industry) values ($1, 'Canal Distribución') returning id`, [name]))[0].id;
+    const a = await cuenta('Tiendas Visita Uno');
+    const b = await cuenta('Tiendas Visita Dos');
+    const punto = async (acc, name) => (await q(`insert into account_delivery_points (account_id, name, address, city) values ($1, $2, 'CL 1 2 3', 'Cali') returning id, point_type`, [acc, name]))[0];
+    const norte = await punto(a, 'Tienda Norte');
+    const sur = await punto(a, 'Tienda Sur');
+    const ajeno = await punto(b, 'Tienda Ajena');
+    assert.equal(norte.point_type, 'Tienda');
+    await assert.rejects(q(`update account_delivery_points set point_type = 'Kiosco' where id = $1`, [norte.id]), /account_delivery_points_type_check/);
+    await q(`update account_delivery_points set point_type = 'CEDI' where id = $1`, [sur.id]);
+    const visita = async (acc, point, type = 'visit', date = '2026-12-01') => (await q(
+      `insert into activities (activity_type, subject, account_id, delivery_point_id, due_date) values ($3, 'Visita', $1, $2, $4) returning id, delivery_point_id, account_id`, [acc, point, type, date]))[0];
+    // De la misma cuenta: queda. De otra cuenta: se rechaza. Sin cuenta: toma la del punto.
+    assert.equal((await visita(a, norte.id)).delivery_point_id, norte.id);
+    await visita(a, norte.id, 'visit', '2026-12-10');
+    await visita(a, sur.id, 'visit', '2026-11-05');
+    await assert.rejects(visita(a, ajeno.id), /no es de la cuenta visitada/);
+    assert.equal((await visita(null, ajeno.id)).account_id, b);
+    // Solo la visita lleva punto: en una reunión se suelta.
+    assert.equal((await visita(a, norte.id, 'meeting')).delivery_point_id, null);
+    // Al editar tampoco se puede dejar un punto de otra cuenta.
+    const sinPunto = await visita(a, null);
+    await assert.rejects(q(`update activities set delivery_point_id = $2 where id = $1`, [sinPunto.id, ajeno.id]), /no es de la cuenta visitada/);
+    // Resumen por punto: cantidad y última visita.
+    const resumen = await q(`select point_id, visits::int visits, last_visit::text last_visit from account_point_visits($1) order by visits desc`, [a]);
+    assert.deepEqual(resumen, [{ point_id: norte.id, visits: 2, last_visit: '2026-12-10' }, { point_id: sur.id, visits: 1, last_visit: '2026-11-05' }]);
+    // Quitar el punto no borra la visita: queda sin punto.
+    await q(`delete from account_delivery_points where id = $1`, [sur.id]);
+    assert.equal(await count(`select count(*) n from activities where account_id = $1 and activity_type = 'visit'`, [a]), 4);
+    // La copia sin señal trae los puntos de las cuentas de Distribución de quien la pide.
+    await q(`update accounts set owner_id = $2 where id = $1`, [a, admin.id]);
+    const [{ s }] = await q(`select offline_snapshot() s`);
+    assert.deepEqual(s.delivery_points.filter((x) => x.account_id === a).map((x) => [x.name, x.point_type]), [['Tienda Norte', 'Tienda']]);
+  });
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.account_point_visits(uuid)', 'execute') and not has_function_privilege('anon', 'public.account_point_visits(uuid)', 'execute') ok`))[0].ok, true);
+});
 await check('permisos de las funciones nuevas', async () => {
   for (const fn of ['quote_line_price(uuid,uuid)', 'crm_funnels(date,date,uuid)', 'default_price_book(uuid,text)', 'channel_price_book(uuid,text)', 'channel_pipeline(uuid)',
     'market_of(text)', 'market_currency(text)', 'price_book_problem(uuid,uuid)', 'missing_price_book_message(uuid)',

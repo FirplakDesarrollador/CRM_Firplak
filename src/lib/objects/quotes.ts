@@ -75,7 +75,7 @@ export const quotes: ObjectDef = {
     {
       name: "delivery_point_id", label: "Entregar en", type: "text", relation: "delivery_point", section: "terms", hideEmpty: true, sortable: false,
       accountPicker: "deliveryPoints", formChannel: DISTRIBUTION_CHANNEL, formCurrency: "COP",
-      help: "Tienda, sala o CEDI de la cuenta. Se crean en la cuenta, en «Puntos de entrega».",
+      help: "Tienda, sala o CEDI de la cuenta. Se crean en la cuenta, en «Tiendas y puntos de entrega».",
     },
     {
       name: "delivery_city", label: "Ciudad de entrega", type: "text", section: "terms", formRequired: true, accountDefault: "delivery_city",

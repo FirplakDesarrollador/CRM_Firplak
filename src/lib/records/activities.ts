@@ -4,7 +4,8 @@ import { syncActivityToMicrosoft } from "@/lib/ms365/sync";
 import type { CurrentUser } from "@/lib/session";
 import { parseAmount, type FormState } from "./form";
 import { friendlyError } from "./persist";
-import { FOCUS_LINES } from "@/lib/objects/picklists";
+import { FOCUS_LINES, OTHER_PLACE } from "@/lib/objects/picklists";
+import { getVisitPoints } from "@/lib/delivery-points/data";
 
 export type ActivityResult = { ok: true; id: string } | { ok: false; state: FormState };
 
@@ -25,6 +26,12 @@ export async function insertActivity(formData: FormData, user: CurrentUser, id?:
   };
   if (type === "visit" && !get("account_id") && !get("opportunity_id") && !get("lead_id") && !get("contact_id")) {
     return { ok: false, state: { errors: { account_id: "Elige el cliente visitado" }, message: "Elige a quién se visitó: una cuenta, una oportunidad, un prospecto o un contacto." } };
+  }
+  // Canal Distribución: si la cuenta tiene tiendas o puntos de venta, la visita dice a cuál fue (o que fue a otro
+  // lugar). Lo creado sin señal con una copia anterior a esta regla no trae el dato y pasa sin él.
+  const picked = type === "visit" ? get("delivery_point_id") : null;
+  if (type === "visit" && !picked && !(id && !formData.has("delivery_point_id")) && (await getVisitPoints(get("account_id"))).length > 0) {
+    return { ok: false, state: { errors: { delivery_point_id: "Elige el punto de venta visitado" }, message: "Esta cuenta tiene tiendas o puntos de venta: elige cuál se visitó." } };
   }
   const start = get("start_at");
   const duration = parseAmount(String(get("duration_minutes") ?? "")) || null;
@@ -53,6 +60,7 @@ export async function insertActivity(formData: FormData, user: CurrentUser, id?:
       : [],
     duration_minutes: duration,
     account_id: get("account_id"),
+    delivery_point_id: picked && picked !== OTHER_PLACE ? picked : null,
     contact_id: get("contact_id"),
     opportunity_id: get("opportunity_id"),
     lead_id: get("lead_id"),

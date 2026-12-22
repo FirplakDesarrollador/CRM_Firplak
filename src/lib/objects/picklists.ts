@@ -24,6 +24,10 @@ export const PROJECT_SEGMENTS = ["Obras Estrato Alto", "Obras Estrato Medio", "O
 export const SALE_TYPES = ["Estándar", "Carpintería de Obra"];
 export const CONSTRUCTION_CHANNEL = "Canal Constructores";
 export const DISTRIBUTION_CHANNEL = "Canal Distribución";
+/** Qué es un punto de la cuenta. Las visitas se siguen por tienda o sala; un CEDI o una oficina no cuentan como tienda sin visitar. */
+export const POINT_TYPES = ["Tienda", "Sala de exhibición", "CEDI", "Oficina"];
+/** Valor del formulario para una visita que no fue a ninguno de los puntos de la cuenta. */
+export const OTHER_PLACE = "other";
 /** Cómo se recibió un pedido. «Cotización aceptada» lo pone el sistema al crearlo desde una cotización. */
 export const ORDER_SOURCES = ["Orden de compra", "Correo", "Chat o WhatsApp", "Visita", "Llamada", "Cotización aceptada"];
 /** Validez de la oferta, en días calendario desde la fecha de la cotización. La base solo acepta estos. */

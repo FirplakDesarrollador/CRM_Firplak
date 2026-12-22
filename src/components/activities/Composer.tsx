@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { createActivity } from "@/lib/records/actions";
 import { ACTIVITY_ICONS } from "@/components/ui/icons";
-import { CALL_RESULTS, PRIORITIES } from "@/lib/objects/picklists";
+import { CALL_RESULTS, OTHER_PLACE, PRIORITIES } from "@/lib/objects/picklists";
+import type { VisitPoint } from "@/lib/delivery-points/data";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Alert } from "@/components/ui/Alert";
 import type { UserOption } from "@/lib/records/data";
@@ -26,11 +27,17 @@ const TABS = [
 type Tab = (typeof TABS)[number]["key"];
 
 /** Lo que se guarda como borrador en el dispositivo mientras se escribe. */
-const DRAFT_FIELDS = ["activity_type", "subject", "description", "due_date", "priority", "start_at", "duration_minutes", "location", "call_result", "owner_id", "completed", "focus_lines"];
+const DRAFT_FIELDS = ["activity_type", "subject", "description", "due_date", "priority", "start_at", "duration_minutes", "location", "call_result", "owner_id", "completed", "focus_lines", "delivery_point_id"];
 
 type Related = { account_id?: string | null; contact_id?: string | null; opportunity_id?: string | null; lead_id?: string | null; case_id?: string | null };
 
-export function Composer({ related, users, currentUserId }: { related: Related; users: UserOption[]; currentUserId: string }) {
+export function Composer({ related, users, currentUserId, points = [] }: {
+  related: Related;
+  users: UserOption[];
+  currentUserId: string;
+  /** Tiendas o puntos de venta de la cuenta (Canal Distribución): con alguno, la visita dice a cuál fue. */
+  points?: VisitPoint[];
+}) {
   const t = useT();
   const value = useValueLabel();
   const formRef = useRef<HTMLFormElement>(null);
@@ -107,6 +114,18 @@ export function Composer({ related, users, currentUserId }: { related: Related; 
         )}
         {tab === "visit" && (
           <div className="grid grid-cols-2 gap-3">
+            {points.length > 0 && (
+              <div className="col-span-2">
+                <label className="label" htmlFor="act-visit-point"><Tr>Punto de venta visitado</Tr></label>
+                <select key={initial("delivery_point_id")} id="act-visit-point" name="delivery_point_id" className="select" required defaultValue={initial("delivery_point_id")}
+                  aria-invalid={Boolean(state.errors?.delivery_point_id)}>
+                  <option value="">{t("— Elige la tienda o el punto —")}</option>
+                  {points.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.city}</option>)}
+                  <option value={OTHER_PLACE}>{t("Otro lugar (no es un punto de la cuenta)")}</option>
+                </select>
+                {state.errors?.delivery_point_id && <p className="error-text">{t(state.errors.delivery_point_id)}</p>}
+              </div>
+            )}
             <div>
               <label className="label" htmlFor="act-visit-date"><Tr>Fecha de la visita</Tr></label>
               <input id="act-visit-date" name="due_date" type="date" className="input" defaultValue={initial("due_date", todayISO())} max={todayISO()} />

@@ -142,7 +142,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         <div className="min-w-0 space-y-4">
           <div className="card">
             <Tabs basePath={path} active={tab} tabs={[
-              { key: "relacionado", label: "Relacionado" }, { key: "entregas", label: "Puntos de entrega" }, { key: "equipo", label: "Equipo" }, { key: "documentos", label: "Documentos" },
+              { key: "relacionado", label: "Relacionado" }, { key: "entregas", label: "Tiendas y puntos de entrega" }, { key: "equipo", label: "Equipo" }, { key: "documentos", label: "Documentos" },
               ...(showSap ? [{ key: "sap", label: "SAP" }] : []),
               { key: "detalles", label: "Detalles" }, { key: "historial", label: "Historial de cambios", short: "Historial" },
             ]} />

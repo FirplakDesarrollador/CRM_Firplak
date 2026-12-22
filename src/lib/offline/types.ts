@@ -30,6 +30,9 @@ export type OfflineAccount = {
   shipping_country: string | null;
 };
 
+/** Tienda, sala o punto de venta de una cuenta del Canal Distribución: la visita dice a cuál fue. */
+export type OfflinePoint = { id: string; account_id: string; name: string; city: string; point_type: string };
+
 export type OfflineContact = {
   id: string;
   account_id: string | null;
@@ -106,6 +109,8 @@ export type OfflineSnapshot = {
   user: { id: string; name: string } | null;
   accounts: OfflineAccount[];
   contacts: OfflineContact[];
+  /** No viene en copias guardadas antes de que existiera. */
+  delivery_points?: OfflinePoint[];
   opportunities: OfflineOpportunity[];
   activities: OfflineActivity[];
   products: OfflineProduct[];

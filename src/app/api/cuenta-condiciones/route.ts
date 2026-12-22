@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
   if (!a) return NextResponse.json({ error: "Cuenta no encontrada" }, { status: 404 });
   const billing = address(a.billing_street, a.billing_city, a.billing_state, a.billing_country);
   // Tiendas, salas o CEDI de la cuenta, para elegir a cuál va la entrega.
-  const { data: points } = await supabase.from("account_delivery_points").select("id, name, address, city, is_default")
+  const { data: points } = await supabase.from("account_delivery_points").select("id, name, address, city, is_default, point_type")
     .eq("account_id", id).eq("is_active", true).order("is_default", { ascending: false }).order("name");
   return NextResponse.json({
     billing_address: billing,

@@ -7,7 +7,8 @@ import { validateRecord, withStageEffects } from "@/lib/rules/server";
 import { runAutomations } from "@/lib/rules/automation";
 import { syncActivityToMicrosoft } from "@/lib/ms365/sync";
 import { addDaysISO, todayISO } from "@/lib/format";
-import { CONSTRUCTION_CHANNEL } from "@/lib/objects/picklists";
+import { CONSTRUCTION_CHANNEL, OTHER_PLACE } from "@/lib/objects/picklists";
+import { getVisitPoints } from "@/lib/delivery-points/data";
 import { getObjectDef, getPipelines, untypedClient } from "./data";
 import { parseRecordForm, type FormState } from "./form";
 
@@ -78,6 +79,19 @@ export async function persistRecord(
   if (objectKey === "activities" && values.activity_type === "visit"
     && !values.account_id && !values.opportunity_id && !values.lead_id && !values.contact_id) {
     return { ok: false, state: { errors: { account_id: "Elige a quién se visitó: una cuenta, una oportunidad, un prospecto o un contacto." }, values: echo, message: "Revisa los campos marcados." } };
+  }
+
+  // Visita a una cuenta del Canal Distribución con tiendas o puntos de venta: dice a cuál fue, o que fue a otro
+  // lugar. Si el formulario no mostró el campo (otro canal, otro tipo de actividad), se deja lo guardado.
+  if (objectKey === "activities") {
+    if (!formData.has("delivery_point_id")) delete values.delivery_point_id;
+    else {
+      const picked = String(formData.get("delivery_point_id") ?? "").trim();
+      if (values.activity_type === "visit" && !picked && (await getVisitPoints(values.account_id ? String(values.account_id) : null)).length > 0) {
+        return { ok: false, state: { errors: { delivery_point_id: "Elige el punto de venta visitado" }, values: echo, message: "Revisa los campos marcados." } };
+      }
+      values.delivery_point_id = picked && picked !== OTHER_PLACE ? picked : null;
+    }
   }
 
   // Cotización sin oportunidad: al crearla se crea una oportunidad con su nombre (ver más abajo). Al editar, es obligatoria.

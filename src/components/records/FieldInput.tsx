@@ -7,6 +7,7 @@ import { LookupInput, type LookupOption } from "./LookupInput";
 import { AmountInput } from "@/components/ui/AmountInput";
 import { marketOf, pipelineFor } from "@/lib/records/pipelines";
 import { useT } from "@/lib/i18n/client";
+import { OTHER_PLACE } from "@/lib/objects/picklists";
 
 import { Opt } from "@/components/ui/Opt";
 export type FieldInputContext = {
@@ -209,8 +210,10 @@ type DeliveryPoint = { id: string; name: string; address: string; city: string; 
  * Punto de entrega de la cuenta elegida (tienda, sala o CEDI). Se piden cada vez, sin memoria: alguien pudo agregar
  * uno hace un momento. En un registro nuevo se propone el predeterminado de la cuenta.
  */
-function DeliveryPointInput({ common, initialValue, source, isNew, savedName }: {
+function DeliveryPointInput({ common, initialValue, source, isNew, savedName, visit = false }: {
   common: { id: string; name: string; "aria-invalid": boolean; required?: boolean };
+  /** Punto visitado (no de entrega): obligatorio si la cuenta tiene puntos, con la salida «Otro lugar» y sin proponer uno. */
+  visit?: boolean;
   initialValue: string;
   source?: string;
   isNew: boolean;
@@ -219,8 +222,9 @@ function DeliveryPointInput({ common, initialValue, source, isNew, savedName }: 
   const ref = useRef<HTMLSelectElement>(null);
   const t = useT();
   const [points, setPoints] = useState<DeliveryPoint[] | null>(source ? null : []);
-  const [value, setValue] = useState(initialValue);
-  const announce = (point: DeliveryPoint) => ref.current?.closest("form")?.dispatchEvent(new CustomEvent("delivery-point:select", { detail: point }));
+  // Una visita ya guardada sin punto fue a otro lugar (o es anterior a esta regla): se abre así, sin exigir elegir.
+  const [value, setValue] = useState(visit && !isNew && !initialValue ? OTHER_PLACE : initialValue);
+  const announce = (point: DeliveryPoint) => !visit && ref.current?.closest("form")?.dispatchEvent(new CustomEvent("delivery-point:select", { detail: point }));
   // Solo cuenta la respuesta de la última consulta, y nunca pisa lo que la persona ya eligió para esa cuenta.
   const request = useRef(0);
   const picked = useRef(false);
@@ -231,7 +235,7 @@ function DeliveryPointInput({ common, initialValue, source, isNew, savedName }: 
       const list = terms.delivery_points ?? [];
       setPoints(list);
       if (!propose || picked.current) return;
-      const preferred = list.find((p) => p.is_default);
+      const preferred = visit ? undefined : list.find((p) => p.is_default);
       setValue(preferred?.id ?? "");
       if (preferred) announce(preferred);
     });
@@ -269,20 +273,29 @@ function DeliveryPointInput({ common, initialValue, source, isNew, savedName }: 
     picked.current = false;
     load(item?.id, true);
   });
+  if (visit && points?.length === 0) {
+    return (
+      <>
+        <input type="hidden" name={common.name} value="" />
+        <p id={common.id} className="text-sm text-muted">{t("Esta cuenta no tiene tiendas ni puntos de venta creados.")}</p>
+      </>
+    );
+  }
   return (
     <>
-      <select {...common} ref={ref} className="select" value={value}
+      <select {...common} required={visit ? Boolean(points?.length) : common.required} ref={ref} className="select" value={value}
         onChange={(e) => {
           picked.current = true;
           setValue(e.target.value);
           const point = points?.find((p) => p.id === e.target.value);
           if (point) announce(point);
         }}>
-        <option value="">{t("— La dirección de la cuenta —")}</option>
+        <option value="">{t(visit ? "— Elige la tienda o el punto —" : "— La dirección de la cuenta —")}</option>
         {(points ?? []).map((p) => <option key={p.id} value={p.id}>{p.name} · {p.city}</option>)}
-        {value && !(points ?? []).some((p) => p.id === value) && <option value={value}>{savedName ?? "…"}</option>}
+        {value && value !== OTHER_PLACE && !(points ?? []).some((p) => p.id === value) && <option value={value}>{savedName ?? "…"}</option>}
+        {visit && <option value={OTHER_PLACE}>{t("Otro lugar (no es un punto de la cuenta)")}</option>}
       </select>
-      {points?.length === 0 && source && <p className="mt-1 text-xs text-muted">{t("Esta cuenta no tiene puntos de entrega. Agrégalos en la cuenta, en «Puntos de entrega».")}</p>}
+      {!visit && points?.length === 0 && source && <p className="mt-1 text-xs text-muted">{t("Esta cuenta no tiene puntos de entrega. Agrégalos en la cuenta, en «Tiendas y puntos de entrega».")}</p>}
     </>
   );
 }
@@ -537,7 +550,7 @@ export function FieldInput({
   switch (kind) {
     case "accountPicker":
       control = <DeliveryPointInput common={common} initialValue={str} source={links?.source} isNew={Boolean(ctx.isNew)}
-        savedName={(relation as { name?: string } | null)?.name} />;
+        savedName={(relation as { name?: string } | null)?.name} visit={field.accountPicker === "visitPoints"} />;
       break;
     case "accountDefault":
       control = <AccountDefaultInput common={common} field={field} initialValue={str} source={links?.source} />;

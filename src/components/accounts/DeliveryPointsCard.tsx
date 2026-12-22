@@ -1,13 +1,15 @@
 import { MapPin, Plus, Trash2 } from "lucide-react";
+import { POINT_TYPES } from "@/lib/objects/picklists";
+import { formatDate, plural } from "@/lib/format";
 import { ActionForm, ConfirmSubmit } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Tr } from "@/components/ui/Tr";
 import { createClient } from "@/lib/supabase/server";
-import { getT } from "@/lib/i18n/server";
+import { getLocale, getT } from "@/lib/i18n/server";
 import { addDeliveryPoint, removeDeliveryPoint, updateDeliveryPoint } from "@/lib/delivery-points/actions";
 import type { T } from "@/lib/i18n";
 
-type Point = { id: string; name: string; address: string; city: string; contact_id: string | null; sap_code: string | null; is_default: boolean };
+type Point = { id: string; name: string; address: string; city: string; contact_id: string | null; sap_code: string | null; is_default: boolean; point_type: string };
 type Contact = { id: string; full_name: string | null };
 
 function Fields({ idPrefix, point, contacts, t }: { idPrefix: string; point?: Point; contacts: Contact[]; t: T }) {
@@ -16,6 +18,12 @@ function Fields({ idPrefix, point, contacts, t }: { idPrefix: string; point?: Po
       <div>
         <label className="label" htmlFor={`${idPrefix}-name`}>{t("Tienda, sala o CEDI")}</label>
         <input id={`${idPrefix}-name`} name="name" className="input" required maxLength={120} defaultValue={point?.name ?? ""} placeholder={t("P. ej. Sala Norte")} />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${idPrefix}-type`}>{t("Tipo de punto")}</label>
+        <select id={`${idPrefix}-type`} name="point_type" className="select" defaultValue={point?.point_type ?? POINT_TYPES[0]}>
+          {POINT_TYPES.map((type) => <option key={type} value={type}>{t(type)}</option>)}
+        </select>
       </div>
       <div>
         <label className="label" htmlFor={`${idPrefix}-address`}>{t("Dirección")}</label>
@@ -44,32 +52,40 @@ function Fields({ idPrefix, point, contacts, t }: { idPrefix: string; point?: Po
 }
 
 /**
- * Puntos de entrega de la cuenta: un distribuidor puede recibir en varias tiendas o salas, o en su CEDI. La cotización
- * o el pedido elige a cuál va, y de ahí salen la dirección, la ciudad y quién recibe.
+ * Tiendas y puntos de entrega de la cuenta: un distribuidor puede tener varias tiendas o salas, o un CEDI. La
+ * cotización o el pedido elige a cuál va la entrega, y la visita dice a cuál se fue; aquí se ve cuándo fue la última
+ * visita a cada uno.
  */
 export async function DeliveryPointsCard({ accountId, canEdit }: { accountId: string; canEdit: boolean }) {
-  const [supabase, t] = await Promise.all([createClient(), getT()]);
-  const [{ data: points }, { data: contacts }] = await Promise.all([
-    supabase.from("account_delivery_points").select("id, name, address, city, contact_id, sap_code, is_default")
+  const [supabase, t, locale] = await Promise.all([createClient(), getT(), getLocale()]);
+  const [{ data: points }, { data: contacts }, { data: visited }] = await Promise.all([
+    supabase.from("account_delivery_points").select("id, name, address, city, contact_id, sap_code, is_default, point_type")
       .eq("account_id", accountId).eq("is_active", true).order("is_default", { ascending: false }).order("name"),
     supabase.from("contacts").select("id, full_name").eq("account_id", accountId).order("full_name"),
+    supabase.rpc("account_point_visits", { p_account: accountId }),
   ]);
+  const visits = new Map((visited ?? []).map((v) => [v.point_id, v]));
+  const visitLine = (id: string) => {
+    const v = visits.get(id);
+    return v ? `${t("Última visita")}: ${formatDate(v.last_visit, locale)} · ${v.visits} ${t(plural(v.visits, "visita", "visitas"))}` : t("Sin visitas registradas");
+  };
   const list = (points ?? []) as Point[];
   const people = (contacts ?? []) as Contact[];
   const contactName = (id: string | null) => people.find((c) => c.id === id)?.full_name ?? null;
   return (
-    <section className="card overflow-hidden" aria-label={t("Puntos de entrega")}>
+    <section className="card overflow-hidden" aria-label={t("Tiendas y puntos de entrega")}>
       <div className="card-header">
-        <h2 className="card-title"><MapPin size={16} /> {t("Puntos de entrega")} <span className="badge">{list.length}</span></h2>
+        <h2 className="card-title"><MapPin size={16} /> {t("Tiendas y puntos de entrega")} <span className="badge">{list.length}</span></h2>
       </div>
       <ul className="divide-y divide-[var(--border)]">
         {list.map((p) => (
           <li key={p.id} className="flex flex-wrap items-end gap-x-3 gap-y-2 px-4 py-3" data-testid="punto-entrega">
             <div className={canEdit ? "basis-full" : "min-w-40 flex-1"}>
-              <p className="font-medium">{p.name} {p.is_default && <span className="badge badge-brand ml-1">{t("Predeterminado")}</span>}</p>
+              <p className="font-medium">{p.name} <span className="badge ml-1">{t(p.point_type)}</span> {p.is_default && <span className="badge badge-brand ml-1">{t("Predeterminado")}</span>}</p>
               <p className="text-xs text-muted">
                 {p.address}, {p.city}{contactName(p.contact_id) ? ` · ${t("Recibe")}: ${contactName(p.contact_id)}` : ""}{p.sap_code ? ` · SAP ${p.sap_code}` : ""}
               </p>
+              <p className="text-xs text-muted" data-testid="punto-visitas">{visitLine(p.id)}</p>
             </div>
             {canEdit && (
               <>
@@ -88,7 +104,7 @@ export async function DeliveryPointsCard({ accountId, canEdit }: { accountId: st
         ))}
         {list.length === 0 && (
           <li className="px-4 py-4 text-sm text-muted">
-            <Tr>Esta cuenta aún no tiene puntos de entrega: las cotizaciones y los pedidos usan la dirección de la cuenta.</Tr>
+            <Tr>Esta cuenta aún no tiene puntos de entrega: las cotizaciones y los pedidos usan la dirección de la cuenta, y las visitas no piden tienda.</Tr>
           </li>
         )}
       </ul>
@@ -102,7 +118,7 @@ export async function DeliveryPointsCard({ accountId, canEdit }: { accountId: st
         </details>
       )}
       <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
-        <Tr>Al cotizar o hacer un pedido se elige a cuál punto va la entrega; el predeterminado se propone solo. Quitar un punto no cambia los documentos que ya lo usaron.</Tr>
+        <Tr>Al cotizar o hacer un pedido se elige a cuál punto va la entrega; el predeterminado se propone solo. En el Canal Distribución, cada visita a esta cuenta dice a cuál punto fue. Quitar un punto no cambia los documentos que ya lo usaron; sus visitas quedan sin punto.</Tr>
       </p>
     </section>
   );

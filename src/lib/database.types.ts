@@ -25,6 +25,7 @@ export type Database = {
           is_active: boolean
           is_default: boolean
           name: string
+          point_type: string
           sap_code: string | null
           updated_at: string
         }
@@ -39,6 +40,7 @@ export type Database = {
           is_active?: boolean
           is_default?: boolean
           name: string
+          point_type?: string
           sap_code?: string | null
           updated_at?: string
         }
@@ -53,6 +55,7 @@ export type Database = {
           is_active?: boolean
           is_default?: boolean
           name?: string
+          point_type?: string
           sap_code?: string | null
           updated_at?: string
         }
@@ -316,6 +319,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           custom_fields: Json
+          delivery_point_id: string | null
           description: string | null
           due_date: string | null
           duration_minutes: number | null
@@ -347,6 +351,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
+          delivery_point_id?: string | null
           description?: string | null
           due_date?: string | null
           duration_minutes?: number | null
@@ -378,6 +383,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
+          delivery_point_id?: string | null
           description?: string | null
           due_date?: string | null
           duration_minutes?: number | null
@@ -426,6 +432,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activities_delivery_point_id_fkey"
+            columns: ["delivery_point_id"]
+            isOneToOne: false
+            referencedRelation: "account_delivery_points"
             referencedColumns: ["id"]
           },
           {
@@ -5164,6 +5177,16 @@ export type Database = {
           tax_id: string
           city: string
           owner_name: string
+        }[]
+      }
+      account_point_visits: {
+        Args: {
+          p_account: string
+        }
+        Returns: {
+          point_id: string
+          visits: number
+          last_visit: string
         }[]
       }
       add_default_team: {

@@ -278,6 +278,7 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
               key={route.edit ?? "nueva"}
               userId={userId}
               accounts={accounts}
+              points={snapshot?.delivery_points ?? []}
               outbox={items}
               editing={editing}
               client={route.view === "clientes" ? route.client : null}

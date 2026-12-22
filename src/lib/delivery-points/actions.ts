@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/records/form";
+import { POINT_TYPES } from "@/lib/objects/picklists";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const isUuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
@@ -20,10 +21,12 @@ function read(fd: FormData) {
   const contact = str(fd, "contact_id");
   if (!name || !address || !city) return { error: "Escribe el nombre, la dirección y la ciudad del punto de entrega." } as const;
   if (contact && !isUuid(contact)) return { error: "Contacto no válido" } as const;
+  const type = str(fd, "point_type") || POINT_TYPES[0];
+  if (!POINT_TYPES.includes(type)) return { error: "Tipo de punto no válido" } as const;
   return {
     values: {
       name: name.slice(0, 120), address: address.slice(0, 240), city: city.slice(0, 120), contact_id: contact || null,
-      sap_code: str(fd, "sap_code").slice(0, 40) || null, is_default: fd.get("is_default") === "on",
+      point_type: type, sap_code: str(fd, "sap_code").slice(0, 40) || null, is_default: fd.get("is_default") === "on",
     },
   } as const;
 }
