@@ -3,7 +3,7 @@
 import { IntentLink } from "@/components/ui/IntentLink";
 import { LinkPending } from "@/components/ui/LinkPending";
 import { useOptimistic, useState, useTransition } from "react";
-import { CalendarDays, ChevronDown, GripVertical } from "lucide-react";
+import { CalendarDays, ChevronDown, GripVertical, ChevronRight } from "lucide-react";
 import { moveOpportunityStage, winOpportunityParts } from "@/lib/records/actions";
 import type { StageRow } from "@/lib/records/data";
 import { formatCompactCurrency, formatCurrency, todayISO } from "@/lib/format";
@@ -131,9 +131,10 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
                       onDragEnd={() => setDragId(null)}
                       className={`card group relative p-3 ${card.canEdit ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === card.id ? "opacity-50" : ""}`}
                     >
-                      {card.canEdit && <GripVertical size={14} className="absolute right-1.5 top-3 text-muted opacity-0 group-hover:opacity-100" />}
+                      {card.canEdit && <GripVertical size={14} className="absolute right-1.5 top-3 text-muted opacity-0 group-hover:opacity-100 max-md:hidden" />}
+                      <ChevronRight size={18} aria-hidden className="absolute right-2.5 top-3 text-muted md:hidden" />
                       {/* En el celular toda la tarjeta abre la oportunidad: el enlace se estira sobre ella. */}
-                      <IntentLink href={`/oportunidades/${card.id}`} className={`link block text-sm leading-snug max-md:text-[0.95rem] max-md:after:absolute max-md:after:inset-0 max-md:after:rounded-[inherit] ${card.canEdit ? "pr-3" : ""}`}>{card.name}<LinkPending /></IntentLink>
+                      <IntentLink href={`/oportunidades/${card.id}`} className={`link kanban-nombre block text-sm leading-snug max-md:text-[0.95rem] max-md:pr-7 max-md:after:absolute max-md:after:inset-0 max-md:after:rounded-[inherit] ${card.canEdit ? "pr-3" : ""}`}>{card.name}<LinkPending /></IntentLink>
                       {card.account && <p className="mt-1 truncate text-xs text-muted">{card.account.name}</p>}
                       <div className="mt-2 flex items-center justify-between gap-2 text-xs">
                         <span className="num font-semibold" title={formatCurrency(card.amount)}>{formatCompactCurrency(card.amount)}</span>

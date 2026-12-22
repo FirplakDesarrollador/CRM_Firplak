@@ -394,6 +394,11 @@ test("en el celular toda la tarjeta del Pipeline abre la oportunidad y el select
   await expect(abrir).toHaveAttribute("aria-expanded", "true");
   const tarjeta = conTarjetas.locator("li.card").first();
   await expect(tarjeta).toBeVisible();
+  // El nombre va como título, no como enlace azul subrayado, y una flecha dice que la tarjeta se toca.
+  const nombreEstilo = await tarjeta.getByRole("link").evaluate((el) => { const c = getComputedStyle(el); return { linea: c.textDecorationLine, color: c.color, titulo: (() => { const p = document.createElement("i"); p.style.color = "var(--heading)"; document.body.append(p); const v = getComputedStyle(p).color; p.remove(); return v; })() }; });
+  expect(nombreEstilo.linea).toBe("none");
+  expect(nombreEstilo.color).toBe(nombreEstilo.titulo);
+  await expect(tarjeta.locator("svg.lucide-chevron-right")).toBeVisible();
   const selector = tarjeta.getByLabel("Mover a etapa");
   const s = (await selector.boundingBox())!, t = (await tarjeta.boundingBox())!;
   expect(s.height).toBeGreaterThanOrEqual(44);
@@ -1135,4 +1140,29 @@ test("en el celular, desde la oportunidad se va a la cuenta tocando su casilla y
   expect(c.height).toBeGreaterThanOrEqual(44);
   await page.mouse.click(c.x + c.width - 6, c.y + 6);
   await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+});
+
+test("en la ficha, una lista relacionada larga muestra cinco y el resto sale con «Ver más»", async ({ page }) => {
+  await page.goto("/cuentas?q=Estudio%20Lineal");
+  await page.getByRole("link", { name: "Estudio Lineal Arquitectos" }).first().click();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+  const cuenta = page.url().split("/cuentas/")[1].split("?")[0];
+  // Con seis contactos nuevos la lista pasa de cinco, tenga los que tenga la demostración.
+  for (let i = 0; i < 6; i++) {
+    await page.goto(`/contactos/nuevo?account=${cuenta}`);
+    await page.locator("#f-first_name").fill("Tope");
+    await page.locator("#f-last_name").fill(unico(`Lista ${i}`));
+    await page.getByRole("button", { name: "Guardar contacto" }).click();
+    await expect(page).toHaveURL(/\/(contactos|cuentas)\/[0-9a-f-]{36}$/);
+  }
+  await page.goto(`/cuentas/${cuenta}`);
+  const tarjeta = page.locator("section.card", { has: page.getByRole("heading", { name: /^Contactos/ }) });
+  const filas = tarjeta.getByTestId("relacionados-filas").locator("li");
+  await expect(filas.nth(5)).toBeAttached();
+  await expect(filas.filter({ visible: true })).toHaveCount(5);
+  await expect(tarjeta).toContainText(/5 de \d+/);
+  await tarjeta.getByRole("button", { name: "Ver más" }).click();
+  expect(await filas.filter({ visible: true }).count()).toBeGreaterThanOrEqual(6);
+  await tarjeta.getByRole("button", { name: "Ver menos" }).click();
+  await expect(filas.filter({ visible: true })).toHaveCount(5);
 });

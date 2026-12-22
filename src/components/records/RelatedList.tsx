@@ -4,6 +4,7 @@ import type { FieldDef, ObjectDef } from "@/lib/objects";
 import type { Row } from "@/lib/records/data";
 import { FieldValue } from "./FieldValue";
 import { PhoneRows } from "./ListTable";
+import { RelatedLimit } from "./RelatedLimit";
 
 import { Tr } from "@/components/ui/Tr";
 import { columnAlign } from "./column-align";
@@ -15,6 +16,7 @@ export function RelatedList({
   newHref,
   viewAllHref,
   emptyText,
+  limit = 5,
 }: {
   def: ObjectDef;
   title: string;
@@ -23,6 +25,8 @@ export function RelatedList({
   newHref?: string;
   viewAllHref?: string;
   emptyText?: string;
+  /** Cuántas filas se ven antes de «Ver más»; 0 = todas. */
+  limit?: number;
 }) {
   const fields = columns.map((c) => def.fields.find((f) => f.name === c)).filter((f): f is FieldDef => Boolean(f));
   return (
@@ -37,7 +41,7 @@ export function RelatedList({
       {rows.length === 0 ? (
         <p className="px-4 py-6 text-center text-sm text-muted"><Tr>{emptyText ?? "Sin registros relacionados."}</Tr></p>
       ) : (
-        <>
+        <RelatedLimit total={limit > 0 ? rows.length : 0} first={limit}>
         {/* En el celular, una fila tocable por registro (como en las listas); en computador, la tabla. */}
         <PhoneRows def={def} rows={rows} columns={fields} emptyText="" testId="relacionados-filas" />
         <div className="overflow-x-auto max-md:hidden">
@@ -58,7 +62,7 @@ export function RelatedList({
             </tbody>
           </table>
         </div>
-        </>
+        </RelatedLimit>
       )}
     </section>
   );

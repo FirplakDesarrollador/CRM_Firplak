@@ -28,7 +28,7 @@ export function ReportResults({ def, report, result }: { def: ObjectDef; report:
       ) : <Summary def={def} report={report} result={result} />}
 
       <RelatedList def={def} title={`Registros${result.count > 50 ? " (primeros 50)" : ""}`} rows={result.rows.slice(0, 50)} columns={detailColumns}
-        emptyText="Ningún registro cumple los filtros del informe." />
+        emptyText="Ningún registro cumple los filtros del informe." limit={0} />
     </div>
   );
 }

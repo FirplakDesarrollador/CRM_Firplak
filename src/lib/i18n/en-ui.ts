@@ -1846,6 +1846,8 @@ export const UI_EN: Record<string, string> = {
   "Entrega a cliente final": "Delivery to end customer",
   "Entregar en": "Deliver to",
   "Puntos de entrega": "Delivery points",
+  "Ver más": "Show more",
+  "Ver menos": "Show less",
   "Busca el cliente por nombre": "Search the customer by name",
   "Quitar el cliente": "Remove the customer",
   "Ningún cliente coincide.": "No customer matches.",

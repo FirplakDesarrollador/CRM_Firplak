@@ -2866,3 +2866,10 @@ tr[data-peek] > td { background: var(--brand-soft); }
   backdrop-filter: none;
   overscroll-behavior: contain;
 }
+
+/* Pipeline en el celular: la tarjeta entera abre la oportunidad, así que el nombre va como título (no como enlace
+   azul) y una flecha a la derecha dice que se puede tocar. */
+@media (max-width: 767px) {
+  .kanban-nombre.link { color: var(--heading); font-weight: 500; text-decoration: none; }
+  .kanban-column li.card:active { opacity: 0.85; }
+}
