@@ -16,6 +16,7 @@ export function friendlyError(message: string) {
   if (message.includes("row-level security")) return "No tienes permiso para realizar esta acción.";
   if (message.includes("violates foreign key")) return "El registro está relacionado con otros datos y no se puede completar la acción.";
   if (message.includes("accounts_sap_card_code_key")) return "Ese código SAP ya está asignado a otra cuenta.";
+  if (message.includes("activities_meeting_range")) return "La hora de fin no puede ser anterior a la de inicio.";
   if (message.includes("duplicate key")) return "Ya existe un registro con ese valor.";
   return message;
 }
@@ -84,6 +85,10 @@ export async function persistRecord(
   // Visita a una cuenta del Canal Distribución con tiendas o puntos de venta: dice a cuál fue, o que fue a otro
   // lugar. Si el formulario no mostró el campo (otro canal, otro tipo de actividad), se deja lo guardado.
   if (objectKey === "activities") {
+    // El fin no puede quedar antes del inicio (la base también lo impide; aquí se dice en cuál campo).
+    if (values.start_at && values.end_at && Date.parse(String(values.end_at)) < Date.parse(String(values.start_at))) {
+      return { ok: false, state: { errors: { end_at: "El fin no puede ser anterior al inicio" }, values: echo, message: "Revisa los campos marcados." } };
+    }
     if (!formData.has("delivery_point_id")) delete values.delivery_point_id;
     else {
       const picked = String(formData.get("delivery_point_id") ?? "").trim();

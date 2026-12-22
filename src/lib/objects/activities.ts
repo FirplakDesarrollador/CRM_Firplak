@@ -3,6 +3,8 @@ import { ACTIVITY_STATUSES, ACTIVITY_TYPES, CALL_RESULTS, DISTRIBUTION_CHANNEL, 
 
 /** Lo que no aplica a una visita ya hecha: no tiene estado que elegir, prioridad, horario ni datos de llamada. */
 const NOT_FOR_VISIT = { formHiddenFor: { field: "activity_type", values: ["visit"] } };
+/** Campos que solo tienen sentido en algunos tipos: en los demás no salen en el formulario (y no se tocan al guardar). */
+const ONLY_FOR = (...types: string[]) => ({ formHiddenFor: { field: "activity_type", values: Object.keys(ACTIVITY_TYPES).filter((type) => !types.includes(type)) } });
 
 export const activities: ObjectDef = {
   key: "activities",
@@ -45,11 +47,11 @@ export const activities: ObjectDef = {
     },
     { name: "priority", label: "Prioridad", type: "select", options: Object.keys(PRIORITIES), optionLabels: PRIORITIES, section: "info", ...NOT_FOR_VISIT },
     { name: "due_date", label: "Fecha", type: "date", help: "Fecha límite de la tarea, o el día de la llamada o de la visita.", section: "info" },
-    { name: "start_at", label: "Inicio", type: "datetime", section: "info", ...NOT_FOR_VISIT },
-    { name: "end_at", label: "Fin", type: "datetime", section: "info", ...NOT_FOR_VISIT },
+    { name: "start_at", label: "Inicio", type: "datetime", section: "info", ...ONLY_FOR("call", "meeting") },
+    { name: "end_at", label: "Fin", type: "datetime", section: "info", ...ONLY_FOR("call", "meeting") },
     { name: "location", label: "Lugar", type: "text", section: "info" },
-    { name: "focus_lines", label: "Enfoque", type: "multiselect", options: FOCUS_LINES, help: "Para visitas y reuniones: en qué líneas se centró.", section: "info" },
-    { name: "call_result", label: "Resultado de la llamada", type: "select", options: CALL_RESULTS, section: "info", ...NOT_FOR_VISIT },
+    { name: "focus_lines", label: "Enfoque", type: "multiselect", options: FOCUS_LINES, help: "Para visitas y reuniones: en qué líneas se centró.", section: "info", ...ONLY_FOR("visit", "meeting") },
+    { name: "call_result", label: "Resultado de la llamada", type: "select", options: CALL_RESULTS, section: "info", ...ONLY_FOR("call") },
     { name: "duration_minutes", label: "Duración (min)", type: "number", section: "info", ...NOT_FOR_VISIT },
     { name: "owner_id", label: "Asignada a", type: "user", relation: "owner", section: "info" },
     { name: "account_id", label: "Cuenta", type: "lookup", lookup: "accounts", relation: "account", section: "related" },
