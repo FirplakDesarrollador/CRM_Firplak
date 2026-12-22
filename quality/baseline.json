@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-09T03:46:56.742Z",
+  "lint": {},
+  "types": {},
+  "tests": {},
+  "policy": {
+    "quality/checks.mjs::eslint-suppression": 1,
+    "quality/checks.mjs::config-exclusion": 2,
+    "eslint.config.mjs::config-exclusion": 2,
+    "src/components/records/FieldInput.tsx::eslint-suppression": 3,
+    "src/components/records/ListMemory.tsx::eslint-suppression": 1,
+    "src/components/sap/SalesMap.tsx::eslint-suppression": 1,
+    "src/lib/print/DocumentoPdf.tsx::eslint-suppression": 1,
+    "tests/e2e/sap-ventas.spec.ts::test-skip": 1,
+    "tsconfig.json::config-exclusion": 1
+  }
+}

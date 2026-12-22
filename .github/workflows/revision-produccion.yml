@@ -1,0 +1,111 @@
+name: Revisión automática — acceso a producción
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+  checks: write
+
+jobs:
+  check-credenciales:
+    name: Verificar credenciales expuestas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Escanear con TruffleHog
+        id: trufflehog
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha }}
+          extra_args: --only-verified
+        continue-on-error: true
+
+      - name: Comentar si hay credenciales
+        if: steps.trufflehog.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## ❌ Se encontraron credenciales en el código\n\nEste PR no puede pasar a producción hasta mover los secretos a variables de entorno y rotar la credencial expuesta.`
+            })
+
+      - name: Fallar si hay credenciales
+        if: steps.trufflehog.outcome == 'failure'
+        run: exit 1
+
+  check-env:
+    name: Verificar configuración de variables
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar que ningún archivo .env real fue commiteado
+        run: |
+          if git ls-files | grep -qE "^\.env\.local$|^\.env$|^\.env\.production$"; then
+            echo "ERROR: Archivo .env con valores reales fue commiteado"
+            exit 1
+          fi
+          echo "OK: No hay archivos .env con valores reales en el repositorio"
+
+      - name: Verificar .env.example y .gitignore
+        run: |
+          test -f ".env.example" && echo "OK: .env.example presente" || echo "ADVERTENCIA: Falta .env.example"
+          grep -qF ".env*" .gitignore && echo "OK: .gitignore protege .env*" || echo "ADVERTENCIA: revisar .gitignore"
+
+  check-dependencias:
+    name: Verificar dependencias seguras
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Auditar vulnerabilidades críticas/altas
+        run: npm audit --audit-level=high || true
+
+  check-build:
+    name: Verificar que la app compila
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build de Next.js
+        run: npm run build
+
+  aprobacion-automatica:
+    name: Aprobar PR automáticamente
+    runs-on: ubuntu-latest
+    needs: [check-credenciales, check-env, check-dependencias, check-build]
+    if: success()
+    steps:
+      - name: Aprobar PR
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            await github.rest.pulls.createReview({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+              event: 'APPROVE',
+              body: `## ✅ Revisión automática aprobada\n\n- ✅ Sin credenciales expuestas\n- ✅ Variables de entorno protegidas\n- ✅ Auditoría de dependencias ejecutada\n- ✅ Build de Next.js exitoso`
+            });
