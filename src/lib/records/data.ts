@@ -11,7 +11,7 @@ import {
   type ObjectDef,
   type ObjectKey,
 } from "@/lib/objects";
-import { applyFilter, applySearch, type ListParams } from "./filters";
+import { applyFilter, applySearch, similarIds, type ListParams } from "./filters";
 import type { PicklistDependency, PicklistRow } from "@/lib/objects/picklist-config";
 import { translateObjectDef } from "@/lib/i18n";
 import { getDataLabels, getLocale } from "@/lib/i18n/server";
@@ -191,6 +191,9 @@ export async function listRecords(def: ObjectDef, params: ListParams, userId: st
   const sortable = !sortField || (sortField.sortable !== false && !["lookup", "user", "stage", "multiselect"].includes(sortField.type));
   const sortColumn = sortable ? columnFor(params.sort.field) : columnFor(def.defaultSort.field);
 
+  // Nombres parecidos a lo buscado (errores de escritura): se consultan una vez y se suman a la coincidencia exacta.
+  const similar = params.q ? await similarIds(db, def, params.q) : [];
+
   const build = () => {
     // Productos «solo con precio»: los que tienen precio vigente en la lista elegida.
     const priced = def.key === "products" && opts.pricedIn ? opts.pricedIn : null;
@@ -208,7 +211,7 @@ export async function listRecords(def: ObjectDef, params: ListParams, userId: st
       }
     }
     for (const filter of params.filters) query = applyFilter(query, def, filter, userId);
-    if (params.q) query = applySearch(query, def, params.q);
+    if (params.q) query = applySearch(query, def, params.q, similar);
     return query.order(sortColumn, { ascending: params.sort.dir === "asc", nullsFirst: false }).order("id");
   };
 

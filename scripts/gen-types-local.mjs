@@ -6,12 +6,13 @@
 // Con un proyecto enlazado, `npm run db:types` usa la CLI oficial de Supabase.
 
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const db = new PGlite();
+const db = new PGlite({ extensions: { pg_trgm } });
 
 await db.exec(`
   create role anon nologin; create role authenticated nologin;

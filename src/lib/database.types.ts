@@ -5920,6 +5920,14 @@ export type Database = {
         }
         Returns: string
       }
+      fuzzy_search_ids: {
+        Args: {
+          p_object: string
+          p_term: string
+          p_limit?: number
+        }
+        Returns: string[]
+      }
       generate_alerts: {
         Args: never
         Returns: number
@@ -6826,6 +6834,12 @@ export type Database = {
           p_source: string
         }
         Returns: undefined
+      }
+      search_key: {
+        Args: {
+          p_text: string
+        }
+        Returns: string
       }
       separate_quote_delivery: {
         Args: {

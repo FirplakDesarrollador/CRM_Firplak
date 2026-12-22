@@ -1,6 +1,7 @@
 // Prueba las migraciones, las semillas y las reglas RLS en un Postgres embebido (PGlite),
 // con un esquema `auth` simulado. Uso: npm run db:test
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -9,7 +10,7 @@ import { SEED_CONFIG, SEED_DEMO, applyMigrations, prepareSupabaseLike } from './
 import { buildSetupSql } from './bundle-sql.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const db = new PGlite();
+const db = new PGlite({ extensions: { pg_trgm } });
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 let passed = 0;
 const check = async (name, fn) => {
@@ -3160,7 +3161,7 @@ console.log('Semillas: configuración inicial separada de los datos de demostrac
 // Cada comprobación usa su propia base limpia (como un proyecto nuevo de Supabase), no la de arriba.
 const DEMO_TABLES = ['accounts', 'contacts', 'opportunities', 'activities', 'leads', 'campaigns', 'products', 'quotes', 'cases', 'orders'];
 const freshDb = async () => {
-  const fresh = new PGlite();
+  const fresh = new PGlite({ extensions: { pg_trgm } });
   await prepareSupabaseLike(fresh);
   return fresh;
 };
@@ -4864,6 +4865,32 @@ await check('la visita exige cuenta, oportunidad, prospecto o contacto, al crear
     await assert.rejects(q(`update activities set activity_type = 'visit' where id = $1`, [t.id]), /debe quedar ligada/);
     await q(`delete from activities where id in ($1, $2)`, [t.id, v.id]);
   });
+});
+
+await check('búsqueda aproximada: encuentra nombres con errores de escritura o sin tildes, respeta la RLS y no adivina con pocas letras', async () => {
+  const ids = (who, object, term) => as(who, async () => (await q(`select fuzzy_search_ids($1, $2) id`, [object, term])).map((r) => r.id));
+  const [st] = await q(`select s.id from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación'`);
+  const [mal] = await as(rep, () => q(`insert into opportunities (name, account_id, stage_id, amount)
+    select 'Proyecto Fonttana', account_id, $2, 1 from opportunities where id = $1 returning id`, [repOpp.id, st.id]));
+  // «Fontana» encuentra «Fonttana»; algo que no se parece, no.
+  assert.ok((await ids(rep, 'opportunities', 'Fontana')).includes(mal.id));
+  assert.ok((await ids(rep, 'opportunities', 'FONTÁNA')).includes(mal.id));
+  assert.ok(!(await ids(rep, 'opportunities', 'Capital')).includes(mal.id));
+  // Con menos de cuatro letras, o un objeto que no es de lista, no devuelve nada.
+  assert.equal((await ids(rep, 'opportunities', 'Fon')).length, 0);
+  assert.equal((await ids(admin, 'profiles', 'Fontana')).length, 0);
+  // RLS: una oportunidad del administrador con el mismo error la encuentra él; el asesor, no.
+  const [ajena] = await as(admin, () => q(`insert into opportunities (name, account_id, stage_id, amount)
+    select 'Torre Fonttana del administrador', id, $1, 1 from accounts where owner_id <> $2 limit 1 returning id`, [st.id, rep.id]));
+  assert.ok((await ids(admin, 'opportunities', 'Fontana')).includes(ajena.id));
+  assert.ok(!(await ids(rep, 'opportunities', 'Fontana')).includes(ajena.id));
+  await q(`delete from opportunities where id = $1`, [ajena.id]);
+  // Cuentas sin tilde ni mayúsculas.
+  await q(`insert into accounts (name) values ('Decoración Bogotá')`);
+  assert.equal((await ids(admin, 'accounts', 'decoracion bogota')).length, 1);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.fuzzy_search_ids(text, text, int)', 'execute') p`))[0].p, false);
+  await q(`delete from opportunities where id = $1`, [mal.id]);
+  await q(`delete from accounts where name = 'Decoración Bogotá'`);
 });
 
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

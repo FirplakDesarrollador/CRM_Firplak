@@ -152,11 +152,33 @@ export function applyFilter<T>(query: T, def: ObjectDef, filter: Filter, userId:
   }
 }
 
-export function applySearch<T>(query: T, def: ObjectDef, term: string): T {
+/**
+ * Búsqueda de una lista: el texto en cualquiera de las columnas de búsqueda del objeto y, además, los registros
+ * cuyo nombre se parece a lo buscado (`similar`, de `similarIds`): «Fontana» también encuentra «Fonttana».
+ */
+export function applySearch<T>(query: T, def: ObjectDef, term: string, similar: string[] = []): T {
   const clean = sanitize(term);
   if (!clean) return query;
   const q = query as unknown as Q;
-  return q.or(def.searchColumns.map((c) => `${c}.ilike.%${clean}%`).join(",")) as unknown as T;
+  const exact = def.searchColumns.map((c) => `${c}.ilike.%${clean}%`);
+  return q.or([...exact, ...(similar.length ? [`id.in.(${similar.join(",")})`] : [])].join(",")) as unknown as T;
+}
+
+type Rpc = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> };
+/**
+ * Registros cuyo nombre se parece a lo buscado, con errores de escritura o sin tildes (función `fuzzy_search_ids`).
+ * Si la función falla o aún no existe en la base, la búsqueda sigue con la coincidencia exacta.
+ */
+export async function similarIds(db: unknown, def: ObjectDef, term: string): Promise<string[]> {
+  const clean = sanitize(term);
+  if (clean.length < 4) return [];
+  try {
+    const { data, error } = await (db as Rpc).rpc("fuzzy_search_ids", { p_object: def.table, p_term: clean });
+    if (error || !Array.isArray(data)) return [];
+    return (data as unknown[]).map((r) => String(typeof r === "object" && r !== null ? Object.values(r)[0] : r)).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  } catch {
+    return [];
+  }
 }
 
 export type ListParams = {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown, Columns3, Download, Filter as FilterIcon, ListFilter, Plus, Save, Search, Trash2, X } from "lucide-react";
 import type { FieldDef, Filter, FilterOp, ListDefinition } from "@/lib/objects";
@@ -63,6 +63,21 @@ export function ListToolbar(props: Props) {
     qs.delete("page");
     router.push(`${pathname}?${qs}`);
   };
+
+  // La lista sigue lo que se escribe, sin esperar a Enter: también al borrar, hasta volver a la lista completa.
+  // Espera una pausa corta para no consultar en cada tecla y reemplaza la dirección (no llena el historial).
+  const applied = props.q;
+  useEffect(() => {
+    const term = search.trim();
+    if (term === applied) return;
+    const timer = setTimeout(() => {
+      const qs = new URLSearchParams(window.location.search);
+      if (term) qs.set("q", term); else qs.delete("q");
+      qs.delete("page");
+      router.replace(`${pathname}?${qs}`, { scroll: false });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search, applied, pathname, router]);
 
   const filterable = useMemo(() => props.fields.filter((f) => f.type !== "textarea"), [props.fields]);
   const definition: ListDefinition = { filters: props.filters, columns: props.columns, sort: props.sort, scope: props.scope, ...(props.unit ? { unit: props.unit } : {}) };

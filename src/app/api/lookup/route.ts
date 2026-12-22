@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { getObject, isObjectKey } from "@/lib/objects";
 import { untypedClient } from "@/lib/records/data";
-import { applySearch } from "@/lib/records/filters";
+import { applySearch, similarIds } from "@/lib/records/filters";
 
 /** La cuenta de una oportunidad, con lo que el formulario necesita de ella: su Mercado (moneda) y su Canal. */
 const accountOf = (a: { id: string; name: string; market: string | null; industry: string | null }) =>
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     : object === "opportunities" ? ", account:accounts!opportunities_account_id_fkey(id, name, market, industry)" : "";
   let query = db.from(def.table).select(`id, ${def.nameField}, ${subtitle[object]}${extra}`).limit(10).order(def.nameField);
   // Por todas las columnas de búsqueda del objeto: p. ej. un producto por su referencia o una cuenta por su NIT.
-  query = applySearch(query, def, term);
+  query = applySearch(query, def, term, await similarIds(db, def, term));
   if (object === "products") query = query.eq("is_active", true);
   if (account && /^[0-9a-f-]{36}$/i.test(account) && (object === "contacts" || object === "opportunities")) {
     query = query.eq("account_id", account);

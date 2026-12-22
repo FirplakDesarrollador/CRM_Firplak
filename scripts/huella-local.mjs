@@ -3,10 +3,11 @@
 // Uso: npm run db:huella            → resumen por tipo
 //      npm run db:huella -- funciones → detalle de un tipo (objeto y md5)
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { join } from 'node:path';
 import { applyMigrations, prepareSupabaseLike, readSql, root } from './lib/base-local.mjs';
 
-const db = new PGlite();
+const db = new PGlite({ extensions: { pg_trgm } });
 await prepareSupabaseLike(db);
 await applyMigrations(db);
 

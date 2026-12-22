@@ -16,6 +16,7 @@
 // dirección, así que hay que probarla con las dos formas: la de aquí y la del hosting.
 
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { createDecipheriv, createECDH, createHash, createHmac, createPublicKey, createVerify, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -70,7 +71,7 @@ const anonKey = sign({ role: 'anon', iss: 'firplak-demo', iat: Math.floor(Date.n
 
 // ---------------------------------------------------------------- Base de datos en memoria
 console.log('Preparando la base de datos de demostración…');
-const db = new PGlite();
+const db = new PGlite({ extensions: { pg_trgm } });
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create role authenticator login noinherit; grant anon, authenticated, service_role to authenticator;
