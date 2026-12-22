@@ -61,7 +61,7 @@ export function ClientPicker({ id, name, accounts, value, onChange, unsent, empt
         </button>
       )}
       {open && (
-        <ul id={`${id}-lista`} role="listbox" className="card absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto py-1 shadow-lg">
+        <ul id={`${id}-lista`} role="listbox" className="lista-flotante absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto py-1">
           {found.slice(0, SHOWN).map((a) => (
             <li key={a.id} role="option" aria-selected={a.id === value}>
               <button type="button" className="flex min-h-11 w-full items-center px-3 py-2 text-left text-sm hover:bg-surface-2 active:bg-surface-3" onClick={() => pick(a.id)}>

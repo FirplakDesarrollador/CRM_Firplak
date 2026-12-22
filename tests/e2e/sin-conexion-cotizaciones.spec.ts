@@ -234,6 +234,10 @@ test.describe("asesora", () => {
 
     // Al elegir el cliente manda su lista: el precio cambia y se avisa.
     await page.locator("#sq-account").fill("casa viva");
+    // La lista de clientes tapa lo de atrás: fondo sólido, sin transparencia ni desenfoque.
+    const fondo = await page.getByRole("listbox").evaluate((el) => { const c = getComputedStyle(el); return { color: c.backgroundColor, vidrio: c.backdropFilter }; });
+    expect(fondo.color).toMatch(/^rgb\(/);
+    expect(fondo.vidrio).toBe("none");
     await page.getByRole("option", { name: "Almacenes Casa Viva" }).click();
     await expect(page.getByTestId("aviso-otra-lista")).toContainText("Casa Viva 2026");
     await expect(totales(page)).toContainText("$1,920,000");

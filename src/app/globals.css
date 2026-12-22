@@ -2854,3 +2854,15 @@ tr[data-peek] > td { background: var(--brand-soft); }
 .embudo-enlace { cursor: pointer; }
 .embudo-enlace:hover > a, .embudo-enlace > a:focus-visible { text-decoration: underline; }
 .embudo-enlace:active { opacity: 0.8; }
+
+/* Lista que se abre sobre un formulario (buscador de cliente sin señal): fondo sólido, nunca vidrio, para que
+   lo de atrás no se mezcle con las opciones. */
+.lista-flotante {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.9rem;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overscroll-behavior: contain;
+}
