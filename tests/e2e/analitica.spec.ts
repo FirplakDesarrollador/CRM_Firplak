@@ -107,10 +107,11 @@ test("los gráficos entran animados al llegar a ellos, con carriles, leyenda con
 
 test("los datos de los gráficos de Indicadores se pueden leer con teclado", async ({ page }) => {
   await page.goto("/indicadores");
-  const descritos = await page.getByRole("tooltip").evaluateAll((t) => t.every((x) => { const d = x.closest("[tabindex='0']"); return d?.getAttribute("aria-describedby") === x.id; }));
+  const descritos = await page.getByRole("tooltip").evaluateAll((t) => t.every((x) => { const d = x.closest("[tabindex='0']") ?? x.parentElement?.querySelector("a"); return d?.getAttribute("aria-describedby") === x.id; }));
   expect(descritos).toBe(true);
+  // Las etapas del embudo son enlaces a su lista de oportunidades: el detalle aparece al enfocar el enlace.
   const etapa = page.locator("main ol > li").first();
-  await etapa.focus();
+  await etapa.getByRole("link").focus();
   await expect(etapa.getByRole("tooltip")).toBeVisible();
 });
 

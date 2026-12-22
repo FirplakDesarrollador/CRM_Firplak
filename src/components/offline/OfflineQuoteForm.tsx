@@ -12,6 +12,7 @@ import { readPriceChoice } from "@/components/products/price-choice";
 import { bookPrice, defaultBook, marketCurrency, priceFor, priceIndex, type PriceIndex } from "@/lib/offline/prices";
 import { lineTotal, netUnitPrice, quoteTotals } from "@/lib/offline/quotes";
 import { addOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
+import { ClientPicker } from "./ClientPicker";
 import type { OfflineAccount, OfflineBook, OfflineProduct, OfflineSnapshot, OutboxItem, OutboxLine } from "@/lib/offline/types";
 import { parseAmount } from "@/lib/records/form";
 import { Actions, Field, invalid, read, Rejection, savedNotice, serverErrors, Shell, type Errors } from "./OfflineForms";
@@ -353,22 +354,12 @@ export function OfflineQuoteForm({ userId, snapshot, outbox, editing, client, fr
 
         <section className="card grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
           <Field id="sq-account" label={t("Cliente")} error={errors.account_id} required className="sm:col-span-2">
-            <select
-              id="sq-account"
-              name="account_id"
-              className="select"
-              value={accountId}
-              onChange={(e) => {
-                setAccountId(e.target.value);
+            <ClientPicker id="sq-account" name="account_id" accounts={snapshot.accounts} value={accountId} unsent={unsentClients}
+              emptyLabel={t("Elige un cliente")} invalid={invalid("sq-account", errors.account_id)}
+              onChange={(next) => {
+                setAccountId(next);
                 clear("account_id");
-              }}
-              {...invalid("sq-account", errors.account_id)}
-            >
-              <option value="">{t("Elige un cliente")}</option>
-              {snapshot.accounts.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}{unsentClients.has(a.id) ? ` · ${t("sin enviar")}` : ""}</option>
-              ))}
-            </select>
+              }} />
             {account && book && <p className="help">{t("Lista de precios")}: {book.name} · {book.currency}</p>}
             {!account && preview && drafts.length > 0 && <p className="help">{t("Los precios son de la lista")} {preview.name}. {t("Al elegir el cliente se ponen los de su lista.")}</p>}
           </Field>

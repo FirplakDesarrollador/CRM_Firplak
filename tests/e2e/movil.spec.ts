@@ -163,11 +163,16 @@ test("el embudo usa todo el ancho y sus detalles aparecen al enfocar", async ({ 
   const barras = () => page.locator("main ol > li").evaluateAll((filas) => filas.map((f) => f.children[1].firstElementChild!.getBoundingClientRect().width));
   await expect.poll(async () => Math.max(...(await barras()))).toBeGreaterThan(200);
   const etapa = page.locator("main ol > li").first();
-  await etapa.focus();
+  // Cada etapa lleva a la lista de oportunidades filtrada por ella.
+  await expect(etapa.getByRole("link")).toHaveAttribute("href", /^\/oportunidades\?scope=all&f=.*stage_id/);
+  await etapa.getByRole("link").focus();
   const detalle = etapa.getByRole("tooltip");
   await expect(detalle).toBeVisible();
   const caja = (await detalle.boundingBox())!;
   expect(caja.x + caja.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await etapa.getByRole("link").click();
+  await expect(page).toHaveURL(/\/oportunidades\?scope=all&f=/);
+  await expect(page.getByTestId("lista-filas")).toBeVisible();
 });
 
 test("en el celular el logo de fondo queda quieto y no hay luz de fondo", async ({ page }) => {
@@ -374,7 +379,20 @@ test("en el celular las listas son filas tocables completas, sin desplazamiento 
 
 test("en el celular toda la tarjeta del Pipeline abre la oportunidad y el selector de etapa mide 44 px", async ({ page }) => {
   await page.goto("/oportunidades/pipeline");
-  const tarjeta = page.locator("li.card", { has: page.getByLabel("Mover a etapa") }).first();
+  // En el celular el pipeline es una lista de etapas plegadas: ninguna tarjeta a la vista hasta abrir una etapa.
+  const tarjetas = page.locator("li.card", { has: page.getByLabel("Mover a etapa") });
+  await expect(page.locator(".kanban-column").first()).toBeVisible();
+  await expect(tarjetas.filter({ visible: true })).toHaveCount(0);
+  const columnas = page.locator(".kanban-column");
+  const ancho = page.viewportSize()!.width;
+  expect((await columnas.first().boundingBox())!.width).toBeGreaterThan(ancho * 0.85);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const conTarjetas = columnas.filter({ has: tarjetas }).first();
+  const abrir = conTarjetas.locator("header button");
+  expect((await abrir.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await abrir.click();
+  await expect(abrir).toHaveAttribute("aria-expanded", "true");
+  const tarjeta = conTarjetas.locator("li.card").first();
   await expect(tarjeta).toBeVisible();
   const selector = tarjeta.getByLabel("Mover a etapa");
   const s = (await selector.boundingBox())!, t = (await tarjeta.boundingBox())!;
@@ -1069,4 +1087,52 @@ test("Productos en el celular: deslizar la fila a la izquierda agrega a la selec
   // Un toque normal sigue abriendo el producto.
   await row.locator(".fila-enlace").click({ position: { x: 10, y: 5 } });
   await expect(page).toHaveURL(/\/productos\/[0-9a-f-]{36}/);
+});
+
+test("en el celular la ficha se toca por filas: relacionados, la cuenta de la oportunidad, «Ya realizada» y «Guardar»", async ({ page }) => {
+  await page.goto("/cuentas");
+  await page.getByRole("link", { name: "Almacenes Casa Viva" }).first().click();
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+
+  // «Ya realizada» y «Guardar» a la medida del dedo.
+  const tipos = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Llamada" }) });
+  await tipos.scrollIntoViewIfNeeded();
+  await tipos.getByRole("tab", { name: "Llamada" }).click();
+  const casilla = page.locator("label.casilla-toque", { hasText: "Ya realizada" });
+  expect((await casilla.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await casilla.locator("input").boundingBox())!.width).toBeGreaterThanOrEqual(22);
+  const guardar = page.locator("#actividad").getByRole("button", { name: "Guardar", exact: true });
+  const g = (await guardar.boundingBox())!;
+  expect(g.height).toBeGreaterThanOrEqual(44);
+  expect(g.width).toBeGreaterThan(page.viewportSize()!.width * 0.7);
+
+  // Relacionados: una fila tocable por registro; tocarla lejos del nombre abre la oportunidad.
+  const fila = page.getByTestId("relacionados-filas").first().locator("li").first();
+  await fila.scrollIntoViewIfNeeded();
+  const caja = (await fila.boundingBox())!;
+  expect(caja.height).toBeGreaterThanOrEqual(44);
+  await page.mouse.click(caja.x + caja.width - 30, caja.y + caja.height / 2);
+  await expect(page).toHaveURL(/\/(oportunidades|contactos|cotizaciones|pedidos)\/[0-9a-f-]{36}/);
+});
+
+test("en el celular, desde la oportunidad se va a la cuenta tocando su casilla y la visita propone la obra como lugar", async ({ page }) => {
+  await page.goto("/oportunidades");
+  await page.getByTestId("lista-filas").locator("li a").first().click();
+  await expect(page).toHaveURL(/\/oportunidades\/[0-9a-f-]{36}/);
+  const nombre = (await page.getByRole("heading", { level: 1 }).first().innerText()).trim();
+
+  // La visita desde la oportunidad propone su nombre como lugar (en Constructores, la obra).
+  const tipos = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Visita" }) });
+  await tipos.scrollIntoViewIfNeeded();
+  await tipos.getByRole("tab", { name: "Visita" }).click();
+  expect(nombre).toContain(await page.locator("#act-visit-place").inputValue());
+  expect((await page.locator("#act-visit-place").inputValue()).length).toBeGreaterThan(2);
+
+  // La casilla «Cuenta» del encabezado se toca entera.
+  const casilla = page.locator(".dato-enlace").first();
+  await casilla.scrollIntoViewIfNeeded();
+  const c = (await casilla.boundingBox())!;
+  expect(c.height).toBeGreaterThanOrEqual(44);
+  await page.mouse.click(c.x + c.width - 6, c.y + 6);
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
 });

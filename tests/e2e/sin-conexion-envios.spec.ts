@@ -98,8 +98,8 @@ test.describe("asesora", () => {
     await panel(page).getByRole("button", { name: "Registrar actividad" }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Registrar actividad" })).toBeVisible();
     await page.getByRole("tab", { name: "Llamada" }).click();
-    await expect(page.locator("#sa-account")).toHaveValue(/^[0-9a-f-]{36}$/);
-    await expect(page.locator("#sa-account").locator("option:checked")).toHaveText(`${cliente} · sin enviar`);
+    await expect(page.locator("input[name=account_id]")).toHaveValue(/^[0-9a-f-]{36}$/);
+    await expect(page.locator("#sa-account")).toHaveValue(`${cliente} · sin enviar`);
     await guardar(page).click();
     await expect(page.getByText("Escribe un asunto")).toBeVisible();
     await page.getByLabel("Asunto").fill(asunto);

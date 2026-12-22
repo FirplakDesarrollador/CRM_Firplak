@@ -3,7 +3,7 @@
 import { IntentLink } from "@/components/ui/IntentLink";
 import { LinkPending } from "@/components/ui/LinkPending";
 import { useOptimistic, useState, useTransition } from "react";
-import { CalendarDays, GripVertical } from "lucide-react";
+import { CalendarDays, ChevronDown, GripVertical } from "lucide-react";
 import { moveOpportunityStage, winOpportunityParts } from "@/lib/records/actions";
 import type { StageRow } from "@/lib/records/data";
 import { formatCompactCurrency, formatCurrency, todayISO } from "@/lib/format";
@@ -37,6 +37,13 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
   const [pendingLoss, setPendingLoss] = useState<{ id: string; stageId: string } | null>(null);
   const [pendingWin, setPendingWin] = useState<{ id: string; stageId: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Celular: las etapas son una lista y cada una se despliega al tocarla. En computador siempre están abiertas.
+  const [openStages, setOpenStages] = useState<Set<string>>(new Set());
+  const toggleStage = (id: string) => setOpenStages((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const today = todayISO();
 
   const doMove = (id: string, stageId: string, lossReason?: string) => {
@@ -78,7 +85,7 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
     <div>
       {error && <p className="mb-2 rounded-lg bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">{error}</p>}
       {notice && <p className="mb-2 rounded-lg bg-surface-3 px-3 py-2 text-sm" role="status"><Tr>{notice}</Tr></p>}
-      <div className="flex gap-3 overflow-x-auto pb-3" aria-busy={pending}>
+      <div className="flex gap-3 overflow-x-auto pb-3 max-md:flex-col max-md:gap-2 max-md:overflow-visible" aria-busy={pending}>
         {stages.map((stage) => {
           const column = cards.filter((c) => c.stage_id === stage.id);
           const total = column.reduce((s, c) => s + Number(c.amount), 0);
@@ -96,9 +103,12 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
                 setDragId(null);
                 if (id) requestMove(id, stage.id);
               }}
-              className={`kanban-column flex w-72 flex-none flex-col rounded-xl border ${over === stage.id ? "ring-2 ring-[var(--brand)]" : ""}`}
+              className={`kanban-column flex w-72 flex-none flex-col rounded-xl border max-md:w-full ${over === stage.id ? "ring-2 ring-[var(--brand)]" : ""}`}
             >
-              <header className="px-3 pb-2 pt-2.5">
+              <header className="relative px-3 pb-2 pt-2.5 max-md:pb-3 max-md:pr-10">
+                <button type="button" className="absolute inset-0 md:hidden" aria-expanded={openStages.has(stage.id)} aria-controls={`etapa-${stage.id}`}
+                  aria-label={valueLabel(stage.name)} onClick={() => toggleStage(stage.id)} />
+                <ChevronDown size={18} aria-hidden="true" className={`absolute right-3 top-1/2 -translate-y-1/2 text-muted transition-transform md:hidden ${openStages.has(stage.id) ? "rotate-180" : ""}`} />
                 <span
                   aria-hidden="true"
                   className={`mb-2 block h-[3px] rounded-full ${closedTone}`}
@@ -110,7 +120,7 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
                 </div>
                 <p className="num text-xs font-semibold text-muted">{formatCompactCurrency(total)} · {stage.probability}%</p>
               </header>
-              <ul className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2" style={{ maxHeight: "calc(100dvh - 17rem)" }}>
+              <ul id={`etapa-${stage.id}`} className={`kanban-lista flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 ${openStages.has(stage.id) ? "" : "max-md:hidden"}`}>
                 {column.map((card) => {
                   const late = stage.category === "open" && card.close_date < today;
                   return (
@@ -151,7 +161,7 @@ export function Kanban({ stages, cards: initial, lossReasons }: { stages: StageR
                     </li>
                   );
                 })}
-                {column.length === 0 && <li className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-muted"><Tr>Arrastra aquí</Tr></li>}
+                {column.length === 0 && <li className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-muted"><span className="max-md:hidden"><Tr>Arrastra aquí</Tr></span><span className="md:hidden"><Tr>Sin oportunidades en esta etapa</Tr></span></li>}
               </ul>
             </section>
           );

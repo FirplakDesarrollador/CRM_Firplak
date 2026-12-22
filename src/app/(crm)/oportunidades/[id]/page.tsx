@@ -189,6 +189,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
           users={users}
           userId={user.id}
           canCreate={can(user.access, "activities", "create")}
+          visitPlace={String(row.name ?? "")}
         />
       </div>
     </div>

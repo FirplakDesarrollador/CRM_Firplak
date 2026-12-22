@@ -31,12 +31,14 @@ const DRAFT_FIELDS = ["activity_type", "subject", "description", "due_date", "pr
 
 type Related = { account_id?: string | null; contact_id?: string | null; opportunity_id?: string | null; lead_id?: string | null; case_id?: string | null };
 
-export function Composer({ related, users, currentUserId, points = [] }: {
+export function Composer({ related, users, currentUserId, points = [], visitPlace }: {
   related: Related;
   users: UserOption[];
   currentUserId: string;
   /** Tiendas o puntos de venta de la cuenta (Canal Distribución): con alguno, la visita dice a cuál fue. */
   points?: VisitPoint[];
+  /** Lugar que se propone en una visita: el nombre de la oportunidad (en Constructores, la obra). */
+  visitPlace?: string | null;
 }) {
   const t = useT();
   const value = useValueLabel();
@@ -132,7 +134,7 @@ export function Composer({ related, users, currentUserId, points = [] }: {
             </div>
             <div>
               <label className="label" htmlFor="act-visit-place"><Tr>Lugar</Tr></label>
-              <input id="act-visit-place" name="location" className="input" defaultValue={initial("location")} placeholder={t("Oficina, obra, sala de ventas…")} />
+              <input id="act-visit-place" name="location" className="input" defaultValue={initial("location", visitPlace ?? "")} placeholder={t("Oficina, obra, sala de ventas…")} />
             </div>
           </div>
         )}
@@ -173,19 +175,19 @@ export function Composer({ related, users, currentUserId, points = [] }: {
           {tab === "visit" && <p className="help md:hidden"><Tr>Para dictar, toca el micrófono del teclado.</Tr></p>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-md:w-full">
             {(tab === "task" || tab === "meeting") && (
-              <select key={initial("owner_id", currentUserId)} name="owner_id" className="select h-8 w-auto text-xs" defaultValue={initial("owner_id", currentUserId)} aria-label={t("Asignar a")}>
+              <select key={initial("owner_id", currentUserId)} name="owner_id" className="select h-8 w-auto text-xs max-md:h-11 max-md:w-full max-md:text-sm" defaultValue={initial("owner_id", currentUserId)} aria-label={t("Asignar a")}>
                 {users.filter((u) => u.is_active).map((u) => <option key={u.id} value={u.id}>{u.id === currentUserId ? t("Asignada a mí") : u.full_name}</option>)}
               </select>
             )}
             {tab === "call" && (
-              <label className="flex items-center gap-1.5 text-xs font-semibold">
-                <input type="checkbox" name="completed" defaultChecked={values?.completed === undefined || values.completed === "on"} className="accent-[var(--brand)]" /> <Tr>Ya realizada</Tr>
+              <label className="casilla-toque">
+                <input type="checkbox" name="completed" defaultChecked={values?.completed === undefined || values.completed === "on"} /> <Tr>Ya realizada</Tr>
               </label>
             )}
           </div>
-          <SubmitButton className="btn btn-primary btn-sm" pendingText="Guardando…">
+          <SubmitButton className="btn btn-primary btn-sm btn-accion-movil" pendingText="Guardando…">
             <Tr>{tab === "note" ? "Guardar nota" : tab === "email" ? "Registrar correo" : tab === "visit" ? "Registrar visita" : "Guardar"}</Tr>
           </SubmitButton>
         </div>

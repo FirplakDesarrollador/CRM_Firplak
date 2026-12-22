@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { ObjectIcon } from "@/components/ui/icons";
 import type { ObjectDef } from "@/lib/objects";
 import type { Row } from "@/lib/records/data";
@@ -40,12 +41,19 @@ export function RecordHeader({
         {actions && <RecordActions primary={primary}>{actions}</RecordActions>}
       </div>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
-        {highlights.map((field) => (
-          <div key={field.name} className="min-w-0">
-            <dt className="text-[0.72rem] font-semibold text-muted">{field.label}</dt>
-            <dd className="truncate text-sm font-semibold"><FieldValue field={field} row={row} /></dd>
-          </div>
-        ))}
+        {highlights.map((field) => {
+          // Registro relacionado (p. ej. la cuenta de la oportunidad): en el celular se toca la casilla entera, no el texto.
+          const linked = field.type === "lookup" && Boolean((row[field.relation ?? ""] as { id?: string } | null)?.id);
+          return (
+            <div key={field.name} className={`min-w-0 ${linked ? "fila-toque dato-enlace" : ""}`}>
+              <dt className="text-[0.72rem] font-semibold text-muted">{field.label}</dt>
+              <dd className="flex items-center gap-1 text-sm font-semibold">
+                <span className="min-w-0 truncate"><FieldValue field={field} row={row} linkClass={linked ? "link fila-toque-enlace" : undefined} /></span>
+                {linked && <ChevronRight size={14} aria-hidden="true" className="flex-none text-muted md:hidden" />}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
       {children}
     </section>

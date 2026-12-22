@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import type { FieldDef, ObjectDef } from "@/lib/objects";
 import type { Row } from "@/lib/records/data";
 import { FieldValue } from "./FieldValue";
+import { PhoneRows } from "./ListTable";
 
 import { Tr } from "@/components/ui/Tr";
 import { columnAlign } from "./column-align";
@@ -36,7 +37,10 @@ export function RelatedList({
       {rows.length === 0 ? (
         <p className="px-4 py-6 text-center text-sm text-muted"><Tr>{emptyText ?? "Sin registros relacionados."}</Tr></p>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        {/* En el celular, una fila tocable por registro (como en las listas); en computador, la tabla. */}
+        <PhoneRows def={def} rows={rows} columns={fields} emptyText="" testId="relacionados-filas" />
+        <div className="overflow-x-auto max-md:hidden">
           <table className="table">
             <thead>
               <tr>{fields.map((f) => <th key={f.name} className={columnAlign(f.type)}>{f.label}</th>)}</tr>
@@ -54,6 +58,7 @@ export function RelatedList({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
   );

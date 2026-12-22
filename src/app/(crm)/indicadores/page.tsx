@@ -69,7 +69,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
     .eq("is_closed", false)
     .lte("close_date", addDaysISO(today, 30))
     .order("amount", { ascending: false })
-    .limit(8);
+    .limit(50);
   if (owner) closingQuery = closingQuery.eq("owner_id", owner);
 
   // Meta del periodo (si el periodo es un mes, un trimestre o un año): la misión de arriba y el aro de cada asesor.
@@ -98,6 +98,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
   const funnels = ((funnelsRaw ?? []) as unknown as PipelineFunnel[])
     .filter((f) => f.channel || f.stages.some((s) => Number(s.count) > 0));
   // Un embudo sin oportunidades abiertas ni ganadas se resume en una línea en vez de etapas en $0.
+  // Tocar una etapa lleva a la lista de oportunidades con esa etapa (y el asesor elegido aquí). La etapa ganada
+  // cuenta lo cerrado en el periodo, así que su enlace lleva también las fechas.
+  const stageHref = (s: FunnelStage) => {
+    const filters = [{ field: "stage_id", op: "eq", value: s.id }];
+    if (owner) filters.push({ field: "owner_id", op: "eq", value: owner });
+    if (s.category !== "open") filters.push({ field: "close_date", op: "gt", value: addDaysISO(from, -1) }, { field: "close_date", op: "lt", value: addDaysISO(to, 1) });
+    return `/oportunidades?scope=all&f=${encodeURIComponent(JSON.stringify(filters))}`;
+  };
   const funnelTitle = (f: PipelineFunnel) => (f.channel ? `${f.channel} · ${t(f.market)}` : f.name);
   const activeFunnels = funnels.filter((f) => f.stages.some((s) => Number(s.count) > 0));
   const emptyFunnels = funnels.filter((f) => !activeFunnels.includes(f));
@@ -190,7 +198,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
                 <h3 className="card-title">{f.channel ? <><Val>{f.channel}</Val> · <Val>{f.market}</Val></> : <Val>{f.name}</Val>}</h3>
                 {f.channel && <span className="text-xs text-muted"><Val>{f.name}</Val></span>}
               </div>
-              <div className="p-4"><Funnel stages={f.stages} /></div>
+              <div className="p-4"><Funnel stages={f.stages} links={Object.fromEntries(f.stages.map((s) => [s.id, stageHref(s)]))} /></div>
             </section>
           ))}
         </div>
@@ -258,7 +266,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/indica
             <h2 className="card-title"><Tr>Oportunidades que cierran en 30 días</Tr></h2>
             <Link href="/oportunidades/pipeline" className="btn btn-sm btn-ghost"><Tr>Ver pipeline</Tr></Link>
           </div>
-          <div className="overflow-x-auto">
+          {/* Tope de alto: se ven unas diez y el resto se recorre dentro de la tarjeta, que no crece sin fin. */}
+          <div className="tabla-tope overflow-auto" tabIndex={0} role="region" aria-label={t("Oportunidades que cierran en 30 días")}>
             <table className="table">
               <thead><tr><th><Tr>Oportunidad</Tr></th><th><Tr>Etapa</Tr></th><th className="text-right"><Tr>Valor</Tr></th><th><Tr>Cierre</Tr></th><th><Tr>Asesor</Tr></th></tr></thead>
               <tbody>

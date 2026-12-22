@@ -11,6 +11,7 @@ import { ACCOUNT_TYPES, CALL_RESULTS, INDUSTRIES, MARKETS, OTHER_PLACE, PRIORITI
 import { newId } from "@/lib/offline/outbox";
 import { addOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
 import type { OfflineAccount, OfflineOptions, OfflinePoint, OutboxItem } from "@/lib/offline/types";
+import { ClientPicker } from "./ClientPicker";
 import { BarTitle } from "./parts";
 import { closeForm, go } from "./route";
 import { todayISO } from "@/lib/format";
@@ -312,10 +313,8 @@ export function OfflineActivityForm({ userId, accounts, points, outbox, editing,
           <input id="sa-subject" name="subject" className="input" defaultValue={v("subject")} placeholder={t(current.placeholder)} autoComplete="off" maxLength={200} {...invalid("sa-subject", errors.subject)} />
         </Field>
         <Field id="sa-account" label={t("Cliente")} error={errors.account_id}>
-          <select id="sa-account" name="account_id" className="select" value={account} onChange={(e) => setAccount(e.target.value)} {...invalid("sa-account", errors.account_id)}>
-            <option value="">{t("Sin cliente")}</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{unsentClients.has(a.id) ? ` · ${t("sin enviar")}` : ""}</option>)}
-          </select>
+          <ClientPicker id="sa-account" name="account_id" accounts={accounts} value={account} onChange={setAccount} unsent={unsentClients}
+            emptyLabel={t("Sin cliente")} invalid={invalid("sa-account", errors.account_id)} />
         </Field>
         {tab === "visit" && accountPoints.length > 0 && (
           <Field id="sa-point" label={t("Punto de venta visitado")} error={errors.delivery_point_id} required>
@@ -383,8 +382,8 @@ export function OfflineActivityForm({ userId, accounts, points, outbox, editing,
         </Field>
         {tab === "visit" && <p className="help md:hidden">{t("Para dictar, toca el micrófono del teclado.")}</p>}
         {tab === "call" && (
-          <label className="flex min-h-9 items-center gap-2 text-sm font-medium">
-            <input type="checkbox" name="completed" defaultChecked={!editing || editing.values.completed === "on"} className="h-4 w-4 accent-[var(--brand)]" /> {t("Ya realizada")}
+          <label className="casilla-toque">
+            <input type="checkbox" name="completed" defaultChecked={!editing || editing.values.completed === "on"} /> {t("Ya realizada")}
           </label>
         )}
         <Actions saving={saving} label={t(tab === "note" ? "Guardar nota" : tab === "email" ? "Registrar correo" : tab === "visit" ? "Registrar visita" : "Guardar")} />

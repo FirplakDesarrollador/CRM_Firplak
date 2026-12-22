@@ -105,7 +105,7 @@ test.describe("asesora", () => {
     // Desde la ficha del cliente: el formulario ya trae el cliente y dice con qué lista se cotiza.
     await panel(page).getByRole("button", { name: "Cotizar" }).click();
     await expect(page.getByRole("heading", { name: "Nueva cotización" })).toBeVisible();
-    await expect(page.locator("#sq-account").locator("option:checked")).toHaveText("Almacenes Casa Viva");
+    await expect(page.locator("#sq-account")).toHaveValue("Almacenes Casa Viva");
     await expect(page.getByText("Lista de precios: Casa Viva 2026 · COP")).toBeVisible();
 
     // Revisa lo mínimo antes de guardar.
@@ -233,7 +233,8 @@ test.describe("asesora", () => {
     await expect(totales(page)).toContainText("$2,500,000");
 
     // Al elegir el cliente manda su lista: el precio cambia y se avisa.
-    await page.locator("#sq-account").selectOption({ label: "Almacenes Casa Viva" });
+    await page.locator("#sq-account").fill("casa viva");
+    await page.getByRole("option", { name: "Almacenes Casa Viva" }).click();
     await expect(page.getByTestId("aviso-otra-lista")).toContainText("Casa Viva 2026");
     await expect(totales(page)).toContainText("$1,920,000");
     await page.locator("#sq-name").fill(nombre);
@@ -303,7 +304,7 @@ test.describe("asesora", () => {
 
     // El cliente aún no existe en el CRM: se cotiza con la lista de su canal.
     await panel(page).getByRole("button", { name: "Cotizar" }).click();
-    await expect(page.locator("#sq-account").locator("option:checked")).toHaveText(`${cliente} · sin enviar`);
+    await expect(page.locator("#sq-account")).toHaveValue(`${cliente} · sin enviar`);
     await expect(page.getByText("Lista de precios: Distribuidores 2026 · COP")).toBeVisible();
     await page.locator("#sq-name").fill(nombre);
     await agregar(page, "mb-060", MUEBLE);

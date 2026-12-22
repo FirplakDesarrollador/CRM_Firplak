@@ -68,14 +68,14 @@ const NOT_IN_SUBTITLE = new Set(["textarea", "multiselect", "checkbox", "currenc
  * es el título; a la derecha van el primer valor en dinero y el estado (etapa, o la primera lista de opciones); debajo
  * del título, los dos primeros datos con valor de las columnas que quedan.
  */
-function PhoneRows({ def, rows, columns, peek, emptyText, price, t }: { def: ObjectDef; rows: Row[]; columns: FieldDef[]; peek: boolean; emptyText: string; price?: ListPrice; t: T }) {
+export function PhoneRows({ def, rows, columns, peek = false, emptyText, price, t = (s) => s, testId = "lista-filas" }: { def: ObjectDef; rows: Row[]; columns: FieldDef[]; peek?: boolean; emptyText: string; price?: ListPrice; t?: T; testId?: string }) {
   const [title, ...rest] = columns;
   const money = rest.find((c) => c.type === "currency");
   const state = rest.find((c) => c.type === "stage") ?? rest.find((c) => c.type === "select");
   const others = rest.filter((c) => c !== state && !NOT_IN_SUBTITLE.has(c.type));
   if (!title) return null;
   return (
-    <ul className="lista-filas md:hidden" data-testid="lista-filas">
+    <ul className="lista-filas md:hidden" data-testid={testId}>
       {rows.length === 0 && <li className="px-4 py-14 text-center text-muted">{emptyText}</li>}
       {rows.map((row) => {
         const href = `${def.path}/${row.id}`;

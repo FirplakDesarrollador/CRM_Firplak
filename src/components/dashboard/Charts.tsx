@@ -1,4 +1,5 @@
 import { useId } from "react";
+import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { formatCompactCurrency, formatCurrency, plural } from "@/lib/format";
 
@@ -148,7 +149,11 @@ export function MonthlyColumns({ data }: { data: { month: string; won_amount: nu
 }
 
 /** Embudo: una barra centrada por etapa, ancho proporcional al valor. En el celular la barra baja a su propia línea. */
-export function Funnel({ stages }: { stages: { id: string; name: string; color: string; category: string; count: number; amount: number; probability: number }[] }) {
+export function Funnel({ stages, links }: {
+  stages: { id: string; name: string; color: string; category: string; count: number; amount: number; probability: number }[];
+  /** Por etapa, a dónde lleva tocarla (la lista de oportunidades con ese filtro). */
+  links?: Record<string, string>;
+}) {
   const uid = useId();
   const max = Math.max(1, ...stages.map((s) => Number(s.amount)));
   if (!stages.length) return <p className="py-6 text-center text-sm text-muted"><Tr>Sin etapas.</Tr></p>;
@@ -157,8 +162,11 @@ export function Funnel({ stages }: { stages: { id: string; name: string; color: 
       {stages.map((s, i) => {
         const w = Math.max(6, (Number(s.amount) / max) * 100);
         return (
-          <li key={s.id} tabIndex={0} aria-describedby={`${uid}-${s.id}`} className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(6rem,10rem)_1fr_auto]">
-            <span className="truncate text-sm font-medium text-ink-2"><Val>{s.name}</Val></span>
+          <li key={s.id} tabIndex={links?.[s.id] ? undefined : 0} aria-describedby={`${uid}-${s.id}`}
+            className={`group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(6rem,10rem)_1fr_auto] ${links?.[s.id] ? "embudo-enlace" : ""}`}>
+            {links?.[s.id]
+              ? <Link href={links[s.id]} aria-describedby={`${uid}-${s.id}`} className="truncate text-sm font-medium text-ink-2 no-underline after:absolute after:inset-[-0.25rem_-0.5rem] after:rounded-lg"><Val>{s.name}</Val></Link>
+              : <span className="truncate text-sm font-medium text-ink-2"><Val>{s.name}</Val></span>}
             <span className="order-last col-span-2 flex justify-center sm:order-none sm:col-span-1">
               <span className="chart-crece-centro h-6 rounded-[4px] transition-opacity group-hover:opacity-80"
                 style={{ width: `${w}%`, background: s.category === "won" ? "var(--success)" : s.color, "--i": i } as React.CSSProperties} />
@@ -167,7 +175,7 @@ export function Funnel({ stages }: { stages: { id: string; name: string; color: 
               <span className="num block font-semibold text-ink">{formatCompactCurrency(s.amount)}</span>
               <span className="text-muted">{s.count} {s.count === 1 ? "oportunidad" : "oportunidades"}</span>
             </span>
-            <span role="tooltip" id={`${uid}-${s.id}`} className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden w-max max-w-full -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-xs font-semibold text-[var(--surface)] shadow group-hover:block group-focus:block">
+            <span role="tooltip" id={`${uid}-${s.id}`} className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden w-max max-w-full -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-xs font-semibold text-[var(--surface)] shadow group-hover:block group-focus:block group-focus-within:block">
               {s.name}: {formatCurrency(s.amount)} · probabilidad {s.probability}%
             </span>
           </li>

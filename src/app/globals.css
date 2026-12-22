@@ -2826,3 +2826,31 @@ tr[data-peek] > td { background: var(--brand-soft); }
 @keyframes arranque-va { from { transform: translateX(-30%); } to { transform: translateX(168%); } }
 /* Sin movimiento: la línea queda quieta en el centro. */
 @media (prefers-reduced-motion: reduce) { .arranque-linea > i { animation: none; transform: translateX(69%); } }
+
+/* Casilla con su texto («Ya realizada»): en el celular toda la etiqueta es el área de toque (44 px) y la casilla
+   crece para verse y acertarse con el dedo. */
+.casilla-toque { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.casilla-toque > input { width: 1rem; height: 1rem; flex: none; accent-color: var(--brand); }
+@media (max-width: 767.98px) {
+  .casilla-toque { min-height: 44px; gap: 0.7rem; font-size: 0.95rem; }
+  .casilla-toque > input { width: 1.5rem; height: 1.5rem; }
+  /* Botón principal de un formulario corto (registrar actividad): en el celular ocupa el ancho y mide 44 px. */
+  .btn.btn-sm.btn-accion-movil { width: 100%; height: 44px; font-size: 0.95rem; border-radius: 13px; }
+}
+
+/* Pipeline: en computador cada columna se desplaza por dentro; en el celular las etapas son una lista y la etapa
+   abierta muestra todas sus oportunidades, sin desplazamiento propio. */
+@media (min-width: 768px) { .kanban-lista { max-height: calc(100dvh - 17rem); } }
+@media (max-width: 767.98px) {
+  .kanban-lista { min-height: 0; overflow: visible; }
+  /* Dato del encabezado que lleva a otro registro: casilla tocable completa, con respiro para el dedo. */
+  .dato-enlace { margin: -0.4rem -0.5rem; padding: 0.4rem 0.5rem; border-radius: 10px; min-height: 44px; }
+}
+
+/* Tabla dentro de una tarjeta con tope de alto (≈ diez filas): lo demás se recorre por dentro y el encabezado se queda. */
+.tabla-tope { max-height: 36rem; overscroll-behavior: contain; }
+.tabla-tope thead th { position: sticky; top: 0; z-index: 1; }
+/* Etapa del embudo que lleva a su lista de oportunidades. */
+.embudo-enlace { cursor: pointer; }
+.embudo-enlace:hover > a, .embudo-enlace > a:focus-visible { text-decoration: underline; }
+.embudo-enlace:active { opacity: 0.8; }

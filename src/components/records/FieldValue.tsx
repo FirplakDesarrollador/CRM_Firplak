@@ -20,19 +20,19 @@ export function StageBadge({ stage }: { stage: Rel }) {
 }
 
 /** Representación de solo lectura de un campo según su tipo. */
-export function FieldValue({ field, row, linkName }: { field: FieldDef; row: Record<string, unknown>; linkName?: string }) {
+export function FieldValue({ field, row, linkName, linkClass = "link" }: { field: FieldDef; row: Record<string, unknown>; linkName?: string; /** Clase del enlace (nombre o registro relacionado). */ linkClass?: string }) {
   const value = fieldValue(row, field.name);
   const rel = (field.relation ? row[field.relation] : null) as Rel;
 
   if (linkName) {
-    return <IntentLink href={linkName} className="link">{String(value ?? "(sin nombre)")}</IntentLink>;
+    return <IntentLink href={linkName} className={linkClass}>{String(value ?? "(sin nombre)")}</IntentLink>;
   }
 
   switch (field.type) {
     case "lookup": {
       if (!rel?.id) return <span className="text-muted">—</span>;
       const target = OBJECTS[field.lookup!];
-      return <IntentLink href={`${target.path}/${rel.id}`} className="link">{rel.name ?? rel.full_name}</IntentLink>;
+      return <IntentLink href={`${target.path}/${rel.id}`} className={linkClass}>{rel.name ?? rel.full_name}</IntentLink>;
     }
     case "user":
       return rel ? <span>{rel.full_name || rel.email}</span> : <span className="text-muted">—</span>;
