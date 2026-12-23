@@ -11,6 +11,7 @@ import { VALUES_EN } from "@/lib/i18n/values-en";
 import { deletePipeline, deleteStage, duplicatePipeline, savePipeline, saveStage } from "../actions";
 
 import { Tr } from "@/components/ui/Tr";
+import { Alert } from "@/components/ui/Alert";
 import { Opt } from "@/components/ui/Opt";
 export const metadata: Metadata = { title: "Pipelines y etapas" };
 
@@ -114,6 +115,11 @@ export default async function PipelinesPage() {
 
       {pipelines.map((p) => (
         <section key={p.id} className="card">
+          {!p.stages.some((s) => s.category === "won") && (
+            <div className="px-4 pt-3" data-testid="sin-etapa-ganada">
+              <Alert tone="error"><Tr>Este pipeline no tiene una etapa de tipo Ganada: al aceptar una cotización, la oportunidad no se cierra. Pon el tipo «Ganada» a la etapa que corresponda.</Tr></Alert>
+            </div>
+          )}
           <ActionForm action={savePipeline.bind(null, p.id)} className="card-header flex-wrap">
             <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
               <div className="min-w-48 flex-1">

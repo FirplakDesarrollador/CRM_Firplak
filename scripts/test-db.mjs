@@ -4998,4 +4998,50 @@ await check('pedido directo: en Constructores y en el exterior crea su oportunid
   assert.deepEqual(p, { a: false, b: false });
 });
 
+await check('un embudo no se queda sin etapa Ganada, y la oportunidad con cotización aceptada conserva su valor', async () => {
+  let ganada, o, qt;
+  await as(admin, async () => {
+    const [acc] = await q(`select id from accounts where name ilike 'Promotora Torres del Parque'`);
+    const [{ pipe }] = await q(`select channel_pipeline($1) pipe`, [acc.id]);
+    [ganada] = await q(`select id from pipeline_stages where pipeline_id = $1 and category = 'won'`, [pipe]);
+    const sinGanada = /se quedaría sin etapa de tipo Ganada/;
+    // No se cambia de tipo ni se borra la única etapa Ganada.
+    await assert.rejects(q(`update pipeline_stages set category = 'open' where id = $1`, [ganada.id]), sinGanada);
+    await assert.rejects(q(`delete from pipeline_stages where id = $1`, [ganada.id]), sinGanada);
+    // Con otra etapa Ganada sí; y cambiarle el nombre o el color nunca molesta.
+    const [otra] = await q(`insert into pipeline_stages (pipeline_id, name, sort_order, probability, category, forecast_category) values ($1, 'Ganada 2', 95, 100, 'won', 'closed') returning id`, [pipe]);
+    await q(`update pipeline_stages set category = 'open' where id = $1`, [otra.id]);
+    await q(`update pipeline_stages set name = 'Ganada' where id = $1`, [ganada.id]);
+    await q(`delete from pipeline_stages where id = $1`, [otra.id]);
+    // Borrar un embudo entero se lleva sus etapas.
+    const [tmp] = await q(`insert into pipelines (name, is_active) values ('Embudo de prueba sin uso', false) returning id`);
+    await q(`insert into pipeline_stages (pipeline_id, name, sort_order, probability, category, forecast_category) values ($1, 'Ganada', 1, 100, 'won', 'closed')`, [tmp.id]);
+    await q(`delete from pipelines where id = $1`, [tmp.id]);
+
+    // Embudo mal configurado desde antes (sin etapa Ganada): se acepta la única cotización y la oportunidad sigue abierta, pero vale lo aceptado.
+    [o] = await q(`insert into opportunities (name, account_id, stage_id, amount) select 'Negocio sin etapa ganada', $1, s.id, 0
+      from pipeline_stages s where s.pipeline_id = $2 and s.category = 'open' order by s.sort_order limit 1 returning id`, [acc.id, pipe]);
+    [qt] = await q(`insert into quotes (name, opportunity_id, delivery_city, project_segment) values ('Parte única', $1, 'Medellín', 'Hotelería') returning id`, [o.id]);
+    await q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price) values ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Mueble', 1, 700)`, [qt.id]);
+    await q(`update quotes set status = 'Presentada' where id = $1`, [qt.id]);
+  });
+  {
+    await q(`alter table pipeline_stages disable trigger pipeline_stages_keep_won`);
+    await q(`update pipeline_stages set category = 'open' where id = $1`, [ganada.id]);
+    await q(`update quotes set status = 'Aceptada' where id = $1`, [qt.id]);
+    let [v] = await q(`select amount, is_closed from opportunities where id = $1`, [o.id]);
+    assert.deepEqual([Number(v.amount), v.is_closed], [700, false]);
+    // Corregido el embudo, moverla a Ganada la deja ganada con ese valor.
+    await q(`update pipeline_stages set category = 'won' where id = $1`, [ganada.id]);
+    await q(`alter table pipeline_stages enable trigger pipeline_stages_keep_won`);
+    await q(`update opportunities set amount = 0 where id = $1`, [o.id]);
+    await q(`update opportunities set stage_id = $2 where id = $1`, [o.id, ganada.id]);
+    [v] = await q(`select amount, is_won from opportunities where id = $1`, [o.id]);
+    assert.deepEqual([Number(v.amount), v.is_won], [700, true]);
+    await q(`delete from quotes where id = $1`, [qt.id]);
+    await q(`delete from opportunities where id = $1`, [o.id]);
+  }
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.pipeline_keeps_won_stage()', 'execute') x`))[0].x, false);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

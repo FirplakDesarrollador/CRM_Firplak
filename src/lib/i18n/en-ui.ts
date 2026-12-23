@@ -1615,6 +1615,7 @@ export const UI_EN: Record<string, string> = {
   "Subgrupo del cliente en SAP. Los constructores del mercado nacional van por el segmento del pedido o de la venta.": "Customer subgroup in SAP. Domestic builders are shown by the segment of the order or the sale.",
   "Puedes trabajarlo como prospecto; al pasarlo a Cliente, la administración puede reasignarlo.": "You can work it as a prospect; when it becomes a Customer, administration may reassign it.",
   "En Constructores y en el mercado internacional, si la dejas vacía se crea una oportunidad con el nombre del pedido y se gana al activarlo.": "For Builders and the international market, if you leave it empty an opportunity is created with the order name and is won when the order is activated.",
+  "Este pipeline no tiene una etapa de tipo Ganada: al aceptar una cotización, la oportunidad no se cierra. Pon el tipo «Ganada» a la etapa que corresponda.": "This pipeline has no Won-type stage: accepting a quote will not close the opportunity. Set the type «Won» on the right stage.",
   "Queda fuera del territorio de su propietario.": "It is outside its owner's territory.",
   "Según los territorios le corresponde a": "By territory it belongs to",
   "reasígnala al pasarla a Cliente.": "reassign it when you make it a Customer.",
