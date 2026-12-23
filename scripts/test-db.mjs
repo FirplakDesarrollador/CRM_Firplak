@@ -4939,4 +4939,63 @@ await check('búsqueda aproximada: encuentra nombres con errores de escritura o 
   await q(`delete from accounts where name = 'Decoración Bogotá'`);
 });
 
+await check('pedido directo: en Constructores y en el exterior crea su oportunidad, que sigue su valor y se gana al activarlo', async () => {
+  await as(admin, async () => {
+    const cuenta = async (name, canal, market) => (await q(`insert into accounts (name, industry, market, billing_country) values ($1, $2, $3, $4) returning id`,
+      [name, canal, market, market === 'Internacional' ? 'Ecuador' : 'Colombia']))[0].id;
+    const pedido = async (acc, extra = {}) => (await q(`insert into orders (name, account_id, opportunity_id, requested_delivery_date, delivery_city, shipping_address, project_segment)
+      values ('Pedido directo de prueba', $1, $2, $3, 'Medellín', 'Obra de prueba', $4) returning id, opportunity_id, opportunity_auto`,
+      [acc, extra.opp ?? null, extra.entrega ?? null, extra.segmento ?? null]))[0];
+    const opp = async (id) => (await q(`select o.name, o.amount, o.foreign_amount, o.is_won, o.is_closed, o.owner_id, o.estimated_delivery_date::text entrega, o.delivery_city, s.category, s.stage_role
+      from opportunities o join pipeline_stages s on s.id = o.stage_id where o.id = $1`, [id]))[0];
+
+    // Distribución nacional: el pedido directo queda como siempre, sin oportunidad (B2C sigue la misma regla).
+    const dist = await cuenta('Pedido directo Distribución', 'Canal Distribución', 'Nacional');
+    assert.deepEqual(await pedido(dist).then((x) => [x.opportunity_id, x.opportunity_auto]), [null, false]);
+
+    // Constructores: nace una oportunidad abierta con el nombre, el asesor y la obra del pedido.
+    const obra = await cuenta('Pedido directo Constructora', 'Canal Constructores', 'Nacional');
+    const ped = await pedido(obra, { entrega: '2027-06-15', segmento: 'Hotelería' });
+    assert.equal(ped.opportunity_auto, true);
+    let o = await opp(ped.opportunity_id);
+    assert.deepEqual([o.name.toLowerCase(), Number(o.amount), o.category, o.owner_id, o.entrega, o.delivery_city], ['pedido directo de prueba', 0, 'open', admin.id, '2027-06-15', 'Medellín']);
+    // Sigue el valor neto y la fecha de entrega del pedido mientras es borrador.
+    await q(`insert into order_items (order_id, product_id, description, quantity, unit_price) values ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Mueble', 2, 450)`, [ped.id]);
+    await q(`update orders set requested_delivery_date = '2027-07-01' where id = $1`, [ped.id]);
+    o = await opp(ped.opportunity_id);
+    assert.deepEqual([Number(o.amount), o.entrega, o.is_closed], [900, '2027-07-01', false]);
+    // Al activarlo, la oportunidad queda ganada con ese valor.
+    await q(`update orders set status = 'Activado' where id = $1`, [ped.id]);
+    o = await opp(ped.opportunity_id);
+    assert.deepEqual([o.is_won, Number(o.amount)], [true, 900]);
+
+    // Si el asesor eligió la oportunidad, no se crea otra ni el pedido le cambia el valor.
+    const [suya] = await q(`insert into opportunities (name, account_id, stage_id, amount) select 'Negocio elegido', $1, s.id, 5000
+      from pipeline_stages s where s.pipeline_id = channel_pipeline($1) and s.category = 'open' order by s.sort_order limit 1 returning id`, [obra]);
+    const elegido = await pedido(obra, { opp: suya.id });
+    assert.deepEqual([elegido.opportunity_id, elegido.opportunity_auto], [suya.id, false]);
+    await q(`insert into order_items (order_id, product_id, description, quantity, unit_price) values ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Mueble', 1, 100)`, [elegido.id]);
+    assert.equal(Number((await opp(suya.id)).amount), 5000);
+
+    // Exterior: aplica en Distribución también, y el valor va en dólares.
+    const lista = await q(`insert into price_books (name, market, channel) select 'Exterior Distribución de prueba', 'Internacional', 'Canal Distribución'
+      where not exists (select 1 from price_books where market = 'Internacional' and channel = 'Canal Distribución' and is_active) returning id`);
+    const ext = await cuenta('Pedido directo Exterior', 'Canal Distribución', 'Internacional');
+    const fuera = await pedido(ext);
+    assert.equal(fuera.opportunity_auto, true);
+    await q(`insert into order_items (order_id, product_id, description, quantity, unit_price) values ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Mueble', 1, 250)`, [fuera.id]);
+    assert.equal(Number((await opp(fuera.opportunity_id)).foreign_amount), 250);
+
+    // Un pedido que sale de una cotización no crea oportunidad propia: ya trae la suya.
+    assert.equal(await count(`select count(*) n from orders where quote_id is not null and opportunity_auto`), 0);
+
+    await q(`delete from orders where name = 'Pedido directo de prueba'`);
+    await q(`delete from opportunities where account_id = any($1)`, [[dist, obra, ext]]);
+    await q(`delete from accounts where id = any($1)`, [[dist, obra, ext]]);
+    if (lista.length) await q(`delete from price_books where id = $1`, [lista[0].id]);
+  });
+  const [p] = await q(`select has_function_privilege('authenticated', 'public.order_direct_opportunity()', 'execute') a, has_function_privilege('authenticated', 'public.direct_order_needs_opportunity(uuid)', 'execute') b`);
+  assert.deepEqual(p, { a: false, b: false });
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

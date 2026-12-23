@@ -3111,6 +3111,7 @@ export type Database = {
           logistics_contact_id: string | null
           name: string
           net_total: number
+          opportunity_auto: boolean
           opportunity_id: string | null
           order_date: string
           order_number: string
@@ -3174,6 +3175,7 @@ export type Database = {
           logistics_contact_id?: string | null
           name: string
           net_total?: number
+          opportunity_auto?: boolean
           opportunity_id?: string | null
           order_date?: string
           order_number?: string
@@ -3237,6 +3239,7 @@ export type Database = {
           logistics_contact_id?: string | null
           name?: string
           net_total?: number
+          opportunity_auto?: boolean
           opportunity_id?: string | null
           order_date?: string
           order_number?: string
@@ -5473,6 +5476,12 @@ export type Database = {
       demo_data_counts: {
         Args: never
         Returns: Json
+      }
+      direct_order_needs_opportunity: {
+        Args: {
+          p_account: string
+        }
+        Returns: boolean
       }
       duplicate_pipeline: {
         Args: {

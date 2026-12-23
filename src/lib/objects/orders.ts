@@ -37,7 +37,10 @@ export const orders: ObjectDef = {
     { name: "order_number", label: "N.º de pedido", type: "text", readOnly: true, section: "info" },
     { name: "name", label: "Nombre del pedido", type: "text", required: true, section: "info" },
     { name: "account_id", label: "Cuenta", type: "lookup", lookup: "accounts", relation: "account", required: true, section: "info" },
-    { name: "opportunity_id", label: "Oportunidad", type: "lookup", lookup: "opportunities", relation: "opportunity", section: "info" },
+    {
+      name: "opportunity_id", label: "Oportunidad", type: "lookup", lookup: "opportunities", relation: "opportunity", section: "info",
+      help: "En Constructores y en el mercado internacional, si la dejas vacía se crea una oportunidad con el nombre del pedido y se gana al activarlo.",
+    },
     { name: "quote_id", label: "Cotización", type: "lookup", lookup: "quotes", relation: "quote", readOnly: true, formHidden: true, section: "info" },
     {
       name: "contact_id", label: "Contacto de compras", type: "lookup", lookup: "contacts", relation: "contact", section: "info", lookupFilter: "account_id",
