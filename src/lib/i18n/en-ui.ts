@@ -1378,6 +1378,7 @@ export const UI_EN: Record<string, string> = {
   "Oportunidades abiertas sin cotización con fecha de entrega y sin «Entrega estimada». La fecha de cierre dice cuándo se cierra el negocio, no cuándo se factura: para que sumen, ponles la «Entrega estimada».": "Open opportunities with no dated quote and no “Estimated delivery”. The close date says when the deal closes, not when it is invoiced: set the “Estimated delivery” so they count.",
   "Esta lista no sigue los filtros de la pantalla.": "This list does not follow the screen filters.",
   "Oportunidad": "Opportunity",
+  "Sin oportunidad": "No opportunity",
   "Cuenta": "Account",
   "Valor": "Value",
   "En etapa temprana": "Early stage",

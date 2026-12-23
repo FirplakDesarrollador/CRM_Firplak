@@ -58,6 +58,7 @@ export function LocalActivityList({ items, names, showClient = true }: { items: 
         const type = item.values.activity_type ?? "task";
         const Icon = ACTIVITY_ICONS[type as keyof typeof ACTIVITY_ICONS];
         const client = showClient && item.values.account_id ? names.get(item.values.account_id) : null;
+        const opportunity = item.values.opportunity_id ? names.get(item.values.opportunity_id) : null;
         return (
           <li key={item.id} className="flex items-start gap-3 px-4 py-3">
             <span className={`mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-full ${TYPE_TONE[type] ?? TYPE_TONE.note}`}>
@@ -67,7 +68,7 @@ export function LocalActivityList({ items, names, showClient = true }: { items: 
               <p className="font-semibold [overflow-wrap:anywhere]">{item.title}</p>
               <p className="mt-0.5 text-xs text-muted">{t(ACTIVITY_TYPES[type as keyof typeof ACTIVITY_TYPES] ?? type)} · {when(item)}</p>
               {item.values.description && <p className="mt-1 line-clamp-2 text-sm text-ink-2">{item.values.description}</p>}
-              {client && <p className="mt-1 text-xs text-muted">{client}</p>}
+              {(client || opportunity) && <p className="mt-1 text-xs text-muted">{[client, opportunity].filter(Boolean).join(" · ")}</p>}
             </div>
             <div className="flex flex-none flex-col items-end gap-1.5">
               <StatusBadge status={item.status} />
@@ -102,7 +103,7 @@ function Row({ item, items, names, online }: { item: OutboxItem; items: OutboxIt
           item.values.start_at || item.values.due_date ? `${t("Reprogramar para")} ${when(item)}` : null,
           client,
         ]
-        : [t(ACTIVITY_TYPES[type as keyof typeof ACTIVITY_TYPES] ?? type), client, when(item)];
+        : [t(ACTIVITY_TYPES[type as keyof typeof ACTIVITY_TYPES] ?? type), client, item.values.opportunity_id ? names.get(item.values.opportunity_id) : null, when(item)];
   const parent = item.dependsOn ? items.find((other) => other.id === item.dependsOn && other.status !== "sent") : undefined;
   const children = item.kind === "account" ? items.filter((other) => other.dependsOn === item.id && other.status !== "sent").length : 0;
 

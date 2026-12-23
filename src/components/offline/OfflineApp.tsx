@@ -195,7 +195,11 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
     [snapshot, accounts, changes],
   );
   const activityActions = useMemo(() => ({ userId, changes }), [userId, changes]);
-  const names = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
+  // Nombres para mostrar lo creado sin señal: los clientes y las oportunidades (la visita a una obra dice cuál).
+  const names = useMemo(
+    () => new Map([...accounts.map((a) => [a.id, a.name] as const), ...(snapshot?.opportunities ?? []).map((o) => [o.id, o.name] as const)]),
+    [accounts, snapshot],
+  );
   const outbox: Outbox = { items, names, online, sessionUserId: session.userId };
 
   const editing = route.edit ? items.find((item) => item.id === route.edit) ?? null : null;
@@ -282,6 +286,8 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
               outbox={items}
               editing={editing}
               client={route.view === "clientes" ? route.client : null}
+              opportunities={snapshot?.opportunities ?? []}
+              opportunity={route.opportunity}
             />
           )
         ) : route.quote && userId ? (

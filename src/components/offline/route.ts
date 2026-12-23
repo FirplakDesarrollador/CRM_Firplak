@@ -38,6 +38,8 @@ export type Route = {
   prices: string | null;
   /** Pantalla del CRM que se intentó abrir sin red. */
   back: string;
+  /** Oportunidad desde la que se abrió el formulario de actividad. */
+  opportunity: string | null;
   /** Formulario abierto para crear (o corregir) algo sin señal. */
   form: Form | null;
   /** Registro de la bandeja de salida que se está corrigiendo. */
@@ -62,6 +64,7 @@ export function useRoute(): Route {
     return {
       view: view && VIEWS.includes(view) ? view : "agenda",
       client: p.get("c"),
+      opportunity: p.get("o"),
       prices: p.get("p"),
       back: safeBack(p.get("volver")),
       form: FORMS.find((form) => form === p.get("f")) ?? null,
@@ -94,5 +97,5 @@ export function go(changes: Record<string, string | null>, push = false) {
 /** Cierra el formulario abierto: vuelve a la pantalla desde la que se abrió. */
 export function closeForm() {
   if ((window.history.state as { fp?: number } | null)?.fp) window.history.back();
-  else go({ f: null, e: null, s: null });
+  else go({ f: null, e: null, s: null, o: null });
 }

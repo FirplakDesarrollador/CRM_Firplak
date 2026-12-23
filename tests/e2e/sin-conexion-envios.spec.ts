@@ -147,6 +147,46 @@ test.describe("asesora", () => {
     await expect(page.getByText(asunto).first()).toBeVisible();
   });
 
+  test("sin red se registra una visita desde la oportunidad y queda en ella al volver la señal", async ({ page, context }) => {
+    const asunto = unico("Visita a la obra sin señal");
+    await prepararYAbrir(page);
+    await context.setOffline(true);
+    await expect(page.getByText("Sin señal", { exact: true })).toBeVisible();
+
+    // En Oportunidades, tocar una despliega su detalle con «Registrar actividad».
+    await page.getByRole("tab", { name: /Oportunidades/ }).click();
+    const fila = panel(page).getByRole("listitem").first();
+    const obra = (await fila.locator("p.font-semibold").first().innerText()).trim();
+    await fila.getByRole("button").first().click();
+    await fila.getByRole("button", { name: "Registrar actividad" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Registrar actividad" })).toBeVisible();
+
+    // El formulario abre con el cliente y la oportunidad ya puestos.
+    await page.getByRole("tab", { name: "Visita" }).click();
+    await expect(page.locator("input[name=account_id]")).toHaveValue(/^[0-9a-f-]{36}$/);
+    const oportunidad = page.locator("#sa-opportunity");
+    await expect(oportunidad.locator("option:checked")).toHaveText(obra);
+    const id = await oportunidad.inputValue();
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    await page.getByLabel("Asunto").fill(asunto);
+    if (await page.locator("#sa-point").count()) await page.locator("#sa-point").selectOption({ index: 1 });
+    await page.locator("#sa-desc").fill("Se revisó el avance con el residente.");
+    await page.getByRole("button", { name: "Registrar visita" }).click();
+    await expect(page.getByText("Guardado en este dispositivo. Se enviará cuando haya señal.")).toBeVisible();
+
+    // En la bandeja la visita dice a qué oportunidad pertenece.
+    await sinEnviar(page).click();
+    await expect(panel(page).getByText(asunto)).toBeVisible();
+    await expect(panel(page).getByText(obra).first()).toBeVisible();
+
+    // Vuelve la señal: llega sola y queda en la oportunidad del CRM.
+    await context.setOffline(false);
+    await expect(panel(page).getByText("Todo está enviado.")).toBeVisible();
+    expect(await estados(page)).toEqual(["sent"]);
+    await page.goto(`/oportunidades/${id}`);
+    await expect(page.getByText(asunto).first()).toBeVisible();
+  });
+
   test("un cliente repetido queda rechazado: se corrige, se envía de todas formas o se descarta", async ({ page }) => {
     const nombre = unico("Depósito Repetido");
     await prepararYAbrir(page);

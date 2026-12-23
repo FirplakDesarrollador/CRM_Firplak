@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { formatCurrency, formatDate, todayISO } from "@/lib/format";
 import { useLocale, useT, useValueLabel } from "@/lib/i18n/client";
 import type { OfflineAccount, OfflineOpportunity } from "@/lib/offline/types";
@@ -18,7 +18,8 @@ export function OpportunityList({ opportunities, accounts, showClient = true, em
   const label = useValueLabel();
   const locale = useLocale();
   const today = todayISO();
-  // Sin señal no hay ficha de oportunidad: tocar la fila despliega su detalle, y de ahí se va al cliente.
+  // Sin señal no hay ficha de oportunidad: tocar la fila despliega su detalle; de ahí se registra una actividad
+  // (la visita a la obra queda en la oportunidad, como en el CRM) o se va al cliente.
   const [open, setOpen] = useState<string | null>(null);
   return (
     <ul className="divide-y divide-[var(--border)]">
@@ -56,6 +57,9 @@ export function OpportunityList({ opportunities, accounts, showClient = true, em
                  <div><dt className="text-xs text-muted">{t("Cierre")}</dt><dd className="font-semibold">{o.close_date ? formatDate(o.close_date, locale) : "—"}</dd></div>
                  <div className="col-span-2"><dt className="text-xs text-muted">{t("Siguiente paso")}</dt><dd>{o.next_step || "—"}</dd></div>
                </dl>
+               <button type="button" className="btn btn-primary w-full" onClick={() => go({ f: "actividad", e: null, o: o.id }, true)}>
+                 <Plus size={15} aria-hidden="true" /> {t("Registrar actividad")}
+               </button>
                {showClient && account && (
                  <button type="button" className="btn w-full" onClick={() => go({ v: "clientes", c: account.id }, true)}>{t("Ver cliente")}: {account.name}</button>
                )}

@@ -10,7 +10,7 @@ import { useT, useValueLabel } from "@/lib/i18n/client";
 import { ACCOUNT_TYPES, CALL_RESULTS, INDUSTRIES, MARKETS, OTHER_PLACE, PRIORITIES } from "@/lib/objects/picklists";
 import { newId } from "@/lib/offline/outbox";
 import { addOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
-import type { OfflineAccount, OfflineOptions, OfflinePoint, OutboxItem } from "@/lib/offline/types";
+import type { OfflineAccount, OfflineOpportunity, OfflineOptions, OfflinePoint, OutboxItem } from "@/lib/offline/types";
 import { ClientPicker } from "./ClientPicker";
 import { BarTitle } from "./parts";
 import { closeForm, go } from "./route";
@@ -223,9 +223,9 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]["key"];
 
-const ACTIVITY_FIELDS = ["subject", "account_id", "start_at", "duration_minutes", "location", "call_result", "due_date", "priority", "description", "focus_lines", "delivery_point_id"];
+const ACTIVITY_FIELDS = ["subject", "account_id", "opportunity_id", "start_at", "duration_minutes", "location", "call_result", "due_date", "priority", "description", "focus_lines", "delivery_point_id"];
 
-export function OfflineActivityForm({ userId, accounts, points, outbox, editing, client }: {
+export function OfflineActivityForm({ userId, accounts, points, outbox, editing, client, opportunities, opportunity }: {
   userId: string;
   /** Clientes entre los que se puede elegir: los descargados y los creados sin señal. */
   accounts: OfflineAccount[];
@@ -235,6 +235,10 @@ export function OfflineActivityForm({ userId, accounts, points, outbox, editing,
   editing: OutboxItem | null;
   /** Cliente desde cuya ficha se abrió el formulario. */
   client: string | null;
+  /** Oportunidades abiertas descargadas: la actividad puede quedar en una de las del cliente. */
+  opportunities: OfflineOpportunity[];
+  /** Oportunidad desde la que se abrió el formulario. */
+  opportunity: string | null;
 }) {
   const t = useT();
   const label = useValueLabel();
@@ -245,7 +249,10 @@ export function OfflineActivityForm({ userId, accounts, points, outbox, editing,
   const [tab, setTab] = useState<Tab>(TABS.find((item) => item.key === editing?.values.activity_type)?.key ?? "task");
   const v = (name: string, fallback = "") => editing?.values[name] ?? fallback;
   // La visita a una cuenta con tiendas o puntos de venta dice a cuál fue.
-  const [account, setAccount] = useState(v("account_id", client ?? ""));
+  const from = opportunity ? opportunities.find((o) => o.id === opportunity) ?? null : null;
+  const [account, setAccount] = useState(v("account_id", from?.account_id ?? client ?? ""));
+  // Las oportunidades abiertas del cliente elegido; la de origen se ofrece aunque no tenga cliente.
+  const accountOpportunities = opportunities.filter((o) => (account ? o.account_id === account : o.id === from?.id && !o.account_id));
   const accountPoints = points.filter((p) => p.account_id === account);
   const unsentClients = new Set(outbox.filter((item) => item.kind === "account" && item.status !== "sent").map((item) => item.id));
   const current = TABS.find((item) => item.key === tab)!;
@@ -262,7 +269,7 @@ export function OfflineActivityForm({ userId, accounts, points, outbox, editing,
     const found: Errors = {};
     if (!values.subject) found.subject = "Escribe un asunto";
     // La visita dice a quién se visitó; sin señal solo se puede elegir el cliente.
-    if (tab === "visit" && !values.account_id) found.account_id = "Elige el cliente visitado";
+    if (tab === "visit" && !values.account_id && !values.opportunity_id) found.account_id = "Elige el cliente visitado";
     if (tab !== "visit" || accountPoints.length === 0) delete values.delivery_point_id;
     else if (!values.delivery_point_id) found.delivery_point_id = "Elige el punto de venta visitado";
     setErrors(found);
@@ -316,6 +323,16 @@ export function OfflineActivityForm({ userId, accounts, points, outbox, editing,
           <ClientPicker id="sa-account" name="account_id" accounts={accounts} value={account} onChange={setAccount} unsent={unsentClients}
             emptyLabel={t("Sin cliente")} invalid={invalid("sa-account", errors.account_id)} />
         </Field>
+        {accountOpportunities.length > 0 && (
+          <Field id="sa-opportunity" label={t("Oportunidad")} error={errors.opportunity_id}>
+            <select key={account} id="sa-opportunity" name="opportunity_id" className="select"
+              defaultValue={accountOpportunities.some((o) => o.id === v("opportunity_id", from?.id ?? "")) ? v("opportunity_id", from?.id ?? "") : ""}
+              {...invalid("sa-opportunity", errors.opportunity_id)}>
+              <option value="">{t("Sin oportunidad")}</option>
+              {accountOpportunities.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </Field>
+        )}
         {tab === "visit" && accountPoints.length > 0 && (
           <Field id="sa-point" label={t("Punto de venta visitado")} error={errors.delivery_point_id} required>
             <select key={account} id="sa-point" name="delivery_point_id" className="select" defaultValue={v("delivery_point_id")} {...invalid("sa-point", errors.delivery_point_id)}>
