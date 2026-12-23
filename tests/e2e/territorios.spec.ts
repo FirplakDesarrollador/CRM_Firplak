@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { sesion, unico } from "./ayuda";
 
 // Territorios: qué canal, mercado y zona atiende cada asesor. La zona del cliente sale de su dirección; un asesor con
-// territorios no crea clientes fuera de lo suyo, y la ficha sugiere a quién le corresponde un cliente.
+// territorios crea prospectos donde sea (la solicitud de cliente avisa si queda fuera de lo suyo), y la ficha sugiere a quién le corresponde un cliente.
 
 /** Llena y guarda el formulario de cuenta nueva. Con `abrir` en falso sigue en el formulario ya abierto (tras un rechazo). */
 async function nuevaCuenta(page: Page, nombre: string, departamento: string, ciudad: string, abrir = true) {
@@ -18,7 +18,7 @@ async function nuevaCuenta(page: Page, nombre: string, departamento: string, ciu
   await page.locator("main").getByRole("button", { name: /^Guardar/ }).click();
 }
 
-test("la zona sale de la dirección, el asesor no crea fuera de su territorio y la ficha sugiere el responsable", async ({ browser }) => {
+test("la zona sale de la dirección, el prospecto fuera del territorio se avisa al pasar a Cliente y la ficha sugiere el responsable", async ({ browser }) => {
   const admin = await (await browser.newContext({ storageState: sesion("admin") })).newPage();
   const asesora = await (await browser.newContext({ storageState: sesion("asesora") })).newPage();
 
@@ -39,15 +39,24 @@ test("la zona sale de la dirección, el asesor no crea fuera de su territorio y 
     await admin.getByRole("button", { name: "Agregar territorio" }).click();
     await expect(admin.getByText(/No reconozco estos departamentos: Boyaca sin tilde/)).toBeVisible();
 
-    // Fuera de su zona no puede crear el cliente, y el aviso dice por qué.
-    await nuevaCuenta(asesora, unico("Ferretería del Tolima"), "Tolima", "Ibagué");
-    await expect(asesora.getByText(/fuera del territorio de su responsable \(Canal Distribución · Nacional · Tolima Grande\)/)).toBeVisible();
-    await expect(asesora).toHaveURL(/\/cuentas\/nueva/);
+    // Fuera de su zona sí puede crear el prospecto: el control de territorio no aplica a los prospectos.
+    const ajena = unico("Ferretería del Tolima");
+    await nuevaCuenta(asesora, ajena, "Tolima", "Ibagué");
+    await expect(asesora.getByRole("heading", { level: 1 })).toContainText("Ferretería del Tolima");
+    await expect(asesora.getByText(/fuera del territorio de su responsable/)).toHaveCount(0);
+    // Al pedir el paso a Cliente, quien atiende la solicitud ve que está fuera del territorio de la asesora.
+    await asesora.getByTestId("solicitud-cliente").getByRole("button", { name: "Solicitar creación como cliente" }).click();
+    await expect(asesora.getByTestId("solicitud-cliente")).toContainText("Solicitud de cliente pendiente");
+    await admin.goto("/aprobaciones");
+    const pedida = admin.getByTestId("solicitud-de-cliente").filter({ hasText: ajena });
+    await expect(pedida.getByTestId("fuera-de-territorio")).toContainText("Queda fuera del territorio de su propietario.");
+    await pedida.getByLabel(/^Comentario/).fill("Prueba de territorios");
+    await pedida.getByRole("button", { name: "Rechazar" }).click();
+    await expect(admin.getByTestId("solicitud-de-cliente").filter({ hasText: ajena })).toHaveCount(0);
 
-    // En su zona sí, y la zona queda puesta sola.
+    // En su zona la zona queda puesta sola, y su solicitud no trae el aviso.
     const propia = unico("Ferretería de Antioquia");
-    // Corrige la dirección en el mismo formulario: volver a abrirlo recuperaría el borrador rechazado.
-    await nuevaCuenta(asesora, propia, "Antioquia", "Medellín", false);
+    await nuevaCuenta(asesora, propia, "Antioquia", "Medellín");
     await expect(asesora.getByRole("heading", { level: 1 })).toContainText("Ferretería de Antioquia");
     await expect(asesora.locator("main").getByText("Antioquia", { exact: true }).first()).toBeVisible();
     await expect(asesora.getByText("Según los territorios, le corresponde a")).toHaveCount(0);
@@ -56,6 +65,7 @@ test("la zona sale de la dirección, el asesor no crea fuera de su territorio y 
     await nuevaCuenta(admin, unico("Depósito de Envigado"), "Antioquia", "Envigado");
     await expect(admin.getByRole("heading", { level: 1 })).toContainText("Depósito de Envigado");
     await expect(admin.getByText("Según los territorios, le corresponde a Camila Asesora.")).toBeVisible();
+    await expect(admin.getByText("Puedes trabajarlo como prospecto; al pasarlo a Cliente, la administración puede reasignarlo.")).toBeVisible();
   } finally {
     // Sin territorios para las demás pruebas.
     await admin.goto("/configuracion/territorios");

@@ -70,7 +70,7 @@ export default async function LeadDetailPage({ params, searchParams }: PageProps
       headerExtra={
         !converted ? (
           <TerritoryHint channel={(row.industry as string | null) ?? null} market={(row.market as string | null) ?? null} zone={(row.zone as string | null) ?? null}
-            department={(row.state as string | null) ?? null} country={(row.country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} />
+            department={(row.state as string | null) ?? null} country={(row.country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} prospect />
         ) : converted ? (
           <div className="border-t border-line px-5 py-3">
             <Alert tone="success">

@@ -5451,6 +5451,8 @@ export type Database = {
           note: string
           sap_card_code: string
           duplicates: Json
+          out_of_territory: boolean
+          territory_owner_names: string
         }[]
       }
       decide_approval: {

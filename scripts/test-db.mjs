@@ -1696,10 +1696,10 @@ await check('zonas: salen del departamento y la ciudad, con sus excepciones; en 
     await q(`delete from leads where id = $1`, [lead.id]);
   });
 });
-await check('territorios: un asesor no crea clientes fuera de lo suyo; la dirección asigna sin restricción y el CRM sugiere el responsable', async () => {
-  const cuenta = (quien, extra) => as(quien, () => q(`insert into accounts (name, industry, market, billing_country, billing_state, billing_city, owner_id)
-    values ('Territorio ' || gen_random_uuid(), $1, $2, $3, $4, $5, $6) returning id, zone, owner_id`,
-    [extra.canal, extra.market ?? 'Nacional', extra.country ?? 'Colombia', extra.state ?? null, extra.city ?? null, extra.owner ?? quien.id]));
+await check('territorios: un asesor no se queda con clientes fuera de lo suyo, los prospectos quedan libres; la dirección asigna sin restricción y el CRM sugiere el responsable', async () => {
+  const cuenta = (quien, extra) => as(quien, () => q(`insert into accounts (name, industry, market, billing_country, billing_state, billing_city, owner_id, account_type)
+    values ('Territorio ' || gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7) returning id, zone, owner_id`,
+    [extra.canal, extra.market ?? 'Nacional', extra.country ?? 'Colombia', extra.state ?? null, extra.city ?? null, extra.owner ?? quien.id, extra.tipo ?? 'Distribuidor']));
   // Sin territorios, nadie tiene restricción.
   assert.equal((await cuenta(rep, { canal: 'Canal Constructores', state: 'Nariño', city: 'Pasto' })).length, 1);
 
@@ -1725,13 +1725,35 @@ await check('territorios: un asesor no crea clientes fuera de lo suyo; la direcc
   await assert.rejects(as(rep, () => q(`update accounts set billing_state = 'Tolima', billing_city = 'Ibagué', zone = null where id = $1`, [suya.id])), fuera);
   // Cambios que no tocan el territorio pasan aunque el registro ya estuviera fuera.
   assert.equal((await as(rep, () => q(`update accounts set phone = '3001112233' where name like 'Territorio %' and billing_state = 'Nariño' returning id`))).length, 1);
-  // Un prospecto sigue la misma regla.
-  await assert.rejects(as(rep, () => q(`insert into leads (first_name, last_name, company, industry, market, country, state, city)
-    values ('Pedro', 'Prospecto', 'Prospecto fuera de zona', 'Canal Distribución', 'Nacional', 'Colombia', 'Tolima', 'Ibagué')`)), fuera);
+  // Los prospectos no tienen control: ni el de la lista de prospectos ni la cuenta de tipo «Prospecto».
+  const [libre] = await as(rep, () => q(`insert into leads (first_name, last_name, company, industry, market, country, state, city)
+    values ('Pedro', 'Prospecto', 'Prospecto fuera de zona', 'Canal Distribución', 'Nacional', 'Colombia', 'Tolima', 'Ibagué') returning id, zone`));
+  assert.equal(libre.zone, 'Tolima Grande');
+  const [ajena] = await cuenta(rep, { canal: 'Canal Distribución', state: 'Tolima', city: 'Ibagué', tipo: 'Prospecto' });
+  assert.equal(ajena.zone, 'Tolima Grande');
+  // Pero el asesor no la cambia a otro tipo mientras siga fuera de lo suyo.
+  await assert.rejects(as(rep, () => q(`update accounts set account_type = 'Distribuidor' where id = $1`, [ajena.id])), fuera);
+  // Al pedir el paso a Cliente, quien atiende la solicitud ve que está fuera del territorio y a quién le corresponde.
+  await as(admin, () => q(`insert into territories (user_id, channels, market, zone) values ($1, '{"Canal Distribución"}', 'Nacional', 'Tolima Grande')`, [mgr.id]));
+  const [pedida] = await as(rep, () => q(`insert into customer_requests (account_id) values ($1) returning id`, [ajena.id]));
+  const [propia] = await cuenta(rep, { canal: 'Canal Distribución', state: 'Antioquia', city: 'Medellín', tipo: 'Prospecto' });
+  const [pedidaPropia] = await as(rep, () => q(`insert into customer_requests (account_id) values ($1) returning id`, [propia.id]));
+  const solicitudes = await as(admin, () => q(`select id, out_of_territory, territory_owner_names from customer_requests_pending()`));
+  const deLaLista = (id) => { const f = solicitudes.find((x) => x.id === id); return [f.out_of_territory, f.territory_owner_names]; };
+  assert.deepEqual(deLaLista(pedida.id), [true, (await q(`select full_name from profiles where id = $1`, [mgr.id]))[0].full_name]);
+  assert.deepEqual(deLaLista(pedidaPropia.id), [false, null]);
+  // Y la aprueba igual: el aviso no bloquea.
+  await as(admin, () => q(`select resolve_customer_request($1, true, 'CNTERRITORIO1')`, [pedida.id]));
+  assert.equal((await q(`select account_type from accounts where id = $1`, [ajena.id]))[0].account_type, 'Cliente');
+  await as(admin, async () => {
+    await q(`delete from customer_requests where id in ($1, $2)`, [pedida.id, pedidaPropia.id]);
+    await q(`delete from territories where user_id = $1`, [mgr.id]);
+    await q(`delete from leads where id = $1`, [libre.id]);
+  });
 
   // Constructor nacional con oficina en otra ciudad: el territorio y la zona se miran con el lugar de entrega.
-  const constructor = (entrega) => as(rep, () => q(`insert into accounts (name, industry, market, billing_country, billing_state, billing_city, shipping_state, shipping_city)
-    values ('Territorio ' || gen_random_uuid(), 'Canal Constructores', 'Nacional', 'Colombia', 'Bogotá D.C.', 'Bogotá D.C.', $1, $2) returning id, zone`, entrega));
+  const constructor = (entrega) => as(rep, () => q(`insert into accounts (name, account_type, industry, market, billing_country, billing_state, billing_city, shipping_state, shipping_city)
+    values ('Territorio ' || gen_random_uuid(), 'Distribuidor', 'Canal Constructores', 'Nacional', 'Colombia', 'Bogotá D.C.', 'Bogotá D.C.', $1, $2) returning id, zone`, entrega));
   await assert.rejects(constructor([null, null]), fuera);                                   // factura en Bogotá y no dice dónde entrega
   const [obra] = await constructor(['Meta', 'Villavicencio']);                              // factura en Bogotá, entrega en su zona
   assert.equal(obra.zone, 'Centro del País');
@@ -1739,8 +1761,8 @@ await check('territorios: un asesor no crea clientes fuera de lo suyo; la direcc
   // Al cambiar el lugar de entrega, la zona lo sigue.
   assert.equal((await as(admin, () => q(`update accounts set shipping_state = 'Atlántico', shipping_city = 'Barranquilla' where id = $1 returning zone`, [obra.id])))[0].zone, 'Costa Atlántica');
   // En Distribución la entrega no cuenta: manda la facturación.
-  await assert.rejects(as(rep, () => q(`insert into accounts (name, industry, market, billing_country, billing_state, billing_city, shipping_state, shipping_city)
-    values ('Territorio ' || gen_random_uuid(), 'Canal Distribución', 'Nacional', 'Colombia', 'Tolima', 'Ibagué', 'Antioquia', 'Medellín')`)), fuera);
+  await assert.rejects(as(rep, () => q(`insert into accounts (name, account_type, industry, market, billing_country, billing_state, billing_city, shipping_state, shipping_city)
+    values ('Territorio ' || gen_random_uuid(), 'Distribuidor', 'Canal Distribución', 'Nacional', 'Colombia', 'Tolima', 'Ibagué', 'Antioquia', 'Medellín')`)), fuera);
 
   // La dirección (modifica todo) le asigna al asesor un cliente de otra zona, y otra persona sin territorios no tiene límite.
   assert.equal((await cuenta(admin, { canal: 'Canal Distribución', state: 'Tolima', city: 'Ibagué', owner: rep.id }))[0].owner_id, rep.id);

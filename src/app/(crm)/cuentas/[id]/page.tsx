@@ -116,7 +116,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
           <span><Tr>N.º cuenta:</Tr> <span className="text-ink">{String(row.account_number)}</span></span>
         </div>
         <TerritoryHint channel={(row.industry as string | null) ?? null} market={(row.market as string | null) ?? null} zone={(row.zone as string | null) ?? null}
-          department={territoryDepartment(row)} country={(row.billing_country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} />
+          department={territoryDepartment(row)} country={(row.billing_country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} prospect={row.account_type === "Prospecto"} />
         <ApprovalStrip def={def} row={row} basePath={path} />
         <CustomerRequestStrip accountId={id} accountType={(row.account_type as string | null) ?? null} canRequest={access.canEdit} managesCustomers={canSystem(user.access, "manage_customers")} />
       </RecordHeader>

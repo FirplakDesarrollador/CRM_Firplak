@@ -111,6 +111,14 @@ export default async function ApprovalsPage() {
                       {unitOf.get(r.account_id) === "CEFI" && <span className="text-muted"> · <Tr>enlázala con la sucursal de centro de costos GV-CEFI1</Tr></span>}
                     </p>
                     {r.note && <p className="text-sm">“{r.note}”</p>}
+                    {r.out_of_territory && (
+                      <p className="text-sm text-danger" data-testid="fuera-de-territorio">
+                        <Tr>Queda fuera del territorio de su propietario.</Tr>{" "}
+                        {r.territory_owner_names
+                          ? <><Tr>Según los territorios le corresponde a</Tr> {r.territory_owner_names}: <Tr>reasígnala al pasarla a Cliente.</Tr></>
+                          : <Tr>Ningún asesor tiene ese territorio: define quién la atiende.</Tr>}
+                      </p>
+                    )}
                     {r.duplicates.length > 0 && (
                       <p className="text-sm text-danger" data-testid="posibles-duplicados">
                         <Tr>Podría ser la misma cuenta (mismo NIT o mismo nombre):</Tr>{" "}
