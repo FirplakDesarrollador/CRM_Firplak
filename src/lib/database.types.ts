@@ -6600,6 +6600,18 @@ export type Database = {
         Args: never
         Returns: number
       }
+      sap_import_place: {
+        Args: {
+          p_country: string
+          p_state: string
+          p_city: string
+        }
+        Returns: {
+          country: string
+          state: string
+          city: string
+        }[]
+      }
       sap_is_export: {
         Args: {
           p_card_code: string

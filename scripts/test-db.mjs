@@ -4559,6 +4559,20 @@ await check('la unidad de negocio sale del centro de costos de SAP y el agente i
   // La que ya existía conserva su nombre y solo recibe lo que tenía vacío.
   const [vieja] = await q(`select name, phone, tax_id, business_unit from accounts where id = $1`, [pros.id]);
   assert.deepEqual([vieja.name, vieja.phone, vieja.tax_id, vieja.business_unit], ['Obra Cefi Prueba', '6059999999', '900111222-1', 'CEFI']);
+  // Lugares mal escritos en SAP no detienen la importación: Bogotá en sus formas usuales, la ciudad sola o nada.
+  const raros = [
+    { code: 'CN900333444-01', name: 'LUGAR BOGOTA SAS', billing: { street: 'CR 7 1 1', city: 'BOGOTA', state: 'Bogota', country: 'CO' }, shipping: { city: 'Villavicencio', state: 'Llanos', country: 'Colombia' } },
+    { code: 'CN900333555-01', name: 'LUGAR RARO SAS', billing: { street: 'CL 9 9 9', city: 'Ciudad Inventada', state: 'Depto Inventado', country: 'Colombia' } },
+  ];
+  const [{ r3 }] = await as(agente, () => q(`select sap_agent_import_customers($1::jsonb, $2) r3`, [JSON.stringify(raros), req.id]));
+  assert.deepEqual([r3.created, r3.errors], [2, []]);
+  const lugares = await q(`select billing_street, billing_state, billing_city, billing_country, shipping_state, shipping_city from accounts where sap_card_code in ('CN900333444-01', 'CN900333555-01') order by sap_card_code`);
+  assert.deepEqual([lugares[0].billing_state, lugares[0].billing_country, lugares[0].shipping_state, lugares[0].shipping_city], ['Bogotá D.C.', 'Colombia', 'Meta', 'Villavicencio']);
+  assert.match(lugares[0].billing_city, /^Bogotá/);
+  assert.deepEqual([lugares[1].billing_state, lugares[1].billing_city, lugares[1].billing_country], [null, null, 'Colombia']);
+  assert.ok(lugares[1].billing_street);
+  await q(`delete from accounts where sap_card_code in ('CN900333444-01', 'CN900333555-01')`);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.sap_import_place(text, text, text)', 'execute') x`))[0].x, false);
   // Repetir no duplica contactos; una sucursal nueva del mismo NIT cuelga de la «-01».
   const [{ r2 }] = await as(agente, () => q(`select sap_agent_import_customers($1::jsonb, $2, '{"with_contacts": true}') r2`,
     [JSON.stringify([...filas, { code: 'CN900111222-03', name: 'OBRAS PRUEBA SAS BOGOTA', cost_center: 'GV-COBR1' }]), req.id]));
