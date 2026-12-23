@@ -4572,6 +4572,16 @@ await check('la unidad de negocio sale del centro de costos de SAP y el agente i
   assert.deepEqual([lugares[1].billing_state, lugares[1].billing_city, lugares[1].billing_country], [null, null, 'Colombia']);
   assert.ok(lugares[1].billing_street);
   await q(`delete from accounts where sap_card_code in ('CN900333444-01', 'CN900333555-01')`);
+  // El asesor que SAP le tiene al cliente no tiene ese lugar entre sus territorios: se importa igual, a su nombre.
+  await q(`insert into territories (user_id, channels, market, zone) values ($1, '{"Canal Constructores"}', 'Nacional', 'Antioquia')`, [rep.id]);
+  await q(`insert into sap_sellers (seller, user_id) values ('ASESOR DE OTRA ZONA', $1) on conflict (seller) do update set user_id = excluded.user_id`, [rep.id]);
+  const [{ r4 }] = await as(agente, () => q(`select sap_agent_import_customers($1::jsonb, $2) r4`, [JSON.stringify([
+    { code: 'CN900333666-01', name: 'FUERA DE ZONA SAS', channel: 'Canal Constructores', zone: 'CENTRO DEL PAIS', seller: 'ASESOR DE OTRA ZONA', billing: { city: 'Bogota', state: 'Bogota', country: 'CO' } }]), req.id]));
+  assert.deepEqual([r4.created, r4.errors], [1, []]);
+  assert.equal((await q(`select owner_id from accounts where sap_card_code = 'CN900333666-01'`))[0].owner_id, rep.id);
+  await q(`delete from accounts where sap_card_code = 'CN900333666-01'`);
+  await q(`delete from sap_sellers where seller = 'ASESOR DE OTRA ZONA'`);
+  await q(`delete from territories where user_id = $1`, [rep.id]);
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.sap_import_place(text, text, text)', 'execute') x`))[0].x, false);
   // Repetir no duplica contactos; una sucursal nueva del mismo NIT cuelga de la «-01».
   const [{ r2 }] = await as(agente, () => q(`select sap_agent_import_customers($1::jsonb, $2, '{"with_contacts": true}') r2`,
