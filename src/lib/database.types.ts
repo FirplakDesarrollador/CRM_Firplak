@@ -185,6 +185,7 @@ export type Database = {
           shipping_street: string | null
           tax_id: string | null
           transport_type: string | null
+          unit_sibling_id: string | null
           updated_at: string
           website: string | null
           zone: string | null
@@ -229,6 +230,7 @@ export type Database = {
           shipping_street?: string | null
           tax_id?: string | null
           transport_type?: string | null
+          unit_sibling_id?: string | null
           updated_at?: string
           website?: string | null
           zone?: string | null
@@ -273,6 +275,7 @@ export type Database = {
           shipping_street?: string | null
           tax_id?: string | null
           transport_type?: string | null
+          unit_sibling_id?: string | null
           updated_at?: string
           website?: string | null
           zone?: string | null
@@ -304,6 +307,13 @@ export type Database = {
             columns: ["price_book_id"]
             isOneToOne: false
             referencedRelation: "price_books"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounts_unit_sibling_id_fkey"
+            columns: ["unit_sibling_id"]
+            isOneToOne: true
+            referencedRelation: "accounts"
             referencedColumns: ["id"]
           },
         ]
@@ -1133,6 +1143,49 @@ export type Database = {
           department?: string
         }
         Relationships: [
+        ]
+      }
+      contact_accounts: {
+        Row: {
+          account_id: string
+          contact_id: string
+          created_at: string
+          created_by: string | null
+        }
+        Insert: {
+          account_id: string
+          contact_id: string
+          created_at?: string
+          created_by?: string | null
+        }
+        Update: {
+          account_id?: string
+          contact_id?: string
+          created_at?: string
+          created_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_accounts_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_accounts_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_accounts_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
         ]
       }
       contacts: {
@@ -5406,6 +5459,13 @@ export type Database = {
         }
         Returns: string
       }
+      create_unit_sibling: {
+        Args: {
+          p_account: string
+          p_contacts?: string[]
+        }
+        Returns: string
+      }
       crm_dashboard: {
         Args: {
           p_from: string
@@ -6075,6 +6135,12 @@ export type Database = {
       missing_price_book_message: {
         Args: {
           p_account: string
+        }
+        Returns: string
+      }
+      move_opportunity_to_sibling: {
+        Args: {
+          p_opp: string
         }
         Returns: string
       }
@@ -6922,6 +6988,10 @@ export type Database = {
           p_note?: string
         }
         Returns: undefined
+      }
+      shared_contact_ids: {
+        Args: never
+        Returns: string[]
       }
       shares_branch_with: {
         Args: {

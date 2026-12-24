@@ -12,6 +12,7 @@ import { Tabs } from "@/components/records/Tabs";
 import { StageBadge } from "@/components/records/FieldValue";
 import { FieldHistory } from "@/components/records/FieldHistory";
 import { StagePath } from "@/components/opportunities/StagePath";
+import { MoveToSiblingButton } from "@/components/accounts/UnitSibling";
 import { ActivityPanel } from "@/components/activities/ActivityPanel";
 import { ActivityJump } from "@/components/activities/ActivityJump";
 import { TeamCard } from "@/components/teams/TeamCard";
@@ -20,7 +21,7 @@ import { SplitsCard, getSplits } from "@/components/splits/SplitsCard";
 import { getActivitiesFor } from "@/components/activities/data";
 import { getObjectDef, getPipelines, getRecord, getRecordAccess, getUsers, untypedClient, type Row } from "@/lib/records/data";
 import { createClient } from "@/lib/supabase/server";
-import { can } from "@/lib/permissions";
+import { can, canSystem } from "@/lib/permissions";
 import { formatCurrency, relativeDays, todayISO } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { getLocale } from "@/lib/i18n/server";
@@ -76,6 +77,22 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
 
   const canQuote = !row.is_closed && can(user.access, "quotes", "create");
 
+  // Unidad de negocio equivocada: la carpintería de obra va por CEFI y lo estándar por Firplak. Si el cliente
+  // tiene sucursal en la otra unidad, la oportunidad se pasa allá con sus cotizaciones.
+  const { data: unitAccount } = row.account_id
+    ? await db.from("accounts").select("id, name, owner_id, business_unit, unit_sibling_id").eq("id", String(row.account_id)).maybeSingle()
+    : { data: null };
+  const unitRow = unitAccount as { id: string; name: string; owner_id: string | null; business_unit: string; unit_sibling_id: string | null } | null;
+  const { data: unitSibling } = unitRow?.unit_sibling_id
+    ? await db.from("accounts").select("id, name, business_unit").eq("id", unitRow.unit_sibling_id).maybeSingle()
+    : { data: null };
+  const acct = unitRow ? { ...unitRow, sibling: (unitSibling ?? null) as { id: string; name: string; business_unit: string } | null } : null;
+  const carpentry = row.sale_type === "Carpintería de Obra" || quoteRows.some((q) => q.sale_type === "Carpintería de Obra");
+  const wrongUnit = !!acct && !row.is_closed && (acct.business_unit === "CEFI" ? !carpentry && row.sale_type === "Estándar" : carpentry);
+  const targetUnit = acct?.business_unit === "CEFI" ? "Firplak" : "CEFI";
+  const canMoveUnit = wrongUnit && !!acct?.sibling && orderRows.length === 0
+    && (row.owner_id === user.id || acct.owner_id === user.id || canSystem(user.access, "manage_customers"));
+
   return (
     <div className="space-y-4">
       <RecordHeader
@@ -109,6 +126,19 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
       >
         <StagePath opportunityId={id} stages={stages} currentStageId={String(row.stage_id)} canEdit={access.canEdit}
           lossReasons={def.fields.find((f) => f.name === "loss_reason")?.options} />
+        {wrongUnit && acct && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-2 text-sm" data-testid="unidad-equivocada">
+            <p className="min-w-0 flex-1 basis-64">
+              <span className="font-semibold">{t(targetUnit === "CEFI" ? "La carpintería de obra se cotiza por CEFI." : "Lo estándar se cotiza por Firplak.")}</span>{" "}
+              {acct.sibling
+                ? orderRows.length > 0
+                  ? t("Esta oportunidad ya tiene pedidos: se queda en esta sucursal.")
+                  : `${t("Este cliente tiene sucursal allá:")} ${acct.sibling.name}.`
+                : <>{t("Este cliente todavía no tiene sucursal allá: créala desde")} <Link href={`/cuentas/${acct.id}`} className="link">{t("la ficha de la cuenta")}</Link>.</>}
+            </p>
+            {canMoveUnit && acct.sibling && <MoveToSiblingButton opportunityId={id} unit={targetUnit} siblingName={acct.sibling.name} />}
+          </div>
+        )}
         <ApprovalStrip def={def} row={row} basePath={path} />
       </RecordHeader>
 

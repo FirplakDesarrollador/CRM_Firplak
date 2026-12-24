@@ -5044,4 +5044,63 @@ await check('un embudo no se queda sin etapa Ganada, y la oportunidad con cotiza
   assert.equal((await q(`select has_function_privilege('authenticated', 'public.pipeline_keeps_won_stage()', 'execute') x`))[0].x, false);
 });
 
+await check('sucursal en la otra unidad: nace prospecto del mismo dueño, comparte contactos y recibe las oportunidades de carpintería', async () => {
+  let acc, cefi, c1, c2, std, carp, qt;
+  await as(admin, async () => {
+    [acc] = await q(`insert into accounts (name, industry, market, tax_id, billing_city, billing_state, owner_id, account_type)
+      values ('Constructora Dos Unidades', 'Canal Constructores', 'Nacional', '900123456-7', 'Medellín', 'Antioquia', $1, 'Prospecto') returning id`, [rep.id]);
+    [c1] = await q(`insert into contacts (first_name, last_name, account_id, owner_id) values ('Ana', 'Compartida', $1, $2) returning id`, [acc.id, rep.id]);
+    [c2] = await q(`insert into contacts (first_name, last_name, account_id, owner_id) values ('Beto', 'Solo Firplak', $1, $2) returning id`, [acc.id, rep.id]);
+  });
+  // Otro asesor no puede; el dueño sí.
+  const [colega] = await q(`insert into auth.users (email, raw_user_meta_data) values ('colega.unidad@firplak.com', '{"full_name":"Carla Colega"}') returning id`);
+  await q(`update profiles set permission_profile_id = (select permission_profile_id from profiles where id = $1), role_id = (select role_id from profiles where id = $1) where id = $2`, [rep.id, colega.id]);
+  await assert.rejects(as(colega, () => q(`select create_unit_sibling($1, '{}')`, [acc.id])), /Solo el propietario/);
+  await as(rep, async () => {
+    const [{ id }] = await q(`select create_unit_sibling($1, $2) id`, [acc.id, [c1.id]]);
+    cefi = id;
+    const [b] = await q(`select name, account_type, business_unit, owner_id, tax_id, billing_city, sap_card_code, unit_sibling_id from accounts where id = $1`, [cefi]);
+    assert.deepEqual([b.account_type, b.business_unit, b.owner_id, b.tax_id, b.billing_city, b.sap_card_code, b.unit_sibling_id],
+      ['Prospecto', 'CEFI', rep.id, '900123456-7', 'Medellín', null, acc.id]);
+    assert.equal((await q(`select unit_sibling_id from accounts where id = $1`, [acc.id]))[0].unit_sibling_id, cefi);
+    // Solo el contacto elegido queda compartido; sigue siendo de su cuenta original.
+    assert.deepEqual((await q(`select contact_id from contact_accounts where account_id = $1`, [cefi])).map((r) => r.contact_id), [c1.id]);
+    assert.equal((await q(`select account_id from contacts where id = $1`, [c1.id]))[0].account_id, acc.id);
+    // No se crea dos veces.
+    await assert.rejects(q(`select create_unit_sibling($1, '{}')`, [acc.id]), /ya tiene su sucursal/);
+    // Nada de la cuenta original pasó a la sucursal.
+    assert.equal(await count(`select count(*) n from opportunities where account_id = $1`, [cefi]), 0);
+  });
+  await as(rep, async () => {
+    const [st] = await q(`select s.id from pipeline_stages s where s.pipeline_id = channel_pipeline($1) and s.category = 'open' order by s.sort_order limit 1`, [acc.id]);
+    [std] = await q(`insert into opportunities (name, account_id, stage_id, amount, sale_type) values ('Baños estándar', $1, $2, 0, 'Estándar') returning id`, [acc.id, st.id]);
+    [carp] = await q(`insert into opportunities (name, account_id, stage_id, amount, sale_type, contact_id) values ('Closets a medida', $1, $2, 0, 'Carpintería de Obra', $3) returning id`, [acc.id, st.id, c2.id]);
+    [qt] = await q(`insert into quotes (name, opportunity_id, delivery_city, project_segment, sale_type) values ('Closets torre 1', $1, 'Medellín', 'Hotelería', 'Carpintería de Obra') returning id`, [carp.id]);
+    // Un negocio estándar no se va a CEFI; el de carpintería sí, con su cotización y su contacto.
+    await assert.rejects(q(`select move_opportunity_to_sibling($1)`, [std.id]), /Solo se pasan a CEFI/);
+    await q(`select move_opportunity_to_sibling($1)`, [carp.id]);
+    const [o] = await q(`select account_id, business_unit from opportunities where id = $1`, [carp.id]);
+    assert.deepEqual([o.account_id, o.business_unit], [cefi, 'CEFI']);
+    assert.equal((await q(`select account_id from quotes where id = $1`, [qt.id]))[0].account_id, cefi);
+    assert.equal(await count(`select count(*) n from contact_accounts where account_id = $1 and contact_id = $2`, [cefi, c2.id]), 1);
+    // Y de vuelta a Firplak también se puede (allá no hay condición de tipo).
+    await q(`select move_opportunity_to_sibling($1)`, [carp.id]);
+    assert.equal((await q(`select account_id from opportunities where id = $1`, [carp.id]))[0].account_id, acc.id);
+  });
+  // Desde CEFI también se crea la de Firplak; y con el mismo NIT ya existente en la otra unidad, se enlaza en vez de duplicar.
+  await as(admin, async () => {
+    const [x] = await q(`insert into accounts (name, industry, market, tax_id, business_unit, account_type) values ('Solo en CEFI', 'Canal Constructores', 'Nacional', '800555111', 'CEFI', 'Prospecto') returning id`);
+    const [{ id: fir }] = await q(`select create_unit_sibling($1) id`, [x.id]);
+    assert.equal((await q(`select business_unit from accounts where id = $1`, [fir]))[0].business_unit, 'Firplak');
+    const [y] = await q(`insert into accounts (name, industry, market, tax_id, account_type) values ('Ya En Ambas', 'Canal Constructores', 'Nacional', '800.777.222-1', 'Prospecto') returning id`);
+    const [z] = await q(`insert into accounts (name, industry, market, tax_id, business_unit, account_type) values ('Ya En Ambas', 'Canal Constructores', 'Nacional', '8007772221', 'CEFI', 'Prospecto') returning id`);
+    assert.equal((await q(`select create_unit_sibling($1) id`, [y.id]))[0].id, z.id);
+    await q(`delete from quotes where id = $1`, [qt.id]);
+    await q(`delete from opportunities where id = any($1)`, [[std.id, carp.id]]);
+    await q(`delete from accounts where id = any($1)`, [[acc.id, cefi, x.id, fir, y.id, z.id]]);
+  });
+  assert.equal((await q(`select has_function_privilege('anon', 'public.create_unit_sibling(uuid, uuid[])', 'execute') x`))[0].x, false);
+  assert.equal((await q(`select has_table_privilege('anon', 'public.contact_accounts', 'select') x`))[0].x, false);
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

@@ -9,6 +9,7 @@ import { TerritoryHint, territoryOwners } from "@/components/territories/Territo
 import { preloadApprovals } from "@/lib/approvals/server";
 import { DetailSections } from "@/components/records/DetailSections";
 import { RelatedList } from "@/components/records/RelatedList";
+import { CreateSiblingButton } from "@/components/accounts/UnitSibling";
 import { DeleteButton } from "@/components/records/DeleteButton";
 import { Tabs } from "@/components/records/Tabs";
 import { FieldHistory } from "@/components/records/FieldHistory";
@@ -78,6 +79,19 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
     canSystem(user.access, "view_sap") ? sapAvailable() : false,
   ]);
   const oppRows = (opps.data ?? []) as unknown as Row[];
+  // La sucursal del mismo cliente en la otra unidad de negocio (Firplak / CEFI) y los contactos compartidos con esta.
+  const siblingId = (row.unit_sibling_id as string | null) ?? null;
+  const [siblingRes, sharedLinks] = await Promise.all([
+    siblingId ? db.from("accounts").select("id, name, business_unit").eq("id", siblingId).maybeSingle() : null,
+    db.from("contact_accounts").select("contact_id").eq("account_id", id),
+  ]);
+  const sibling = (siblingRes?.data ?? null) as { id: string; name: string; business_unit: string } | null;
+  const sharedIds = ((sharedLinks.data ?? []) as { contact_id: string }[]).map((link) => link.contact_id);
+  const shared = sharedIds.length ? await db.from("contacts").select(contactsDef.select).in("id", sharedIds).order("last_name") : null;
+  const ownContacts = (contacts.data ?? []) as unknown as Row[];
+  const contactRows = [...ownContacts, ...((shared?.data ?? []) as unknown as Row[]).filter((c) => !ownContacts.some((own) => own.id === c.id))];
+  const otherUnit = row.business_unit === "CEFI" ? "Firplak" : "CEFI";
+  const canCreateSibling = !siblingId && (row.owner_id === user.id || canSystem(user.access, "manage_customers"));
   // Tras un cambio de mercado: borradores con productos y oportunidades abiertas que quedaron en la moneda anterior.
   const t = await getT();
   const marketCurrency = row.market === "Internacional" ? "USD" : "COP";
@@ -105,6 +119,10 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
             {can(user.access, "contacts", "create") && (
               <Link href={`/contactos/nuevo?account=${id}`} className="btn"><Plus size={15} /> <Tr>Contacto</Tr></Link>
             )}
+            {canCreateSibling && (
+              <CreateSiblingButton accountId={id} unit={otherUnit}
+                contacts={ownContacts.map((c) => ({ id: String(c.id), name: String(c.full_name ?? ""), title: (c.title as string | null) ?? null }))} />
+            )}
             {access.canEdit && <Link href={`${path}/editar`} className="btn btn-primary"><Pencil size={15} /> <Tr>Editar</Tr></Link>}
             {access.canDelete && <DeleteButton object="accounts" id={id} label={`la cuenta “${row.name}”`} />}
           </>
@@ -117,6 +135,13 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         </div>
         <TerritoryHint channel={(row.industry as string | null) ?? null} market={(row.market as string | null) ?? null} zone={(row.zone as string | null) ?? null}
           department={territoryDepartment(row)} country={(row.billing_country as string | null) ?? null} ownerId={(row.owner_id as string | null) ?? null} prospect={row.account_type === "Prospecto"} />
+        {siblingId && (
+          <p className="border-t border-line px-4 py-2 text-sm" data-testid="sucursal-hermana">
+            <Tr>{otherUnit === "CEFI" ? "Este cliente también tiene sucursal en CEFI:" : "Este cliente también tiene sucursal en Firplak:"}</Tr>{" "}
+            {sibling ? <Link href={`/cuentas/${sibling.id}`} className="link font-semibold">{sibling.name}</Link> : <span className="text-muted"><Tr>la atiende otro asesor.</Tr></span>}
+            {otherUnit === "CEFI" && <span className="text-muted"> · <Tr>La carpintería de obra se cotiza allá.</Tr></span>}
+          </p>
+        )}
         <ApprovalStrip def={def} row={row} basePath={path} />
         <CustomerRequestStrip accountId={id} accountType={(row.account_type as string | null) ?? null} canRequest={access.canEdit} managesCustomers={canSystem(user.access, "manage_customers")} />
       </RecordHeader>
@@ -169,7 +194,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
               <RelatedList def={oppsDef} title="Oportunidades" rows={oppRows}
                 columns={["name", "stage_id", "amount", "close_date", "owner_id"]}
                 newHref={can(user.access, "opportunities", "create") ? `/oportunidades/nueva?account=${id}` : undefined} />
-              <RelatedList def={contactsDef} title="Contactos" rows={(contacts.data ?? []) as unknown as Row[]}
+              <RelatedList def={contactsDef} title="Contactos" rows={contactRows}
                 columns={["full_name", "title", "email", "mobile"]}
                 newHref={can(user.access, "contacts", "create") ? `/contactos/nuevo?account=${id}` : undefined} />
               <RelatedList def={quotesDef} title="Cotizaciones" rows={(quotes.data ?? []) as unknown as Row[]}

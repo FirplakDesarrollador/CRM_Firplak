@@ -40,7 +40,7 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
       .eq("quote_id", id)
       .order("sort_order"),
     supabase.from("orders").select("id, order_number").eq("quote_id", id).maybeSingle(),
-    supabase.from("accounts").select("name, market, billing_cutoff_day").eq("id", String(row.account_id ?? "")).maybeSingle(),
+    supabase.from("accounts").select("name, market, billing_cutoff_day, business_unit").eq("id", String(row.account_id ?? "")).maybeSingle(),
     // Las líneas cotizadas sin señal a otro precio. Va aparte: si la columna aún no existe en la base, la
     // cotización se sigue viendo completa, solo sin la marca.
     supabase.from("quote_line_items").select("id, offline_list_price").eq("quote_id", id).not("offline_list_price", "is", null),
@@ -140,6 +140,16 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
               <div className="2xl:col-span-2">
                 <Alert tone="warning">
                   {t("El cambio quedó guardado y la cotización volvió a Borrador, porque ya estaba aprobada. Envíala de nuevo a aprobación.")}
+                </Alert>
+              </div>
+            )}
+            {row.sale_type === "Carpintería de Obra" && account?.business_unit === "Firplak" && !["Aceptada", "Rechazada", "Reemplazada"].includes(String(row.status)) && (
+              <div className="2xl:col-span-2" data-testid="cotizacion-unidad-equivocada">
+                <Alert tone="warning">
+                  {t("La carpintería de obra se cotiza por CEFI y esta cotización está en la cuenta de Firplak.")}{" "}
+                  {row.opportunity_id
+                    ? <Link href={`/oportunidades/${row.opportunity_id}`} className="link">{t("Pasa la oportunidad a la sucursal CEFI desde su ficha.")}</Link>
+                    : null}
                 </Alert>
               </div>
             )}

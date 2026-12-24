@@ -40,6 +40,10 @@ export default async function ContactDetailPage({ params, searchParams }: PagePr
     db.from("contacts").select(def.select).eq("reports_to_id", id).order("last_name").limit(50),
     db.from("cases").select(casesDef.select).eq("contact_id", id).order("created_at", { ascending: false }).limit(50),
   ]);
+  // Otras cuentas del mismo cliente con las que se comparte este contacto (su sucursal en la otra unidad de negocio).
+  const { data: sharedLinks } = await db.from("contact_accounts").select("account:accounts(id, name, business_unit)").eq("contact_id", id);
+  const sharedWith = ((sharedLinks ?? []) as unknown as { account: { id: string; name: string; business_unit: string } | null }[])
+    .map((link) => link.account).filter((a): a is { id: string; name: string; business_unit: string } => !!a);
   const tab = sp.tab === "detalles" ? "detalles" : sp.tab === "historial" ? "historial" : "relacionado";
   const path = `/contactos/${id}`;
   const accountId = (row.account_id as string | null) ?? null;
@@ -69,6 +73,14 @@ export default async function ContactDetailPage({ params, searchParams }: PagePr
           </>
         }
       >
+        {sharedWith.length > 0 && (
+          <p className="border-t border-line px-4 py-2 text-sm" data-testid="contacto-compartido">
+            <Tr>También atiende:</Tr>{" "}
+            {sharedWith.map((a, i) => (
+              <span key={a.id}>{i > 0 ? ", " : ""}<Link href={`/cuentas/${a.id}`} className="link font-semibold">{a.name}</Link> <span className="text-muted">({a.business_unit})</span></span>
+            ))}
+          </p>
+        )}
         <ApprovalStrip def={def} row={row} basePath={path} />
       </RecordHeader>
       <ActivityJump />

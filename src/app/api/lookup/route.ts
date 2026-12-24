@@ -40,8 +40,12 @@ export async function GET(request: NextRequest) {
   // Por todas las columnas de búsqueda del objeto: p. ej. un producto por su referencia o una cuenta por su NIT.
   query = applySearch(query, def, term, await similarIds(db, def, term));
   if (object === "products") query = query.eq("is_active", true);
-  if (account && /^[0-9a-f-]{36}$/i.test(account) && (object === "contacts" || object === "opportunities")) {
-    query = query.eq("account_id", account);
+  if (account && /^[0-9a-f-]{36}$/i.test(account) && object === "opportunities") query = query.eq("account_id", account);
+  if (account && /^[0-9a-f-]{36}$/i.test(account) && object === "contacts") {
+    // Los de la cuenta y los compartidos con ella (la sucursal del mismo cliente en la otra unidad de negocio).
+    const { data: links } = await db.from("contact_accounts").select("contact_id").eq("account_id", account);
+    const shared = ((links ?? []) as { contact_id: string }[]).map((link) => link.contact_id);
+    query = shared.length ? query.or(`account_id.eq.${account},id.in.(${shared.join(",")})`) : query.eq("account_id", account);
   }
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
