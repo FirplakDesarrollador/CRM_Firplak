@@ -80,7 +80,7 @@ export function CreateSiblingButton({ accountId, unit, contacts }: {
                 <fieldset className="space-y-1">
                   <legend className="label">{t("Contactos que también atienden esta sucursal")}</legend>
                   <p className="help">{t("Se comparten: el contacto sigue siendo uno solo y aparece en las dos cuentas.")}</p>
-                  <div className="hoja-dialogo-lista space-y-1 pt-1">
+                  <div className="hoja-dialogo-lista">
                     {contacts.map((c) => (
                       <label key={c.id} className="casilla-toque">
                         <input type="checkbox" name="contacts" value={c.id} /> <span>{c.name}{c.title ? <span className="text-muted"> · {c.title}</span> : null}</span>

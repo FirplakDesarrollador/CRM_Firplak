@@ -1422,7 +1422,10 @@ svg.lucide {
    asa la sube a casi toda la pantalla o la baja, el cuerpo se desplaza y los botones quedan siempre a la vista. */
 .hoja-asa { display: none; }
 .hoja-dialogo-form { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; }
-.hoja-dialogo-lista { max-height: 14rem; overflow-y: auto; }
+/* Un contacto por renglón: `.casilla-toque` va en línea y, sueltas, se acomodaban dos por fila sin orden. */
+.hoja-dialogo-lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.125rem; max-height: 16rem; overflow-y: auto; padding: 0.25rem 0.125rem; }
+.hoja-dialogo-lista > .casilla-toque { display: flex; min-height: 32px; padding: 0.125rem 0.375rem; border-radius: 8px; font-weight: 500; }
+.hoja-dialogo-lista > .casilla-toque:hover { background: var(--surface-2); }
 .hoja-dialogo-pie { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 @media (max-width: 767.98px) {
   dialog.hoja-dialogo[open] {
@@ -1435,7 +1438,8 @@ svg.lucide {
   .hoja-asa::before { content: ""; width: 2.6rem; height: 5px; border-radius: 3px; background: var(--border-strong); }
   .hoja-dialogo-form { flex: 1 1 auto; min-height: 0; gap: 0; padding: 0; }
   .hoja-dialogo-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 1.25rem 1rem; }
-  .hoja-dialogo-lista { max-height: none; overflow: visible; }
+  .hoja-dialogo-lista { max-height: none; overflow: visible; padding: 0; }
+  .hoja-dialogo-lista > .casilla-toque { min-height: 44px; padding: 0; }
   .hoja-dialogo-pie { flex: none; flex-wrap: nowrap; padding: 0.75rem 1.25rem calc(env(safe-area-inset-bottom, 0px) + 0.75rem); border-top: 1px solid var(--border); background: var(--surface); }
   .hoja-dialogo-pie .btn { flex: 1; height: 48px; font-size: 1rem; }
   .hoja-dialogo-pie > p { flex-basis: 100%; }
