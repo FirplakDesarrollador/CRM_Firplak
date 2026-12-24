@@ -67,3 +67,35 @@ test("de la cuenta Firplak se crea la sucursal CEFI con un contacto compartido y
   await page.goto(`/cuentas/${cefi}`);
   await expect(page.locator("main").getByRole("link", { name: new RegExp(negocio, "i") }).first()).toBeVisible();
 });
+
+test.describe("en el celular", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("«Crear sucursal» abre su propia hoja, con los botones a la vista, y el asa la sube y la baja", async ({ page }) => {
+    const nombre = unico("Constructora Hoja Sucursal");
+    await page.goto("/cuentas/nueva");
+    await page.getByLabel(/Nombre de la cuenta/).fill(nombre);
+    await page.locator("#f-industry").selectOption({ label: "Canal Constructores" });
+    await guardar(page);
+    await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+
+    await page.locator("main").getByRole("button", { name: /^Más/ }).click();
+    await page.getByTestId("crear-sucursal").click();
+    const hoja = page.locator("dialog.hoja-dialogo");
+    await expect(hoja).toBeVisible();
+    // La hoja «Más» se cerró: esta no queda metida dentro de ella.
+    await expect(page.locator(".acciones-resto:popover-open")).toHaveCount(0);
+    // Pegada abajo, a todo el ancho, y con «Crear sucursal» visible sin desplazarse.
+    await expect.poll(async () => hoja.evaluate((el) => Math.round(window.innerHeight - el.getBoundingClientRect().bottom))).toBe(0);
+    await expect(hoja.getByRole("button", { name: "Crear sucursal", exact: true })).toBeInViewport();
+    const alto = async () => hoja.evaluate((el) => el.getBoundingClientRect().height);
+    const inicial = await alto();
+    // El asa la sube a casi toda la pantalla y la vuelve a bajar.
+    await hoja.locator(".hoja-asa").click();
+    await expect.poll(alto).toBeGreaterThan(844 * 0.85);
+    await hoja.locator(".hoja-asa").click();
+    await expect.poll(alto).toBeLessThanOrEqual(inicial + 1);
+    await hoja.getByRole("button", { name: "Volver" }).click();
+    await expect(hoja).toHaveCount(0);
+  });
+});

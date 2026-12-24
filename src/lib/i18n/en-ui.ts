@@ -870,6 +870,8 @@ export const UI_EN: Record<string, string> = {
   "Crear sucursal CEFI": "Create CEFI branch",
   "Crear sucursal Firplak": "Create Firplak branch",
   "Crear sucursal": "Create branch",
+  "Reducir": "Collapse",
+  "Ampliar": "Expand",
   "Se crea otra cuenta de este cliente en la unidad de negocio CEFI, como Prospecto, con sus datos generales (NIT, direcciones, canal). No pasan actividades, oportunidades, cotizaciones ni pedidos.": "Another account for this customer is created in the CEFI business unit, as a Prospect, with its general data (tax ID, addresses, channel). Activities, opportunities, quotes and orders are not carried over.",
   "Se crea otra cuenta de este cliente en la unidad de negocio Firplak, como Prospecto, con sus datos generales (NIT, direcciones, canal). No pasan actividades, oportunidades, cotizaciones ni pedidos.": "Another account for this customer is created in the Firplak business unit, as a Prospect, with its general data (tax ID, addresses, channel). Activities, opportunities, quotes and orders are not carried over.",
   "Contactos que también atienden esta sucursal": "Contacts who also handle this branch",
