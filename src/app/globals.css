@@ -2907,3 +2907,68 @@ dialog.ventana-sap[open] { display: flex; flex-direction: column; max-height: ca
 .ventana-sap-cuerpo { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .ventana-sap-tabla { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 html:has(dialog.ventana-sap[open]), html:has(dialog.ventana-sap[open]) body { overflow: hidden; }
+
+/* Acta de reunión (Luis, 28 dic 2026): una hoja para escribir mientras se conversa. Texto grande, compromisos como
+   renglones que crecen y el botón de terminar siempre a la mano. */
+.acta { display: grid; gap: 1rem; }
+.acta-cabecera { display: grid; gap: 0.35rem; }
+.acta-volver { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); width: fit-content; }
+.acta-volver:hover { color: var(--text); }
+.acta-asunto { font-size: 1.5rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; }
+.acta-datos { font-size: 0.875rem; color: var(--muted); }
+.acta-bloque { padding: 1rem 1.125rem 1.125rem; }
+.acta-titulo { font-size: 0.9375rem; font-weight: 600; }
+.acta-ayuda { font-size: 0.8125rem; color: var(--muted); margin-top: 0.15rem; }
+.acta-parrafo { margin-top: 0.3rem; font-size: 0.9375rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.acta .textarea.acta-texto { height: auto; min-height: 3.25rem; padding: 0.6rem 0.8rem; font-size: 1rem; line-height: 1.5; resize: vertical; field-sizing: content; }
+.acta .textarea#acta-contexto { min-height: 8rem; }
+.acta-asistentes { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.125rem 0.75rem; margin-top: 0.5rem; }
+.acta-asistentes > .casilla-toque { display: flex; min-width: 0; min-height: 36px; }
+.acta-compromisos { display: grid; gap: 0.625rem; margin-top: 0.75rem; }
+.acta-compromiso { display: grid; gap: 0.375rem; }
+.acta .input.acta-que { font-size: 1rem; height: 2.75rem; }
+.acta-detalle { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.375rem; padding-left: 0.75rem; border-left: 2px solid var(--border); }
+.acta-detalle:not(:has(select + select)) { grid-template-columns: 10.5rem minmax(0, 1fr) auto; }
+.acta .input.acta-falta { border-color: var(--warning); }
+.acta-quitar { padding-inline: 0.6rem; color: var(--muted); }
+.acta-pie { position: sticky; bottom: 0.75rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.625rem 0.75rem 0.625rem 1rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
+.acta-pie > .casilla-toque { font-weight: 500; }
+.acta-guardado { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: auto; font-size: 0.8125rem; color: var(--muted); min-height: 1.25rem; }
+.acta-lista { display: grid; margin-top: 0.5rem; }
+.acta-item { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.5rem; align-items: start; padding: 0.625rem 0; border-top: 1px solid var(--border); }
+.acta-item:first-child { border-top: 0; }
+.acta-marca, .acta-check { margin-top: 0.2rem; }
+.acta-check { width: 1.05rem; height: 1.05rem; accent-color: var(--brand); cursor: pointer; }
+.acta-item-texto { font-size: 0.9375rem; font-weight: 500; overflow-wrap: anywhere; }
+.acta-hecho .acta-item-texto { color: var(--muted); text-decoration: line-through; }
+.acta-item-meta { font-size: 0.8125rem; color: var(--muted); }
+.reuniones { display: grid; gap: 0.625rem; }
+.reunion { display: grid; gap: 0.4rem; padding: 0.875rem 1rem; }
+.reunion-asunto { font-size: 1rem; font-weight: 600; }
+.reunion-fecha { font-size: 0.8125rem; color: var(--muted); }
+.reunion-objetivo { font-size: 0.9375rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.reunidos { padding: 0.75rem 1rem; }
+.reunidos-titulo { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 600; }
+.reunidos-punto { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--success); animation: reunidos-pulso 2s ease-in-out infinite; }
+@keyframes reunidos-pulso { 50% { opacity: 0.35; } }
+.reunidos-lista { display: grid; margin-top: 0.375rem; }
+.reunido { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; gap: 0.25rem 1rem; align-items: baseline; padding: 0.4rem 0; border-top: 1px solid var(--border); font-size: 0.875rem; }
+.reunido:first-child { border-top: 0; }
+.reunido-quien { font-weight: 600; }
+.reunido-donde { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reunido-hora { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+@media (max-width: 767.98px) {
+  .acta-asunto { font-size: 1.25rem; }
+  .acta-bloque { padding: 0.875rem; }
+  .acta-detalle, .acta-detalle:not(:has(select + select)) { grid-template-columns: minmax(0, 1fr) auto; }
+  .acta-detalle > .input, .acta-detalle > .select { grid-column: 1; height: 44px; font-size: 1rem; }
+  .acta-detalle > .acta-quitar { grid-column: 2; grid-row: 1; height: 44px; }
+  .acta .input.acta-que { height: 48px; }
+  .acta-asistentes > .casilla-toque { min-height: 44px; }
+  .acta-pie { bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem); }
+  .acta-pie > .btn { flex: 1 1 100%; height: 48px; font-size: 1rem; }
+  .acta-guardado { margin-left: 0; }
+  .reunido { grid-template-columns: minmax(0, 1fr) auto; }
+  .reunido-donde { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .reunidos-punto { animation: none; } }

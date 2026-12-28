@@ -5,6 +5,8 @@ import { ActivityViewSwitcher } from "@/components/activities/ViewSwitcher";
 import { ObjectListPage } from "@/components/records/ObjectListPage";
 import { ObjectIcon } from "@/components/ui/icons";
 import { ActivityItem } from "@/components/activities/ActivityItem";
+import { MeetingsNow } from "@/components/meetings/MeetingsNow";
+import { getMeetingsInProgress } from "@/components/meetings/data";
 import { activityDate, getMyOpenActivities, getUpcomingMeetings, type ActivityRow } from "@/components/activities/data";
 import { addDaysISO, todayISO } from "@/lib/format";
 import { can } from "@/lib/permissions";
@@ -48,9 +50,10 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
   }
 
   const today = todayISO();
-  const [open, meetings] = await Promise.all([
+  const [open, meetings, live] = await Promise.all([
     getMyOpenActivities(user.id, { limit: 200 }),
     getUpcomingMeetings(user.id, `${today}T00:00:00-05:00`, `${addDaysISO(today, 14)}T23:59:59-05:00`),
+    getMeetingsInProgress(),
   ]);
   const tasks = open.filter((a) => a.activity_type !== "meeting");
   // Reuniones que ya pasaron y siguen abiertas: sin esto desaparecían de la agenda y había que buscarlas en la lista.
@@ -84,6 +87,8 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
           {can(user.access, "activities", "create") && <Link href="/actividades/nueva" className="btn btn-primary"><Plus size={16} /> <Tr>Nueva actividad</Tr></Link>}
         </div>
       </div>
+
+      <MeetingsNow meetings={live} me={user.id} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="card">

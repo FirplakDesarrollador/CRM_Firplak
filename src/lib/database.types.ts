@@ -345,8 +345,10 @@ export type Database = {
           location: string | null
           opportunity_id: string | null
           owner_id: string | null
+          parent_activity_id: string | null
           priority: string
           start_at: string | null
+          started_at: string | null
           status: string
           subject: string
           updated_at: string
@@ -377,8 +379,10 @@ export type Database = {
           location?: string | null
           opportunity_id?: string | null
           owner_id?: string | null
+          parent_activity_id?: string | null
           priority?: string
           start_at?: string | null
+          started_at?: string | null
           status?: string
           subject: string
           updated_at?: string
@@ -409,8 +413,10 @@ export type Database = {
           location?: string | null
           opportunity_id?: string | null
           owner_id?: string | null
+          parent_activity_id?: string | null
           priority?: string
           start_at?: string | null
+          started_at?: string | null
           status?: string
           subject?: string
           updated_at?: string
@@ -470,6 +476,13 @@ export type Database = {
             columns: ["owner_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activities_parent_activity_id_fkey"
+            columns: ["parent_activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
             referencedColumns: ["id"]
           },
         ]
@@ -2413,6 +2426,152 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meeting_attendees: {
+        Row: {
+          activity_id: string
+          contact_id: string
+        }
+        Insert: {
+          activity_id: string
+          contact_id: string
+        }
+        Update: {
+          activity_id?: string
+          contact_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_attendees_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "meeting_minutes"
+            referencedColumns: ["activity_id"]
+          },
+          {
+            foreignKeyName: "meeting_attendees_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meeting_commitments: {
+        Row: {
+          activity_id: string
+          assignee_id: string | null
+          description: string
+          done_at: string | null
+          due_date: string | null
+          id: string
+          opportunity_id: string | null
+          responsible: string
+          sort_order: number
+          task_activity_id: string | null
+        }
+        Insert: {
+          activity_id: string
+          assignee_id?: string | null
+          description: string
+          done_at?: string | null
+          due_date?: string | null
+          id?: string
+          opportunity_id?: string | null
+          responsible?: string
+          sort_order?: number
+          task_activity_id?: string | null
+        }
+        Update: {
+          activity_id?: string
+          assignee_id?: string | null
+          description?: string
+          done_at?: string | null
+          due_date?: string | null
+          id?: string
+          opportunity_id?: string | null
+          responsible?: string
+          sort_order?: number
+          task_activity_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_commitments_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "meeting_minutes"
+            referencedColumns: ["activity_id"]
+          },
+          {
+            foreignKeyName: "meeting_commitments_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_commitments_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_commitments_task_activity_id_fkey"
+            columns: ["task_activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meeting_minutes: {
+        Row: {
+          activity_id: string
+          context: string | null
+          created_at: string
+          finished_at: string | null
+          in_person: boolean
+          objective: string | null
+          updated_at: string
+          visit_activity_id: string | null
+        }
+        Insert: {
+          activity_id: string
+          context?: string | null
+          created_at?: string
+          finished_at?: string | null
+          in_person?: boolean
+          objective?: string | null
+          updated_at?: string
+          visit_activity_id?: string | null
+        }
+        Update: {
+          activity_id?: string
+          context?: string | null
+          created_at?: string
+          finished_at?: string | null
+          in_person?: boolean
+          objective?: string | null
+          updated_at?: string
+          visit_activity_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_minutes_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: true
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_minutes_visit_activity_id_fkey"
+            columns: ["visit_activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
             referencedColumns: ["id"]
           },
         ]
@@ -6117,6 +6276,46 @@ export type Database = {
           email: string
           scope: string
         }[]
+      }
+      meeting_commitment_done: {
+        Args: {
+          p_commitment: string
+          p_done: boolean
+        }
+        Returns: undefined
+      }
+      meeting_finish: {
+        Args: {
+          p_activity: string
+          p_minutes: Json
+        }
+        Returns: string[]
+      }
+      meeting_for_minutes: {
+        Args: {
+          p_activity: string
+        }
+        Returns: string
+      }
+      meeting_save_draft: {
+        Args: {
+          p_activity: string
+          p_minutes: Json
+        }
+        Returns: undefined
+      }
+      meeting_start: {
+        Args: {
+          p_activity: string
+        }
+        Returns: string
+      }
+      meeting_write_minutes: {
+        Args: {
+          p_a: string
+          p_minutes: Json
+        }
+        Returns: undefined
       }
       merge_records: {
         Args: {

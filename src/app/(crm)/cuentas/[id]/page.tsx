@@ -12,6 +12,8 @@ import { RelatedList } from "@/components/records/RelatedList";
 import { CreateSiblingButton } from "@/components/accounts/UnitSibling";
 import { DeleteButton } from "@/components/records/DeleteButton";
 import { Tabs } from "@/components/records/Tabs";
+import { MeetingsTimeline } from "@/components/meetings/MinutesView";
+import { getMeetings } from "@/components/meetings/data";
 import { FieldHistory } from "@/components/records/FieldHistory";
 import { ActivityPanel } from "@/components/activities/ActivityPanel";
 import { ActivityJump } from "@/components/activities/ActivityJump";
@@ -99,7 +101,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
   const staleOpps = oppRows.filter((o) => !o.is_closed && o.currency !== marketCurrency);
   const openAmount = oppRows.filter((o) => !o.is_closed).reduce((s, o) => s + Number(o.amount), 0);
   const wonAmount = oppRows.filter((o) => o.is_won).reduce((s, o) => s + Number(o.amount), 0);
-  const tab = (["detalles", "entregas", "equipo", "documentos", "historial", ...(showSap ? ["sap" as const] : [])] as const).find((k) => k === sp.tab) ?? "relacionado";
+  const tab = (["detalles", "reuniones", "entregas", "equipo", "documentos", "historial", ...(showSap ? ["sap" as const] : [])] as const).find((k) => k === sp.tab) ?? "relacionado";
   const owner = row.owner as { full_name?: string; email?: string } | null;
   const path = `/cuentas/${id}`;
 
@@ -167,7 +169,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         <div className="min-w-0 space-y-4">
           <div className="card">
             <Tabs basePath={path} active={tab} tabs={[
-              { key: "relacionado", label: "Relacionado" }, { key: "entregas", label: "Tiendas y puntos de entrega" }, { key: "equipo", label: "Equipo" }, { key: "documentos", label: "Documentos" },
+              { key: "relacionado", label: "Relacionado" }, { key: "reuniones", label: "Reuniones" }, { key: "entregas", label: "Tiendas y puntos de entrega" }, { key: "equipo", label: "Equipo" }, { key: "documentos", label: "Documentos" },
               ...(showSap ? [{ key: "sap", label: "SAP" }] : []),
               { key: "detalles", label: "Detalles" }, { key: "historial", label: "Historial de cambios", short: "Historial" },
             ]} />
@@ -180,6 +182,8 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
               <SapAccountSales accountId={id} />
               <SapAccountCard cardCode={(row.sap_card_code as string | null) ?? null} />
             </div>
+          ) : tab === "reuniones" ? (
+            <MeetingsTimeline meetings={await getMeetings({ account_id: id })} showOpportunity />
           ) : tab === "entregas" ? (
             <DeliveryPointsCard accountId={id} canEdit={access.canEdit} />
           ) : tab === "documentos" ? (

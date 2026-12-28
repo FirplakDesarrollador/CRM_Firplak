@@ -1,4 +1,6 @@
 import { preloadApprovals } from "@/lib/approvals/server";
+import { MeetingsTimeline } from "@/components/meetings/MinutesView";
+import { getMeetings } from "@/components/meetings/data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -67,7 +69,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
   // Ganada a mano con partes todavía abiertas: se avisa cuáles.
   const openParts = row.is_won ? quoteRows.filter((q) => !["Aceptada", "Rechazada", "Reemplazada"].includes(String(q.status))) : [];
   const stages = pipelines.find((p) => p.id === row.pipeline_id)?.stages ?? [];
-  const tab = (["historial", "cotizaciones", "pedidos", "equipo", "documentos", "cambios"] as const).find((k) => k === sp.tab) ?? "detalles";
+  const tab = (["historial", "reuniones", "cotizaciones", "pedidos", "equipo", "documentos", "cambios"] as const).find((k) => k === sp.tab) ?? "detalles";
   const owner = row.owner as { full_name?: string; email?: string } | null;
   const path = `/oportunidades/${id}`;
   const locale = await getLocale();
@@ -150,13 +152,16 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
               { key: "detalles", label: "Detalles" },
               { key: "cotizaciones", label: "Cotizaciones", count: quoteRows.length },
               ...(can(user.access, "orders", "read") ? [{ key: "pedidos", label: "Pedidos", count: orderRows.length }] : []),
+              { key: "reuniones", label: "Reuniones" },
               { key: "equipo", label: "Equipo y reparto", short: "Equipo" },
               { key: "documentos", label: "Documentos" },
               { key: "historial", label: "Historial de etapas", short: "Etapas", count: history.data?.length ?? 0 },
               { key: "cambios", label: "Historial de cambios", short: "Cambios" },
             ]} />
           </div>
-          {tab === "cambios" ? (
+          {tab === "reuniones" ? (
+            <MeetingsTimeline meetings={await getMeetings({ opportunity_id: id })} showOpportunity={false} />
+          ) : tab === "cambios" ? (
             <FieldHistory object="opportunities" recordId={id} />
           ) : tab === "documentos" ? (
             <DocumentsCard object="opportunities" recordId={id} recordName={String(row.name)} userId={user.id} />

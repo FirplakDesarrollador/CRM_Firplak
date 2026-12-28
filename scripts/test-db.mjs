@@ -5103,4 +5103,83 @@ await check('sucursal en la otra unidad: nace prospecto del mismo dueño, compar
   assert.equal((await q(`select has_table_privilege('anon', 'public.contact_accounts', 'select') x`))[0].x, false);
 });
 
+await check('acta de reunión: se inicia, guarda borrador y al terminar crea tareas enlazadas, seguimiento y visita', async () => {
+  let acc, opp1, opp2, c1, mt, otra;
+  const [colega] = await q(`select id from profiles where email = 'colega.unidad@firplak.com'`);
+  await as(admin, async () => {
+    [acc] = await q(`insert into accounts (name, industry, market, owner_id) values ('Constructora Acta', 'Canal Constructores', 'Nacional', $1) returning id`, [rep.id]);
+    [c1] = await q(`insert into contacts (first_name, last_name, account_id, owner_id) values ('Carla', 'Asistente', $1, $2) returning id`, [acc.id, rep.id]);
+    const [st] = await q(`select s.id from pipeline_stages s where s.pipeline_id = channel_pipeline($1) and s.category = 'open' order by s.sort_order limit 1`, [acc.id]);
+    [opp1] = await q(`insert into opportunities (name, account_id, stage_id, amount, owner_id) values ('Obra Uno', $1, $2, 0, $3) returning id`, [acc.id, st.id, rep.id]);
+    [opp2] = await q(`insert into opportunities (name, account_id, stage_id, amount, owner_id) values ('Obra Dos', $1, $2, 0, $3) returning id`, [acc.id, st.id, rep.id]);
+    [otra] = await q(`insert into accounts (name, industry, market) values ('Otra Constructora Acta', 'Canal Constructores', 'Nacional') returning id`);
+  });
+  const acta = (extra = {}) => JSON.stringify({
+    objective: 'Revisar acabados de las dos obras', context: 'Piden muestras', in_person: true, attendees: [c1.id],
+    commitments: [
+      { description: 'Enviar cotización de closets', due_date: '2027-01-10', responsible: 'us', opportunity_id: opp2.id },
+      { description: 'Entregar planos definitivos', due_date: '2027-01-08', responsible: 'customer' },
+      { description: '   ', due_date: '', responsible: 'us' },
+    ], ...extra });
+  await as(rep, async () => {
+    // Reunión hecha desde la cuenta: sin oportunidad.
+    [mt] = await q(`insert into activities (activity_type, subject, account_id, start_at, focus_lines) values ('meeting', 'Comité de obras', $1, now(), '{Baños}') returning id, status`, [acc.id]);
+    // Sin iniciar no se guarda ni se termina.
+    await assert.rejects(q(`select meeting_save_draft($1, $2)`, [mt.id, acta()]), /Primero inicia/);
+    await q(`select meeting_start($1)`, [mt.id]);
+    const [a] = await q(`select started_at, status from activities where id = $1`, [mt.id]);
+    assert.ok(a.started_at); assert.equal(a.status, 'pending');
+    // Borrador: se guarda y no crea nada todavía.
+    await q(`select meeting_save_draft($1, $2)`, [mt.id, acta()]);
+    assert.equal(await count(`select count(*) n from meeting_commitments where activity_id = $1`, [mt.id]), 2);
+    assert.equal(await count(`select count(*) n from activities where parent_activity_id = $1`, [mt.id]), 0);
+    // Sin objetivo o con un compromiso sin fecha no termina.
+    await assert.rejects(q(`select meeting_finish($1, $2)`, [mt.id, acta({ objective: ' ' })]), /objetivo/);
+    await assert.rejects(q(`select meeting_finish($1, $2)`, [mt.id, acta({ commitments: [{ description: 'Sin fecha', responsible: 'us' }] })]), /necesita su fecha/);
+    await q(`select meeting_finish($1, $2)`, [mt.id, acta()]);
+    const [m] = await q(`select a.status, a.end_at, a.description, mm.finished_at, mm.visit_activity_id from activities a join meeting_minutes mm on mm.activity_id = a.id where a.id = $1`, [mt.id]);
+    assert.equal(m.status, 'completed'); assert.ok(m.finished_at); assert.ok(m.end_at);
+    assert.equal(m.description, 'Revisar acabados de las dos obras');
+    const hijas = await q(`select activity_type, subject, status, due_date::text due, opportunity_id, account_id, owner_id from activities where parent_activity_id = $1 order by activity_type, subject`, [mt.id]);
+    assert.deepEqual(hijas.map((h) => [h.activity_type, h.subject, h.status, h.due, h.opportunity_id]), [
+      ['task', 'Enviar cotización de closets', 'pending', '2027-01-10', opp2.id],
+      ['task', 'Seguimiento a compromisos del cliente: Comité de obras', 'pending', '2027-01-08', null],
+      ['visit', 'Visita · Comité de obras', 'completed', hijas[2].due, null],
+    ]);
+    assert.ok(hijas.every((h) => h.account_id === acc.id && h.owner_id === rep.id));
+    assert.equal(hijas[2].due_date ?? hijas[2].due, (await q(`select (now() at time zone 'America/Bogota')::date::text d`))[0].d);
+    assert.equal(m.visit_activity_id, (await q(`select id from activities where parent_activity_id = $1 and activity_type = 'visit'`, [mt.id]))[0].id);
+    assert.equal(await count(`select count(*) n from meeting_attendees where activity_id = $1`, [mt.id]), 1);
+    // Terminada no se vuelve a escribir.
+    await assert.rejects(q(`select meeting_finish($1, $2)`, [mt.id, acta()]), /ya se terminó/);
+    // El cliente cumple su compromiso.
+    const [cc] = await q(`select id from meeting_commitments where activity_id = $1 and responsible = 'customer'`, [mt.id]);
+    await q(`select meeting_commitment_done($1, true)`, [cc.id]);
+    assert.ok((await q(`select done_at from meeting_commitments where id = $1`, [cc.id]))[0].done_at);
+  });
+  // Reunión desde la oportunidad: todo queda en esa obra; no presencial: sin visita. Un asistente de otra cuenta no entra.
+  await as(rep, async () => {
+    const [m2] = await q(`insert into activities (activity_type, subject, opportunity_id, start_at) values ('meeting', 'Visita técnica virtual', $1, now()) returning id`, [opp1.id]);
+    await q(`select meeting_start($1)`, [m2.id]);
+    await q(`select meeting_finish($1, $2)`, [m2.id, JSON.stringify({ objective: 'Definir tipologías', in_person: false, attendees: [c1.id, '00000000-0000-0000-0000-000000000001'],
+      commitments: [{ description: 'Mandar ficha técnica', due_date: '2027-01-12', responsible: 'us', opportunity_id: opp2.id, assignee_id: colega.id }] })]);
+    const hijas = await q(`select activity_type, opportunity_id, owner_id from activities where parent_activity_id = $1`, [m2.id]);
+    assert.deepEqual(hijas.map((h) => [h.activity_type, h.opportunity_id, h.owner_id]), [['task', opp1.id, colega.id]]);
+    // Reabrir la reunión la saca de «en curso».
+    await q(`update activities set status = 'pending' where id = $1`, [m2.id]);
+    assert.equal((await q(`select started_at from activities where id = $1`, [m2.id]))[0].started_at, null);
+  });
+  // Otro asesor no inicia ni escribe el acta ajena.
+  const [m3] = await as(rep, () => q(`insert into activities (activity_type, subject, account_id, start_at) values ('meeting', 'Reunión ajena', $1, now()) returning id`, [acc.id]));
+  await assert.rejects(as(colega, () => q(`select meeting_start($1)`, [m3.id])), /Solo quien tiene asignada|no existe/);
+  assert.equal((await q(`select has_function_privilege('anon', 'public.meeting_finish(uuid, jsonb)', 'execute') x`))[0].x, false);
+  assert.equal((await q(`select has_function_privilege('authenticated', 'public.meeting_write_minutes(public.activities, jsonb)', 'execute') x`))[0].x, false);
+  assert.equal((await q(`select has_table_privilege('anon', 'public.meeting_minutes', 'select') x`))[0].x, false);
+  await as(admin, async () => {
+    await q(`delete from activities where account_id = $1`, [acc.id]);
+    await q(`delete from opportunities where account_id = $1`, [acc.id]);
+    await q(`delete from accounts where id = any($1)`, [[acc.id, otra.id]]);
+  });
+});
+
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);
