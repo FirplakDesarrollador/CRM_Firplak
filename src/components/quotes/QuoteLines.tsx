@@ -14,6 +14,7 @@ import { Tr } from "@/components/ui/Tr";
 import { useT } from "@/lib/i18n/client";
 import { ConfirmSubmit } from "@/components/ui/ActionForm";
 import { Fmt } from "@/components/ui/Fmt";
+import { CatalogPicker } from "./CatalogPicker";
 export type QuoteLine = {
   id: string;
   description: string | null;
@@ -240,7 +241,11 @@ export function QuoteLines({ quoteId, lines, canEdit, kind = "quote", currency =
 
   return (
     <section className="card overflow-hidden">
-      <div className="card-header"><h2 className="card-title"><Tr>{KINDS[kind].title}</Tr> <span className="badge">{lines.length}</span></h2></div>
+      <div className="card-header">
+        <h2 className="card-title"><Tr>{KINDS[kind].title}</Tr> <span className="badge">{lines.length}</span></h2>
+        {/* Cotización: el catálogo con filtros, para elegir varios productos sin saber la referencia exacta. */}
+        {canEdit && kind === "quote" && <CatalogPicker quoteId={quoteId} className="btn-sm max-md:hidden" />}
+      </div>
       <div className={`hidden ${COLS} gap-2 border-b border-line bg-surface-2 px-4 py-2 text-[0.7rem] font-medium uppercase tracking-[0.12em] text-muted md:grid`}>
         <span><Tr>{allowFree ? "Producto o tipología" : "Producto"}</Tr></span><span className="text-center"><Tr>Cantidad</Tr></span><span className="text-right"><Tr>Precio unit.</Tr></span>
         <span className="text-center"><Tr>Desc. %</Tr></span><span className="text-right" title={t("Precio unitario después del descuento")}><Tr>Unit. neto</Tr></span><span className="text-right"><Tr>Total</Tr></span><span />
@@ -255,8 +260,9 @@ export function QuoteLines({ quoteId, lines, canEdit, kind = "quote", currency =
         {lines.map((line) => <LineRow key={`${line.id}-${line.delivery_date ?? ""}`} line={line} canEdit={canEdit} kind={kind} currency={currency} partial={partial} />)}
       </ul>
       {canEdit && !adding && (
-        <div className="border-t border-line p-3 md:hidden">
-          <button type="button" className="btn btn-primary w-full justify-center" onClick={() => setAdding(true)}>
+        <div className="grid gap-2 border-t border-line p-3 md:hidden">
+          {kind === "quote" && <CatalogPicker quoteId={quoteId} className="btn-primary w-full justify-center" />}
+          <button type="button" className={`btn w-full justify-center ${kind === "quote" ? "" : "btn-primary"}`} onClick={() => setAdding(true)}>
             <Plus size={15} /> <Tr>{allowFree ? "Agregar producto o tipología" : "Agregar producto"}</Tr>
           </button>
         </div>

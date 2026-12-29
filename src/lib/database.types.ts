@@ -6614,6 +6614,17 @@ export type Database = {
         }
         Returns: Json
       }
+      quote_product_picker: {
+        Args: {
+          p_quote: string
+          p_term?: string
+          p_filters?: Json
+          p_only_priced?: boolean
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: Json
+      }
       quote_status_moves_opportunity: {
         Args: {
           p_quote: string

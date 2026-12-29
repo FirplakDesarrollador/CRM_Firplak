@@ -4986,6 +4986,72 @@ await check('búsqueda por cercanía: primero lo exacto, luego lo que empieza, l
   await q(`delete from accounts where id = any($1)`, [Object.values(cuentas).map((c) => c.id)]);
 });
 
+await check('buscador de productos de la cotización: palabras en cualquier orden, precio de la lista, filtros con conteo y RLS', async () => {
+  await as(admin, async () => {
+    await q(`insert into products (name, product_code, family, design, color, size) values
+      ('Mueble Vitelio Blanco 60', 'VT-B60', 'Baño', 'Vitelio', 'Blanco', '60'),
+      ('Mueble Vitelio Blanco 80', 'VT-B80', 'Baño', 'Vitelio', 'Blanco', '80'),
+      ('Mueble Vitelio Roble 60', 'VT-R60', 'Baño', 'Vitelio', 'Roble', '60'),
+      ('Mesón Vitelio Cocina', 'VT-COC', 'Cocinas', 'Vitelio', 'Blanco', '120'),
+      ('Mueble Vitelio Sin Precio', 'VT-SP', 'Baño', 'Vitelio', 'Negro', '60'),
+      ('Mueble Vitelio Inactivo', 'VT-X', 'Baño', 'Vitelio', 'Blanco', '60')`);
+    await q(`update products set is_active = false where product_code = 'VT-X'`);
+    await q(`insert into price_books (name, is_client_list) values ('Cliente Vitelio 2026', true)`);
+    await q(`insert into price_book_entries (price_book_id, product_id, unit_price)
+      select b.id, p.id, v.price from (values ('Cliente Vitelio 2026', 'VT-B60', 100), ('Cliente Vitelio 2026', 'VT-B80', 200),
+        ('Cliente Vitelio 2026', 'VT-R60', 300), ('Distribuidores 2026', 'VT-COC', 400), ('Distribuidores 2026', 'VT-B60', 999),
+        ('Cliente Vitelio 2026', 'VT-X', 50)) v(book, code, price)
+      join price_books b on b.name = v.book join products p on p.product_code = v.code`);
+    const [acc] = await q(`insert into accounts (name, industry, price_book_id) values ('Cliente Vitelio', 'Canal Distribución',
+      (select id from price_books where name = 'Cliente Vitelio 2026')) returning id`);
+    const [opp] = await q(`insert into opportunities (name, account_id, stage_id, amount)
+      select 'Opp Vitelio', $1, s.id, 0 from pipeline_stages s join pipelines p on p.id = s.pipeline_id
+      where p.is_default and s.name = 'Prospección' returning id`, [acc.id]);
+    const [qt] = await q(`insert into quotes (name, opportunity_id) values ('Cotización Vitelio', $1) returning id`, [opp.id]);
+    const buscar = async (term, filters = {}, priced = true, limit = 30, offset = 0) =>
+      (await q(`select quote_product_picker($1, $2, $3::jsonb, $4, $5, $6) r`, [qt.id, term, JSON.stringify(filters), priced, limit, offset]))[0].r;
+    const codigos = (r) => r.rows.map((x) => x.product_code);
+
+    // Palabras en cualquier orden y sin tildes; solo activos con precio. El de la lista del canal queda marcado.
+    let r = await buscar('60 vitelio');
+    assert.deepEqual(codigos(r), ['VT-B60', 'VT-R60']);
+    assert.equal(r.total, 2);
+    r = await buscar('meson vitelio');
+    assert.deepEqual(r.rows.map((x) => [x.product_code, Number(x.unit_price), x.from_channel]), [['VT-COC', 400, true]]);
+    r = await buscar('vitelio');
+    assert.deepEqual(codigos(r).sort(), ['VT-B60', 'VT-B80', 'VT-COC', 'VT-R60']);
+    // El precio es el de la lista del cliente, no el del canal.
+    assert.equal(Number(r.rows.find((x) => x.product_code === 'VT-B60').unit_price), 100);
+    assert.equal(r.price_book, 'Cliente Vitelio 2026');
+    // Filtros con conteo: cada uno cuenta con los demás aplicados.
+    assert.deepEqual(r.facets.family, [{ value: 'Baño', n: 3 }, { value: 'Cocinas', n: 1 }]);
+    assert.deepEqual(r.facets.color, [{ value: 'Blanco', n: 3 }, { value: 'Roble', n: 1 }]);
+    r = await buscar('vitelio', { family: 'Baño', color: 'Blanco' });
+    assert.deepEqual(codigos(r), ['VT-B60', 'VT-B80']);
+    assert.deepEqual(r.facets.size, [{ value: '60', n: 1 }, { value: '80', n: 1 }]);
+    assert.deepEqual(r.facets.color, [{ value: 'Blanco', n: 2 }, { value: 'Roble', n: 1 }]);
+    assert.deepEqual(r.facets.family, [{ value: 'Baño', n: 2 }, { value: 'Cocinas', n: 1 }]);
+    // La referencia exacta va primero; por su comienzo, después. Con un error de escritura también aparece.
+    assert.equal(codigos(await buscar('vt-b80'))[0], 'VT-B80');
+    assert.deepEqual(codigos(await buscar('vt-b')), ['VT-B60', 'VT-B80']);
+    assert.ok(codigos(await buscar('vitellio')).includes('VT-B60'));
+    // Sin el filtro de precio aparece el que no tiene; el inactivo, nunca. Páginas.
+    r = await buscar('vitelio', {}, false);
+    assert.equal(r.total, 5);
+    assert.equal(r.rows.find((x) => x.product_code === 'VT-SP').unit_price, null);
+    r = await buscar('vitelio', {}, true, 2, 2);
+    assert.equal(r.rows.length, 2);
+    assert.equal(r.total, 4);
+    // Sin texto: el catálogo con precio de esa lista.
+    assert.ok((await buscar('', { design: 'Vitelio' })).total === 4);
+    assert.equal((await q(`select quote_product_picker(gen_random_uuid()) r`))[0].r, null);
+    assert.equal((await q(`select has_function_privilege('anon', 'public.quote_product_picker(uuid, text, jsonb, boolean, int, int)', 'execute') p`))[0].p, false);
+  });
+  // RLS: quien no ve la cotización no obtiene nada.
+  const [ajena] = await q(`select id from quotes where name = 'Cotización Vitelio'`);
+  assert.equal((await as(rep, () => q(`select quote_product_picker($1, 'vitelio') r`, [ajena.id])))[0].r, null);
+});
+
 await check('pedido directo: en Constructores y en el exterior crea su oportunidad, que sigue su valor y se gana al activarlo', async () => {
   await as(admin, async () => {
     const cuenta = async (name, canal, market) => (await q(`insert into accounts (name, industry, market, billing_country) values ($1, $2, $3, $4) returning id`,
