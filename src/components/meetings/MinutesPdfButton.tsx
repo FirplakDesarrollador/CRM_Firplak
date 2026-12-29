@@ -12,11 +12,20 @@ const sharesFiles = () =>
   typeof navigator.share === "function" &&
   typeof navigator.canShare === "function";
 
-export function MinutesPdfButton({ pdfUrl, fileName }: { pdfUrl: string; fileName: string }) {
+/** `hasContext`: el acta tiene «Lo que se habló»; el asesor decide si va en el PDF (por defecto no: puede traer notas internas). */
+export function MinutesPdfButton({ pdfUrl: baseUrl, fileName, hasContext }: { pdfUrl: string; fileName: string; hasContext: boolean }) {
+  const [withContext, setWithContext] = useState(false);
+  const pdfUrl = withContext ? `${baseUrl}?contexto=1` : baseUrl;
   const share = useSyncExternalStore(noop, sharesFiles, () => false);
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<"load" | "share" | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const choice = hasContext ? (
+    <label className="casilla-toque acta-pdf-opcion">
+      <input type="checkbox" checked={withContext} data-testid="acta-pdf-contexto" onChange={(e) => { setFile(null); setProblem(null); setWithContext(e.target.checked); }} />
+      <span><Tr>Incluir «Lo que se habló» en el PDF</Tr></span>
+    </label>
+  ) : null;
 
   // El PDF se pide al abrir y no al tocar: iOS solo deja compartir justo después del toque.
   useEffect(() => {
@@ -32,7 +41,7 @@ export function MinutesPdfButton({ pdfUrl, fileName }: { pdfUrl: string; fileNam
   }, [share, pdfUrl, fileName, attempt]);
 
   if (!share) {
-    return <a href={pdfUrl} target="_blank" rel="noopener" className="btn" data-testid="acta-pdf"><FileDown size={15} /> <Tr>Acta en PDF</Tr></a>;
+    return <>{choice}<a href={pdfUrl} target="_blank" rel="noopener" className="btn" data-testid="acta-pdf"><FileDown size={15} /> <Tr>Acta en PDF</Tr></a></>;
   }
   async function onClick() {
     if (problem === "load") { setProblem(null); setAttempt((n) => n + 1); return; }
@@ -48,6 +57,7 @@ export function MinutesPdfButton({ pdfUrl, fileName }: { pdfUrl: string; fileNam
   const preparing = !file && problem !== "load";
   return (
     <>
+      {choice}
       {problem && <p role="status" className="text-sm text-[var(--ink-700)]"><Tr>{problem === "load" ? "No se pudo preparar el PDF. Toca el botón para reintentar." : "No se pudo compartir el PDF. Vuelve a intentarlo."}</Tr></p>}
       <button type="button" className="btn" onClick={onClick} disabled={preparing} aria-busy={preparing || undefined} data-testid="acta-pdf">
         <Share2 size={15} /> <Tr>{preparing ? "Preparando el PDF…" : "Compartir acta en PDF"}</Tr>

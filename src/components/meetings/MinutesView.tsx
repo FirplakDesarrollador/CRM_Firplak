@@ -60,7 +60,7 @@ export function CommitmentCount({ minutes }: { minutes: Minutes }) {
 export function MinutesView({ minutes, canEdit, today, pdfName }: { minutes: Minutes; canEdit: boolean; today: string; pdfName: string }) {
   return (
     <div className="acta" data-testid="acta-vista">
-      <div className="acta-acciones"><MinutesPdfButton pdfUrl={`/imprimir/acta/${minutes.activity_id}/pdf`} fileName={pdfName} /></div>
+      <div className="acta-acciones"><MinutesPdfButton pdfUrl={`/imprimir/acta/${minutes.activity_id}/pdf`} fileName={pdfName} hasContext={Boolean(minutes.context)} /></div>
       <section className="card acta-bloque">
         <h2 className="acta-titulo"><Tr>Objetivo de la reunión</Tr></h2>
         <p className="acta-parrafo">{minutes.objective}</p>

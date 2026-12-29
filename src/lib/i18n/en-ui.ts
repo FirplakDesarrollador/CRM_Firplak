@@ -2123,6 +2123,7 @@ export const UI_EN: Record<string, string> = {
   "Reunión sin terminar": "Unfinished meeting",
   "Terminar el acta": "Finish the minutes",
   "Acta en PDF": "Minutes as PDF",
+  "Incluir «Lo que se habló» en el PDF": "Include “What was discussed” in the PDF",
   "Compartir acta en PDF": "Share minutes as PDF",
   "Terminar reunión": "Finish meeting",
   "Terminando…": "Finishing…",

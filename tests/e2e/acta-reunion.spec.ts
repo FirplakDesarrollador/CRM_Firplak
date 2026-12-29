@@ -206,6 +206,7 @@ test("la siguiente reunión muestra los pendientes de la anterior, el acta sale 
   const primera = await nuevaReunion(unico("Primera visita"));
   await expect(page.getByTestId("acta-anteriores")).toHaveCount(0);
   await page.getByLabel("Objetivo de la reunión").fill("Presentar la línea de cocinas");
+  await page.getByLabel("Lo que se habló").fill("Nota de la conversación");
   await page.getByLabel("Compromiso 1").fill("Cotizar la torre norte");
   await page.getByLabel("Compromiso 2").fill("Enviar los planos definitivos");
   await page.getByLabel("Fecha de compromiso").nth(0).fill("2027-06-10");
@@ -216,10 +217,16 @@ test("la siguiente reunión muestra los pendientes de la anterior, el acta sale 
 
   // El acta terminada sale en PDF.
   await expect(page.getByTestId("acta-pdf")).toBeVisible();
+  // «Lo que se habló» no va en el PDF salvo que el asesor lo pida.
+  await expect(page.getByTestId("acta-pdf")).toHaveAttribute("href", /\/pdf$/);
+  await page.getByTestId("acta-pdf-contexto").click();
+  await expect(page.getByTestId("acta-pdf")).toHaveAttribute("href", /\/pdf\?contexto=1$/);
   const pdf = await page.request.get(`${primera}/acta`.replace("/actividades/", "/imprimir/acta/").replace(/\/acta$/, "/pdf"));
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
   expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
+  const conContexto = await page.request.get(`${primera}/acta`.replace("/actividades/", "/imprimir/acta/").replace(/\/acta$/, "/pdf?contexto=1"));
+  expect((await conContexto.body()).length).toBeGreaterThan((await pdf.body()).length);
 
   // Segunda reunión con el mismo cliente: arriba, lo pendiente de la anterior (primero lo que vence antes).
   const segunda = await nuevaReunion(unico("Segunda visita"));

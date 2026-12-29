@@ -8,8 +8,9 @@ import { getCurrentUser } from "@/lib/session";
 /**
  * El acta de una reunión terminada como archivo PDF, para enviársela al cliente. Exige sesión y lee con los
  * permisos del usuario (quien ve la reunión ve su acta); no se guarda en caché porque trae datos del cliente.
+ * «Lo que se habló» solo va si el asesor lo pidió (`?contexto=1`): puede traer notas internas.
  */
-export async function GET(_request: Request, ctx: RouteContext<"/imprimir/acta/[id]/pdf">) {
+export async function GET(request: Request, ctx: RouteContext<"/imprimir/acta/[id]/pdf">) {
   const [{ id }, user] = await Promise.all([ctx.params, getCurrentUser()]);
   if (!user) return Response.json({ error: "No autenticado" }, { status: 401 });
   const db = await untypedClient();
@@ -34,7 +35,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/imprimir/acta/[
     location: meeting.location,
     owner: { name: meeting.owner?.full_name ?? "Firplak", detail: [meeting.owner?.title, meeting.owner?.email].filter(Boolean).join(" · ") || null },
     objective: minutes.objective ?? "",
-    context: minutes.context,
+    context: new URL(request.url).searchParams.get("contexto") === "1" ? minutes.context : null,
     attendees: minutes.attendees.map((a) => ({ name: a.full_name, title: a.title })),
     commitments: minutes.commitments.map((c) => ({
       description: c.description,
