@@ -75,6 +75,14 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
   const { data: counting } = openQuotes.length > 1
     ? await supabase.from("quote_counting").select("quote_id, choice, counts").in("quote_id", openQuotes.map((q) => String(q.id)))
     : { data: null };
+  // Quién marcó por última vez cuáles cuentan (la fila la escribe la base al marcar).
+  const { data: marks } = openQuotes.length > 1
+    ? await supabase.from("field_history")
+        .select("changed_at, by:profiles!field_history_changed_by_fkey(full_name)")
+        .eq("object", "opportunities").eq("record_id", id).eq("field", "quotes_counting")
+        .order("id", { ascending: false }).limit(1)
+    : { data: null };
+  const lastMark = marks?.[0] ? { by: (marks[0].by as { full_name: string } | null)?.full_name ?? null, at: marks[0].changed_at } : null;
   const countingParts: CountingPart[] = openQuotes.length > 1 && counting
     ? [...openQuotes].reverse().map((q) => {
         const c = counting.find((x) => x.quote_id === q.id);
@@ -199,7 +207,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
                 {t("El valor de la oportunidad es la suma de sus cotizaciones abiertas que cuentan. Con varias abiertas, tú marcas cuáles cuentan. Al aceptarse una mientras otras siguen abiertas, se separa en su propia oportunidad ganada.")}
               </p>
               {countingParts.length > 1 && (
-                <QuotesThatCount key={countingParts.map((p) => p.id).join()} opportunityId={id} parts={countingParts} canEdit={access.canEdit} />
+                <QuotesThatCount key={countingParts.map((p) => p.id).join()} opportunityId={id} parts={countingParts} canEdit={access.canEdit} lastChange={lastMark} />
               )}
               <RelatedList def={quotesDef} title="Cotizaciones" rows={quoteRows}
                 columns={["quote_number", "name", "status", "net_total", "grand_total", "expiration_date"]}

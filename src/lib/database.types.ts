@@ -6511,6 +6511,19 @@ export type Database = {
         }
         Returns: undefined
       }
+      opportunity_counting_log: {
+        Args: {
+          p_opp: string
+          p_before: string[]
+        }
+        Returns: undefined
+      }
+      opportunity_counting_state: {
+        Args: {
+          p_opp: string
+        }
+        Returns: string[]
+      }
       opportunity_follow_market: {
         Args: {
           p_opp: string
@@ -6518,6 +6531,13 @@ export type Database = {
         Returns: undefined
       }
       opportunity_mark_quotes: {
+        Args: {
+          p_opp: string
+          p_quotes: string[]
+        }
+        Returns: undefined
+      }
+      opportunity_mark_quotes_apply: {
         Args: {
           p_opp: string
           p_quotes: string[]
@@ -6682,6 +6702,13 @@ export type Database = {
         Returns: Json
       }
       quote_set_part_role: {
+        Args: {
+          p_quote: string
+          p_role: string
+        }
+        Returns: undefined
+      }
+      quote_set_part_role_apply: {
         Args: {
           p_quote: string
           p_role: string

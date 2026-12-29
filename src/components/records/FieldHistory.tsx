@@ -31,6 +31,11 @@ function display(field: FieldDef | undefined, raw: string | null, names: Map<str
   }
 }
 
+/** Filas que no vienen de un campo del registro: las escribe una función (p. ej. qué cotizaciones cuentan). */
+const EXTRA_LABELS: Record<string, Record<string, string>> = {
+  opportunities: { quotes_counting: "Cotizaciones que cuentan" },
+};
+
 /** Historial de cambios por campo (de un registro o global para auditoría). */
 export async function FieldHistory({ object, recordId, limit = 150, global = false, userId }: {
   object?: ObjectKey; recordId?: string; limit?: number; global?: boolean; userId?: string;
@@ -40,6 +45,8 @@ export async function FieldHistory({ object, recordId, limit = 150, global = fal
   let query = supabase
     .from("field_history")
     .select("id, object, record_id, field, old_value, new_value, operation, changed_at, by:profiles!field_history_changed_by_fkey(full_name)")
+    // Enlace interno a la tarea automática de «marca qué cotizaciones cuentan»: no le dice nada a quien lee.
+    .neq("field", "quotes_review_task_id")
     .order("changed_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit);
@@ -111,7 +118,7 @@ export async function FieldHistory({ object, recordId, limit = 150, global = fal
                     <td colSpan={3}><span className="badge badge-danger"><Tr>Registro eliminado</Tr></span> {r.old_value}</td>
                   ) : (
                     <>
-                      <td className="font-medium">{f?.label ?? r.field}</td>
+                      <td className="font-medium">{f?.label ?? (EXTRA_LABELS[r.object]?.[r.field] ? <Tr>{EXTRA_LABELS[r.object][r.field]}</Tr> : r.field)}</td>
                       <td className="max-w-64 text-ink-2">{display(f, r.old_value, names, locale)}</td>
                       <td className="max-w-64">{display(f, r.new_value, names, locale)}</td>
                     </>

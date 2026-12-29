@@ -6,6 +6,7 @@ import { ListChecks } from "lucide-react";
 import { markQuotesThatCount, setQuotePartRole, type PartRole } from "@/lib/quotes/counting-actions";
 import { formatCurrency } from "@/lib/format";
 import { useT, useValueLabel } from "@/lib/i18n/client";
+import { Fmt } from "@/components/ui/Fmt";
 
 export type CountingPart = {
   id: string; quote_number: string | null; name: string; status: string; net_total: number; currency: string;
@@ -17,7 +18,11 @@ export type CountingPart = {
  * Pestaña «Cotizaciones» de la oportunidad, con dos o más cotizaciones abiertas: casillas para decir cuáles cuentan en
  * el valor y el pronóstico. Sin marcar, cuenta solo la de menor valor (y el dueño tiene una tarea pendiente).
  */
-export function QuotesThatCount({ opportunityId, parts, canEdit }: { opportunityId: string; parts: CountingPart[]; canEdit: boolean }) {
+export function QuotesThatCount({ opportunityId, parts, canEdit, lastChange }: {
+  opportunityId: string; parts: CountingPart[]; canEdit: boolean;
+  /** Última vez que alguien marcó cuáles cuentan (queda en el historial de cambios de la oportunidad). */
+  lastChange?: { by: string | null; at: string } | null;
+}) {
   const t = useT();
   const valueLabel = useValueLabel();
   const saved = parts.filter((p) => p.counts).map((p) => p.id);
@@ -89,6 +94,12 @@ export function QuotesThatCount({ opportunityId, parts, canEdit }: { opportunity
           )}
         </div>
         {picked.size === 0 && <p className="text-sm text-muted">{t("Marca al menos una cotización.")}</p>}
+        {lastChange && (
+          <p className="text-xs text-muted" data-testid="cotizaciones-cuentan-ultimo">
+            {t("Último cambio de marcas:")} {lastChange.by ?? t("Sistema")} · <Fmt datetime={lastChange.at} />.{" "}
+            <Link href={`/oportunidades/${opportunityId}?tab=cambios`} className="font-medium underline">{t("Ver historial")}</Link>
+          </p>
+        )}
         {error && <p className="error-text" role="alert">{error}</p>}
         {done && !changed && <p className="text-sm font-medium text-[var(--success)]" role="status">{t("Guardado. El valor y el pronóstico ya usan estas cotizaciones.")}</p>}
       </div>

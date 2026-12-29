@@ -2171,6 +2171,24 @@ await check('cotizaciones que cuentan: sin marcar vale la menor y nace una tarea
     await assert.rejects(q(`select opportunity_mark_quotes($1, '{}'::uuid[])`, [o]), /Marca al menos una cotización/);
     await q(`select opportunity_mark_quotes($1, $2::uuid[])`, [o, [c1, c3]]);
     assert.equal(await valor(), 1600);
+    // Queda en el historial de la oportunidad: antes contaba la B, ahora A y C, y quién lo cambió.
+    const marcas = async () => q(`select h.old_value, h.new_value, h.changed_by from field_history h
+      where h.object = 'opportunities' and h.record_id = $1 and h.field = 'quotes_counting' order by h.id`, [o]);
+    const numeros = async (names) => (await q(`select string_agg(quote_number, ', ' order by quote_number) t from quotes where opportunity_id = $1 and name = any($2)`, [o, names]))[0].t;
+    let hist = await marcas();
+    assert.equal(hist.length, 1);
+    assert.equal(hist[0].old_value, await numeros(['Opción B']));
+    assert.equal(hist[0].new_value, await numeros(['Opción A', 'Opción C']));
+    assert.equal(hist[0].changed_by, admin.id);
+    // Guardar lo mismo no repite la fila; cambiar de nuevo agrega otra.
+    await q(`select opportunity_mark_quotes($1, $2::uuid[])`, [o, [c1, c3]]);
+    assert.equal((await marcas()).length, 1);
+    await q(`select opportunity_mark_quotes($1, $2::uuid[])`, [o, [c1]]);
+    hist = await marcas();
+    assert.equal(hist.length, 2);
+    assert.equal(hist[1].new_value, await numeros(['Opción A']));
+    await q(`select opportunity_mark_quotes($1, $2::uuid[])`, [o, [c1, c3]]);
+    assert.equal((await marcas()).length, 3);
     assert.deepEqual(await cuentan(), ['Opción A', 'Opción C']);
     assert.equal(await tareas('pending'), 0);
     assert.equal(await tareas('completed'), 1);
@@ -2250,6 +2268,13 @@ await check('cotizaciones que cuentan: sin marcar vale la menor y nace una tarea
     has_function_privilege('anon', 'public.quote_set_part_role(uuid, text)', 'execute') b,
     has_function_privilege('authenticated', 'public.opportunity_parts_value(uuid)', 'execute') c`);
   assert.deepEqual(p, { a: false, b: false, c: false });
+  // Las funciones internas y el registro no se pueden llamar directo: solo las públicas, que dejan el historial.
+  const [p2] = await q(`select has_function_privilege('authenticated', 'public.opportunity_mark_quotes_apply(uuid, uuid[])', 'execute') a,
+    has_function_privilege('authenticated', 'public.quote_set_part_role_apply(uuid, text)', 'execute') b,
+    has_function_privilege('authenticated', 'public.opportunity_counting_log(uuid, text[])', 'execute') c,
+    has_function_privilege('authenticated', 'public.opportunity_counting_state(uuid)', 'execute') d,
+    has_function_privilege('authenticated', 'public.opportunity_mark_quotes(uuid, uuid[])', 'execute') e`);
+  assert.deepEqual(p2, { a: false, b: false, c: false, d: false, e: true });
 });
 await check('ganar eligiendo cotizaciones: todas ganan la original, algunas se separan y lo demás sigue abierto; no se gana dejando partes abiertas', async () => {
   let pendiente;

@@ -78,6 +78,10 @@ test.describe("cotizaciones que cuentan en la oportunidad", () => {
     await expect(tarjeta.getByRole("checkbox", { name: new RegExp(`${base} A`) })).toBeChecked();
     await expect(tarjeta.getByRole("checkbox", { name: new RegExp(`${base} B`) })).not.toBeChecked();
     await expect(tarjeta.getByTestId("cotizaciones-cuentan-total")).toContainText("(1/2)");
+    // Queda quién lo cambió, y el historial de la oportunidad muestra antes y después.
+    await expect(tarjeta.getByTestId("cotizaciones-cuentan-ultimo")).toContainText("Último cambio de marcas:");
+    await tarjeta.getByTestId("cotizaciones-cuentan-ultimo").getByRole("link", { name: "Ver historial" }).click();
+    await expect(page.getByRole("cell", { name: "Cotizaciones que cuentan" }).first()).toBeVisible();
   });
 
   test("en el celular las casillas se marcan con el dedo y «Reemplaza a las anteriores» deja solo la nueva", async ({ page }) => {
