@@ -3009,3 +3009,12 @@ html:has(dialog.ventana-sap[open]), html:has(dialog.ventana-sap[open]) body { ov
 @media (max-width: 640px) {
   .acta-acciones > .btn { width: 100%; justify-content: center; min-height: 44px; }
 }
+
+/* En el celular la tarjeta de la reunión se toca entera (el enlace del asunto se estira sobre toda la tarjeta);
+   los demás enlaces de la tarjeta siguen funcionando por encima. En el computador se sigue entrando por el asunto. */
+@media (max-width: 767.98px) {
+  .reunion { position: relative; transition: background-color 0.15s ease; }
+  .reunion-asunto::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  .reunion a:not(.reunion-asunto) { position: relative; z-index: 1; }
+  .reunion:active { background: var(--surface-2, var(--surface)); }
+}

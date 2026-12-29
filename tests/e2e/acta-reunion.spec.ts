@@ -135,6 +135,17 @@ test("una reunión se inicia, se lleva el acta y al terminar crea las tareas y l
   const tarjeta = page.getByTestId("reuniones").locator("li", { hasText: asunto });
   await expect(tarjeta).toContainText("Definir acabados de la torre 2");
   await expect(tarjeta.getByTestId("acta-cumplidos")).toContainText("2 de 2");
+  // En el celular la tarjeta se toca entera, no solo el asunto: tocar el objetivo abre el acta.
+  const pantalla = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/cuentas/${cuentaId}?tab=reuniones`);
+  await page.waitForLoadState("networkidle");
+  const enCelular = page.getByTestId("reuniones").locator("li", { hasText: asunto });
+  const caja = (await enCelular.boundingBox())!;
+  // Se toca abajo, sobre el objetivo y lejos del asunto.
+  await enCelular.click({ position: { x: caja.width / 2, y: caja.height - 30 } });
+  await expect(page).toHaveURL(/\/acta$/);
+  await page.setViewportSize(pantalla);
   // Y ya no figura como reunida.
   await page.goto("/actividades");
   await expect(page.getByTestId("reunidos-ahora").getByText(new RegExp(cuenta, "i"))).toHaveCount(0);
