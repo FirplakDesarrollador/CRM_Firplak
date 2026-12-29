@@ -3789,8 +3789,9 @@ await check('pronóstico real por zona, canal, subgrupo o segmento, vendedor y p
     ['order', 8803, 0, '883', 'CN701-01', 'Constructora', 'VENDEDOR CORTE', hoy, 300, 'Sin POD', ''],
     ['order', 8804, 0, '884', 'CE702-01', 'Importador', 'OTRO DEL CORTE', hoy, 900, '', ''],
     // Dos líneas del mismo pedido de la cadena: una con tienda en la costa y otra sin tienda (queda en Bogotá).
-    ['order', 8805, 0, '885', 'CN750', 'Cadena central', 'OTRO DEL CORTE', hoy, 250, '', '', 'CN750-08'],
-    ['order', 8805, 1, '885', 'CN750', 'Cadena central', 'OTRO DEL CORTE', hoy, 150, '', '', ''],
+    // «Sin POD» para que no sume los días de despacho: con ellos, a fin de diciembre el pedido caía en el año siguiente.
+    ['order', 8805, 0, '885', 'CN750', 'Cadena central', 'OTRO DEL CORTE', hoy, 250, 'Sin POD', '', 'CN750-08'],
+    ['order', 8805, 1, '885', 'CN750', 'Cadena central', 'OTRO DEL CORTE', hoy, 150, 'Sin POD', '', ''],
   ];
   await as(agente, () => q(`select sap_agent_backlog_load($1, $2::jsonb, true)`, [l3, JSON.stringify(filas)]));
   assert.equal((await q(`select segment from sap_backlog where doc_num = '882'`))[0].segment, 'Vivienda VIS');
