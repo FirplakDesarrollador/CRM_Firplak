@@ -3004,7 +3004,6 @@ html:has(dialog.ventana-sap[open]), html:has(dialog.ventana-sap[open]) body { ov
 @media (prefers-reduced-motion: reduce) { .reunidos-punto, .reunion-flotante { animation: none; } }
 
 /* Acta, fase 2: pendientes de reuniones anteriores, PDF y carga del editor. */
-.acta-anteriores { border-left: 3px solid var(--warning-mark); }
 .acta-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; }
 .acta-cargando { min-height: 12rem; }
 @media (max-width: 640px) {
