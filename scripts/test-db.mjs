@@ -1667,6 +1667,104 @@ await check('rama de roles que comparte clientes (B2C) y aviso «existe, pero no
   await as(admin, () => q(`delete from accounts where id = $1`, [cuenta.id]));
   for (const fila of antes) await q(`update sharing_settings set access = $2 where object = $1`, [fila.object, fila.access]);
 });
+await check('promotor con rama limitada: ve de su ejecutivo solo los clientes de sus departamentos, por entrega y tiendas antes que facturación', async () => {
+  const antes = await q(`select object, access from sharing_settings where object in ('accounts', 'contacts', 'leads', 'opportunities', 'quotes', 'orders', 'activities')`);
+  await q(`update sharing_settings set access = 'private' where object in ('accounts', 'contacts', 'leads', 'opportunities', 'quotes', 'orders', 'activities')`);
+  const [eje] = await q(`insert into auth.users (email, raw_user_meta_data) values ('ejecutiva.costa@firplak.com', '{"full_name":"Elena Ejecutiva"}') returning id`);
+  const [pro] = await q(`insert into auth.users (email, raw_user_meta_data) values ('promotor.magdalena@firplak.com', '{"full_name":"Pablo Promotor"}') returning id`);
+  const [libre] = await q(`insert into auth.users (email, raw_user_meta_data) values ('promotor.todo@firplak.com', '{"full_name":"Lina Libre"}') returning id`);
+  await db.exec(`
+    insert into roles (name, parent_id, share_within, share_business) values ('Ejecutiva Costa prueba', (select id from roles where name = 'Dirección Comercial'), true, true);
+    insert into roles (name, parent_id, share_by_territory) values ('Promotores Costa prueba', (select id from roles where name = 'Ejecutiva Costa prueba'), true),
+      ('Promotores Costa sin límite prueba', (select id from roles where name = 'Ejecutiva Costa prueba'), false);
+    update profiles set role_id = (select id from roles where name = 'Ejecutiva Costa prueba'), permission_profile_id = (select permission_profile_id from profiles where id = '${rep.id}') where email = 'ejecutiva.costa@firplak.com';
+    update profiles set role_id = (select id from roles where name = 'Promotores Costa prueba'), permission_profile_id = (select permission_profile_id from profiles where id = '${rep.id}') where email = 'promotor.magdalena@firplak.com';
+    update profiles set role_id = (select id from roles where name = 'Promotores Costa sin límite prueba'), permission_profile_id = (select permission_profile_id from profiles where id = '${rep.id}') where email = 'promotor.todo@firplak.com';`);
+  const cuenta = async (name, extra) => (await as(eje, () => q(`insert into accounts (name, industry, market, ${Object.keys(extra).join(', ')})
+    values ($1, 'Canal Distribución', 'Nacional', ${Object.keys(extra).map((_, i) => `$${i + 2}`).join(', ')}) returning id`, [name, ...Object.values(extra)])))[0].id;
+  const magdalena = await cuenta('Ferretería Rodadero de Prueba', { billing_state: 'Magdalena', billing_city: 'Santa Marta' });
+  const cordoba = await cuenta('Depósito Sinú de Prueba', { billing_state: 'Córdoba', billing_city: 'Montería' });
+  // Oficina en Bogotá, entrega en Santa Marta: es de la costa.
+  const oficinaBogota = await cuenta('Cadena Caribe de Prueba', { billing_state: 'Bogotá D.C.', billing_city: 'Bogotá D.C.', shipping_state: 'Magdalena', shipping_city: 'Santa Marta' });
+  // Facturación en Magdalena pero se entrega en Córdoba: no es de Magdalena.
+  const entregaCordoba = await cuenta('Materiales Cereté de Prueba', { billing_state: 'Magdalena', billing_city: 'Santa Marta', shipping_state: 'Córdoba', shipping_city: 'Montería' });
+  // Oficina en Bogotá sin entrega: nadie de la costa la ve hasta que tenga tienda.
+  const soloBogota = await cuenta('Comercializadora Andina de Prueba', { billing_state: 'Bogotá D.C.', billing_city: 'Bogotá D.C.' });
+  const ve = (quien, tabla, id) => as(quien, async () => (await q(`select count(*)::int n from ${tabla} where id = $1`, [id]))[0].n);
+  const todas = [magdalena, cordoba, oficinaBogota, entregaCordoba, soloBogota];
+  const visibles = async (quien) => { const out = []; for (const id of todas) out.push(await ve(quien, 'accounts', id)); return out; };
+
+  // Sin departamentos asignados, el promotor limitado no recibe nada de la rama; el promotor sin límite, todo.
+  assert.deepEqual(await visibles(pro), [0, 0, 0, 0, 0]);
+  assert.deepEqual(await visibles(libre), [1, 1, 1, 1, 1]);
+  await q(`insert into territories (user_id, channels, market, zone, departments) values ($1, '{"Canal Distribución"}', 'Nacional', 'Costa Atlántica', '{"Magdalena"}')`, [pro.id]);
+  assert.deepEqual(await visibles(pro), [1, 0, 1, 0, 0]);
+  // La política y la regla registro por registro dicen lo mismo.
+  for (const id of todas) {
+    const [r] = await as(pro, () => q(`select can_read_team_record('accounts', (select owner_id from accounts where id = $1), $1) ok`, [id]));
+    assert.equal(r.ok, (await ve(pro, 'accounts', id)) === 1);
+  }
+  // Una tienda en Santa Marta pone la cuenta de Bogotá en su territorio; inactiva, la quita. El departamento sale de la ciudad.
+  const [tienda] = await as(eje, () => q(`insert into account_delivery_points (account_id, name, address, city) values ($1, 'Tienda Rodadero', 'CL 1 2 3', 'santa marta') returning id, department`, [soloBogota]));
+  assert.equal(tienda.department, 'Magdalena');
+  assert.equal(await ve(pro, 'accounts', soloBogota), 1);
+  await as(eje, () => q(`update account_delivery_points set is_active = false where id = $1`, [tienda.id]));
+  assert.equal(await ve(pro, 'accounts', soloBogota), 0);
+  // Con una tienda en otra parte, la facturación en Magdalena ya no cuenta.
+  const [otra] = await as(eje, () => q(`insert into account_delivery_points (account_id, name, address, city, department) values ($1, 'Sala Montería', 'CL 1 2 3', 'Montería', 'cordoba') returning id, department`, [magdalena]));
+  assert.equal(otra.department, 'Córdoba');
+  assert.equal(await ve(pro, 'accounts', magdalena), 0);
+  await as(eje, () => q(`delete from account_delivery_points where id = $1`, [otra.id]));
+  assert.equal(await ve(pro, 'accounts', magdalena), 1);
+  await assert.rejects(as(eje, () => q(`insert into account_delivery_points (account_id, name, address, city, department) values ($1, 'Sala X', 'CL 1 2 3', 'Montería', 'Narnia')`, [magdalena])), /no es un departamento/);
+
+  // Contactos, oportunidades y actividades siguen al cliente; los prospectos, a su departamento.
+  const contacto = async (acc, n) => (await as(eje, () => q(`insert into contacts (first_name, last_name, account_id) values ($2, 'De Prueba', $1) returning id`, [acc, n])))[0].id;
+  const negocio = async (acc, n) => (await as(eje, () => q(`insert into opportunities (name, account_id, amount, close_date, stage_id)
+    select $2, $1, 1000, current_date + 10, s.id from pipeline_stages s join pipelines p on p.id = s.pipeline_id
+    where s.category = 'open' order by p.is_default desc, s.sort_order limit 1 returning id`, [acc, n])))[0].id;
+  const cM = await contacto(magdalena, 'Marta'), cC = await contacto(cordoba, 'Cora');
+  const oM = await negocio(magdalena, 'Negocio Rodadero de Prueba'), oC = await negocio(cordoba, 'Negocio Sinú de Prueba');
+  const [aM] = await as(eje, () => q(`insert into activities (activity_type, subject, account_id) values ('task', 'Llamar a Rodadero', $1) returning id`, [magdalena]));
+  const [aC] = await as(eje, () => q(`insert into activities (activity_type, subject, account_id) values ('task', 'Llamar a Sinú', $1) returning id`, [cordoba]));
+  const [lM] = await as(eje, () => q(`insert into leads (first_name, last_name, company, state, city) values ('Luis', 'Prospecto', 'Prospecto Ciénaga de Prueba', 'Magdalena', 'Ciénaga') returning id`));
+  const [lC] = await as(eje, () => q(`insert into leads (first_name, last_name, company, state, city) values ('Lola', 'Prospecto', 'Prospecto Lorica de Prueba', 'Córdoba', 'Lorica') returning id`));
+  assert.deepEqual([await ve(pro, 'contacts', cM), await ve(pro, 'contacts', cC)], [1, 0]);
+  assert.deepEqual([await ve(pro, 'opportunities', oM), await ve(pro, 'opportunities', oC)], [1, 0]);
+  assert.deepEqual([await ve(pro, 'activities', aM.id), await ve(pro, 'activities', aC.id)], [1, 0]);
+  assert.deepEqual([await ve(pro, 'leads', lM.id), await ve(pro, 'leads', lC.id)], [1, 0]);
+  assert.deepEqual([await ve(libre, 'contacts', cC), await ve(libre, 'opportunities', oC), await ve(libre, 'leads', lC.id)], [1, 1, 1]);
+  // Solo lectura, como toda la rama.
+  assert.equal((await as(pro, () => q(`update accounts set phone = '300' where id = $1 returning id`, [magdalena]))).length, 0);
+  assert.equal((await as(pro, () => q(`update opportunities set amount = 1 where id = $1 returning id`, [oM]))).length, 0);
+  // La ejecutiva sigue viendo lo de sus promotores, y lo propio del promotor no cambia.
+  const [propia] = await as(pro, () => q(`insert into activities (activity_type, subject) values ('task', 'Tarea del promotor limitado') returning id`));
+  assert.equal(await ve(pro, 'activities', propia.id), 1);
+  assert.equal(await ve(eje, 'activities', propia.id), 1);
+  // Las ventas de SAP de la ejecutiva no se le muestran al promotor limitado; al que no tiene límite, sí.
+  await q(`insert into sap_sellers (seller, user_id) values ('EJECUTIVA COSTA', $1)`, [eje.id]);
+  await q(`insert into sap_sales (sale_date, invoice, sale_type, zone, territory, channel, seller, card_code, customer_name, amount)
+           values ('2031-06-10', 'LIM1', 'Nacional', 'COSTA', 'Costa', 'Canal Distribución', 'EJECUTIVA COSTA', 'CN881-01', 'Depósito Sinú', 9000)`);
+  const ventas = async (quien) => Number((await as(quien, () => q(`select sap_sales_dashboard('2031-06-01', '2031-06-30') r`)))[0].r.total);
+  assert.deepEqual([await ventas(eje), await ventas(libre), await ventas(pro)], [9000, 9000, 0]);
+  // Quitar la marca del rol devuelve la rama completa.
+  await q(`update roles set share_by_territory = false where name = 'Promotores Costa prueba'`);
+  assert.deepEqual(await visibles(pro), [1, 1, 1, 1, 1]);
+  await q(`update roles set share_by_territory = true where name = 'Promotores Costa prueba'`);
+
+  const [p] = await q(`select has_function_privilege('authenticated', 'public.my_share_departments()', 'execute') a,
+    has_function_privilege('authenticated', 'public.branch_owner_ids(text)', 'execute') b,
+    has_function_privilege('authenticated', 'public.branch_limited_reads(text, uuid, uuid)', 'execute') c,
+    has_function_privilege('anon', 'public.branch_limited_account_ids(text)', 'execute') d,
+    has_function_privilege('anon', 'public.branch_limited_owner_ids(text)', 'execute') e,
+    has_function_privilege('anon', 'public.branch_limited_lead_ids()', 'execute') f`);
+  assert.deepEqual(p, { a: false, b: false, c: false, d: false, e: false, f: false });
+
+  await db.exec(`delete from sap_sales where invoice = 'LIM1'; delete from sap_sellers where seller = 'EJECUTIVA COSTA'; delete from sap_sales_cache where true;`);
+  await as(admin, () => q(`delete from accounts where id = any($1)`, [todas]));
+  await as(admin, () => q(`delete from leads where id = any($1)`, [[lM.id, lC.id]]));
+  for (const fila of antes) await q(`update sharing_settings set access = $2 where object = $1`, [fila.object, fila.access]);
+});
 await check('zonas: salen del departamento y la ciudad, con sus excepciones; en el exterior no hay zona', async () => {
   const zona = async (dep, ciudad) => (await q(`select public.zone_for_place($1, $2) z`, [dep, ciudad]))[0].z;
   assert.equal(await zona('Antioquia', 'Medellín'), 'Antioquia');

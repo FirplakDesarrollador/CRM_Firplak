@@ -12,7 +12,7 @@ import { Tr } from "@/components/ui/Tr";
 import { Opt } from "@/components/ui/Opt";
 export const metadata: Metadata = { title: "Jerarquía de roles" };
 
-type Role = { id: string; name: string; description: string | null; parent_id: string | null; sort_order: number; share_within: boolean; share_business: boolean };
+type Role = { id: string; name: string; description: string | null; parent_id: string | null; sort_order: number; share_within: boolean; share_business: boolean; share_by_territory: boolean };
 
 function flatten(roles: Role[], parent: string | null = null, depth = 0): (Role & { depth: number })[] {
   return roles
@@ -26,7 +26,7 @@ export default async function RolesPage() {
   if (!canSystem(me.access, "manage_users")) redirect("/configuracion");
   const supabase = await createClient();
   const [{ data }, { data: members }] = await Promise.all([
-    supabase.from("roles").select("id, name, description, parent_id, sort_order, share_within, share_business"),
+    supabase.from("roles").select("id, name, description, parent_id, sort_order, share_within, share_business, share_by_territory"),
     supabase.from("profiles").select("role_id"),
   ]);
   const roles = (data ?? []) as Role[];
@@ -41,7 +41,8 @@ export default async function RolesPage() {
         <p className="max-w-[80ch] text-sm text-muted">
           <Tr>Un usuario ve y edita los registros de los usuarios cuyos roles dependen del suyo.</Tr>{" "}
           <Tr>Con «Comparten clientes», quienes tienen ese rol o uno que depende de él ven entre sí los clientes, contactos y prospectos, sin poder modificarlos.</Tr>{" "}
-          <Tr>Con «y negocios» ven además las oportunidades, cotizaciones, pedidos y actividades: es lo que necesita un promotor para apoyar a su ejecutivo.</Tr>
+          <Tr>Con «y negocios» ven además las oportunidades, cotizaciones, pedidos y actividades: es lo que necesita un promotor para apoyar a su ejecutivo.</Tr>{" "}
+          <Tr>Con «Solo su territorio», quienes tienen ese rol reciben de su rama solo los clientes de los departamentos de sus territorios: cuenta dónde se entrega o dónde están las tiendas del cliente, y la facturación solo si no hay nada de eso.</Tr>
         </p>
       </div>
       <section className="card">
@@ -79,6 +80,9 @@ export default async function RolesPage() {
                 </label>
                 <label className="flex items-center gap-1.5 self-center text-xs font-medium">
                   <input type="checkbox" name="share_business" defaultChecked={r.share_business} className="accent-[var(--brand)]" /> <Tr>y negocios</Tr>
+                </label>
+                <label className="flex items-center gap-1.5 self-center text-xs font-medium" title="De lo que comparte su rama, estas personas ven solo los clientes de los departamentos de sus territorios.">
+                  <input type="checkbox" name="share_by_territory" defaultChecked={r.share_by_territory} className="accent-[var(--brand)]" data-testid="rol-solo-territorio" /> <Tr>Solo su territorio</Tr>
                 </label>
                 <span className="badge self-center">{count(r.id)} usuario(s)</span>
                 <SubmitButton className="btn btn-sm" pendingText="…"><Tr>Guardar</Tr></SubmitButton>

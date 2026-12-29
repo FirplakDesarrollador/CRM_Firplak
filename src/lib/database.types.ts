@@ -21,6 +21,7 @@ export type Database = {
           contact_id: string | null
           created_at: string
           created_by: string | null
+          department: string | null
           id: string
           is_active: boolean
           is_default: boolean
@@ -36,6 +37,7 @@ export type Database = {
           contact_id?: string | null
           created_at?: string
           created_by?: string | null
+          department?: string | null
           id?: string
           is_active?: boolean
           is_default?: boolean
@@ -51,6 +53,7 @@ export type Database = {
           contact_id?: string | null
           created_at?: string
           created_by?: string | null
+          department?: string | null
           id?: string
           is_active?: boolean
           is_default?: boolean
@@ -4703,6 +4706,7 @@ export type Database = {
           name: string
           parent_id: string | null
           share_business: boolean
+          share_by_territory: boolean
           share_within: boolean
           sort_order: number
           updated_at: string
@@ -4714,6 +4718,7 @@ export type Database = {
           name: string
           parent_id?: string | null
           share_business?: boolean
+          share_by_territory?: boolean
           share_within?: boolean
           sort_order?: number
           updated_at?: string
@@ -4725,6 +4730,7 @@ export type Database = {
           name?: string
           parent_id?: string | null
           share_business?: boolean
+          share_by_territory?: boolean
           share_within?: boolean
           sort_order?: number
           updated_at?: string
@@ -5495,6 +5501,36 @@ export type Database = {
           p_cutoff_day: number
         }
         Returns: string
+      }
+      branch_limited_account_ids: {
+        Args: {
+          p_object: string
+        }
+        Returns: string[]
+      }
+      branch_limited_lead_ids: {
+        Args: never
+        Returns: string[]
+      }
+      branch_limited_owner_ids: {
+        Args: {
+          p_object: string
+        }
+        Returns: string[]
+      }
+      branch_limited_reads: {
+        Args: {
+          p_object: string
+          p_owner: string
+          p_id: string
+        }
+        Returns: boolean
+      }
+      branch_owner_ids: {
+        Args: {
+          p_object: string
+        }
+        Returns: string[]
       }
       business_days: {
         Args: {
@@ -6402,6 +6438,10 @@ export type Database = {
           market: string
           channel: string
         }[]
+      }
+      my_share_departments: {
+        Args: never
+        Returns: string[]
       }
       normalize_address: {
         Args: {

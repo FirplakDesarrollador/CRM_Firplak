@@ -5,14 +5,15 @@ import { ActionForm, ConfirmSubmit } from "@/components/ui/ActionForm";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Tr } from "@/components/ui/Tr";
 import { createClient } from "@/lib/supabase/server";
+import { getGeo } from "@/lib/records/data";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { addDeliveryPoint, removeDeliveryPoint, updateDeliveryPoint } from "@/lib/delivery-points/actions";
 import type { T } from "@/lib/i18n";
 
-type Point = { id: string; name: string; address: string; city: string; contact_id: string | null; sap_code: string | null; is_default: boolean; point_type: string };
+type Point = { id: string; name: string; address: string; city: string; department: string | null; contact_id: string | null; sap_code: string | null; is_default: boolean; point_type: string };
 type Contact = { id: string; full_name: string | null };
 
-function Fields({ idPrefix, point, contacts, t }: { idPrefix: string; point?: Point; contacts: Contact[]; t: T }) {
+function Fields({ idPrefix, point, contacts, departments, t }: { idPrefix: string; point?: Point; contacts: Contact[]; departments: string[]; t: T }) {
   return (
     <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       <div>
@@ -32,6 +33,13 @@ function Fields({ idPrefix, point, contacts, t }: { idPrefix: string; point?: Po
       <div>
         <label className="label" htmlFor={`${idPrefix}-city`}>{t("Ciudad")}</label>
         <input id={`${idPrefix}-city`} name="city" className="input" required maxLength={120} defaultValue={point?.city ?? ""} />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${idPrefix}-department`}>{t("Departamento")}</label>
+        <select id={`${idPrefix}-department`} name="department" className="select" defaultValue={point?.department ?? ""} data-testid="punto-departamento">
+          <option value="">{t("— Según la ciudad —")}</option>
+          {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
       </div>
       <div>
         <label className="label" htmlFor={`${idPrefix}-contact`}>{t("Contacto que recibe")}</label>
@@ -57,9 +65,10 @@ function Fields({ idPrefix, point, contacts, t }: { idPrefix: string; point?: Po
  * visita a cada uno.
  */
 export async function DeliveryPointsCard({ accountId, canEdit }: { accountId: string; canEdit: boolean }) {
-  const [supabase, t, locale] = await Promise.all([createClient(), getT(), getLocale()]);
+  const [supabase, t, locale, geo] = await Promise.all([createClient(), getT(), getLocale(), getGeo()]);
+  const departments = Object.keys(geo.departments);
   const [{ data: points }, { data: contacts }, { data: visited }] = await Promise.all([
-    supabase.from("account_delivery_points").select("id, name, address, city, contact_id, sap_code, is_default, point_type")
+    supabase.from("account_delivery_points").select("id, name, address, city, department, contact_id, sap_code, is_default, point_type")
       .eq("account_id", accountId).eq("is_active", true).order("is_default", { ascending: false }).order("name"),
     supabase.from("contacts").select("id, full_name").eq("account_id", accountId).order("full_name"),
     supabase.rpc("account_point_visits", { p_account: accountId }),
@@ -83,14 +92,14 @@ export async function DeliveryPointsCard({ accountId, canEdit }: { accountId: st
             <div className={canEdit ? "basis-full" : "min-w-40 flex-1"}>
               <p className="font-medium">{p.name} <span className="badge ml-1">{t(p.point_type)}</span> {p.is_default && <span className="badge badge-brand ml-1">{t("Predeterminado")}</span>}</p>
               <p className="text-xs text-muted">
-                {p.address}, {p.city}{contactName(p.contact_id) ? ` · ${t("Recibe")}: ${contactName(p.contact_id)}` : ""}{p.sap_code ? ` · SAP ${p.sap_code}` : ""}
+                {p.address}, {p.city}{p.department && p.department !== p.city ? `, ${p.department}` : ""}{contactName(p.contact_id) ? ` · ${t("Recibe")}: ${contactName(p.contact_id)}` : ""}{p.sap_code ? ` · SAP ${p.sap_code}` : ""}
               </p>
               <p className="text-xs text-muted" data-testid="punto-visitas">{visitLine(p.id)}</p>
             </div>
             {canEdit && (
               <>
                 <ActionForm action={updateDeliveryPoint.bind(null, accountId, p.id)} className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
-                  <Fields idPrefix={`dp-${p.id}`} point={p} contacts={people} t={t} />
+                  <Fields idPrefix={`dp-${p.id}`} point={p} contacts={people} departments={departments} t={t} />
                   <SubmitButton className="btn btn-sm mb-1" pendingText="…"><Tr>Guardar</Tr></SubmitButton>
                 </ActionForm>
                 <ActionForm action={removeDeliveryPoint.bind(null, accountId, p.id)} className="mb-1 flex flex-col items-end">
@@ -112,7 +121,7 @@ export async function DeliveryPointsCard({ accountId, canEdit }: { accountId: st
         <details className="border-t border-line bg-surface-2 px-4 py-3" open={list.length === 0}>
           <summary className="btn btn-sm w-fit cursor-pointer list-none"><Plus size={14} /> <Tr>Agregar punto de entrega</Tr></summary>
           <ActionForm action={addDeliveryPoint.bind(null, accountId)} resetOnSuccess className="mt-3 flex flex-wrap items-end gap-2">
-            <Fields idPrefix="dp-new" contacts={people} t={t} />
+            <Fields idPrefix="dp-new" contacts={people} departments={departments} t={t} />
             <SubmitButton className="btn btn-sm btn-primary mb-1" pendingText="Agregando…"><Tr>Agregar</Tr></SubmitButton>
           </ActionForm>
         </details>

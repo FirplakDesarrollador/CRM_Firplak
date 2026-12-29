@@ -89,7 +89,7 @@ export async function saveRole(id: string | null, _prev: FormState, fd: FormData
   if (id && parent === id) return { message: "Un rol no puede depender de sí mismo." };
   // Compartir negocios incluye compartir clientes: sin ver el cliente no se entiende su oportunidad.
   const shareBusiness = fd.get("share_business") === "on";
-  const payload = { name, parent_id: parent, description: nullable(fd, "description"), share_within: shareBusiness || fd.get("share_within") === "on", share_business: shareBusiness };
+  const payload = { name, parent_id: parent, description: nullable(fd, "description"), share_within: shareBusiness || fd.get("share_within") === "on", share_business: shareBusiness, share_by_territory: fd.get("share_by_territory") === "on" };
   const { error } = id
     ? await supabase.from("roles").update(payload).eq("id", id)
     : await supabase.from("roles").insert(payload);

@@ -9,6 +9,7 @@ const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const isUuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
 
 function friendly(message: string) {
+  if (message.includes("no es un departamento")) return message;
   if (message.includes("row-level security") || message.includes("42501")) return "No tienes permiso para cambiar los puntos de entrega de esta cuenta.";
   return message;
 }
@@ -25,7 +26,7 @@ function read(fd: FormData) {
   if (!POINT_TYPES.includes(type)) return { error: "Tipo de punto no válido" } as const;
   return {
     values: {
-      name: name.slice(0, 120), address: address.slice(0, 240), city: city.slice(0, 120), contact_id: contact || null,
+      name: name.slice(0, 120), address: address.slice(0, 240), city: city.slice(0, 120), department: str(fd, "department").slice(0, 80) || null, contact_id: contact || null,
       point_type: type, sap_code: str(fd, "sap_code").slice(0, 40) || null, is_default: fd.get("is_default") === "on",
     },
   } as const;
