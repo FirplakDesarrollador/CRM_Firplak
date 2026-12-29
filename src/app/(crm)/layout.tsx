@@ -16,6 +16,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getDataLabels, getLocale } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n";
 import { I18nProvider } from "@/lib/i18n/client";
+import { MeetingBubble } from "@/components/meetings/MeetingBubble";
+import { getMyMeetingsToday } from "@/components/meetings/data";
 
 import { Tr } from "@/components/ui/Tr";
 export default async function CrmLayout({ children }: { children: React.ReactNode }) {
@@ -24,9 +26,10 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const supabase = await createClient();
   const [locale, dataLabels] = await Promise.all([getLocale(), getDataLabels()]);
   const t = makeT(locale, dataLabels);
-  const [{ data: notifications }, { count: unread }] = await Promise.all([
+  const [{ data: notifications }, { count: unread }, myMeetings] = await Promise.all([
     supabase.from("notifications").select("id, title, body, link, is_read, created_at").order("created_at", { ascending: false }).limit(15),
     supabase.from("notifications").select("id", { count: "exact", head: true }).eq("is_read", false),
+    getMyMeetingsToday(user.id),
   ]);
 
   const pushKey = vapidPublicKey();
@@ -44,6 +47,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
           <Alert tone="warning"><Tr>Tu usuario está desactivado. Pide al administrador que lo active para ver la información.</Tr></Alert>
         </div>
       )}
+      <MeetingBubble meetings={myMeetings} />
       <main id="contenido" tabIndex={-1} className="mx-auto max-w-[1600px] outline-none px-4 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] pt-5 sm:px-6 md:pb-5">{children}</main>
       <MobileTabBar items={navItems(user.access, t)} />
       {pushKey && <PushSync publicKey={pushKey} userId={user.id} />}

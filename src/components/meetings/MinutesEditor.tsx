@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CloudOff, Flag, Trash2 } from "lucide-react";
+import { Check, CloudOff, Flag, Trash2, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { useT } from "@/lib/i18n/client";
+import { SearchPick } from "./SearchPick";
 import { finishMeeting, saveMinutesDraft, type MinutesDraft } from "@/lib/records/meeting-actions";
 
 // Acta de reunión: el asesor escribe mientras conversa. Se guarda sola a los pocos segundos de dejar de escribir;
@@ -102,15 +103,21 @@ export function MinutesEditor({ activityId, initial, contacts, opportunities, us
       {contacts.length > 0 && (
         <section className="card acta-bloque">
           <h2 className="acta-titulo">{t("Quiénes estuvieron")}</h2>
-          <div className="acta-asistentes">
-            {contacts.map((c) => (
-              <label key={c.id} className="casilla-toque acta-asistente">
-                <input type="checkbox" checked={attendees.includes(c.id)}
-                  onChange={(e) => { touch(); setAttendees((prev) => (e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id))); }} />
-                <span className="min-w-0 truncate">{c.name}{c.title ? <span className="text-muted"> · {c.title}</span> : null}</span>
-              </label>
-            ))}
-          </div>
+          {/* Con muchos contactos una lista de casillas no termina nunca: se buscan y quedan como fichas. */}
+          {attendees.length > 0 && (
+            <ul className="acta-fichas" data-testid="acta-asistentes">
+              {contacts.filter((c) => attendees.includes(c.id)).map((c) => (
+                <li key={c.id} className="acta-ficha">
+                  <span className="min-w-0 truncate">{c.name}{c.title ? <span className="text-muted"> · {c.title}</span> : null}</span>
+                  <button type="button" aria-label={`${t("Quitar")} ${c.name}`} onClick={() => { touch(); setAttendees((prev) => prev.filter((id) => id !== c.id)); }}><X size={14} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <SearchPick label={t("Agregar asistente")} placeholder="Buscar contacto por nombre o cargo" emptyText={attendees.length === contacts.length ? "Ya están todos los contactos de la cuenta" : "Sin resultados"}
+            testId="acta-buscar-asistente"
+            options={contacts.filter((c) => !attendees.includes(c.id)).map((c) => ({ id: c.id, label: c.name, sub: c.title }))}
+            onPick={(o) => { touch(); setAttendees((prev) => [...prev, o.id]); }} />
         </section>
       )}
 
@@ -136,10 +143,10 @@ export function MinutesEditor({ activityId, initial, contacts, opportunities, us
                       {users.filter((u) => u.id !== me).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                     </select>
                     {opportunities.length > 0 && (
-                      <select className="select" aria-label={t("Obra")} value={row.opportunity_id ?? ""} onChange={(e) => setRow(i, { opportunity_id: e.target.value || null })}>
-                        <option value="">{t("Toda la cuenta")}</option>
-                        {opportunities.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                      </select>
+                      <SearchPick label={t("Obra")} placeholder="Buscar obra" testId="acta-obra"
+                        value={row.opportunity_id ? { id: row.opportunity_id, label: opportunities.find((o) => o.id === row.opportunity_id)?.name ?? "" } : { id: "", label: t("Toda la cuenta") }}
+                        options={[{ id: "", label: t("Toda la cuenta") }, ...opportunities.map((o) => ({ id: o.id, label: o.name }))]}
+                        onPick={(o) => setRow(i, { opportunity_id: o.id || null })} />
                     )}
                     <button type="button" className="btn btn-ghost acta-quitar" aria-label={t("Quitar compromiso")} onClick={() => removeRow(i)}><Trash2 size={16} /></button>
                   </div>

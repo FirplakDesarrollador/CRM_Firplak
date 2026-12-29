@@ -2131,4 +2131,12 @@ export const UI_EN: Record<string, string> = {
   "desde las": "since",
   "Salió de una reunión:": "Came out of a meeting:",
   "Esta reunión está en curso: el acta se podrá leer cuando termine.": "This meeting is in progress: the minutes can be read once it ends.",
+  "Sin resultados": "No results",
+  "Agregar asistente": "Add attendee",
+  "Buscar contacto por nombre o cargo": "Search contact by name or title",
+  "Buscar obra": "Search project",
+  "Ya están todos los contactos de la cuenta": "All the account's contacts are already added",
+  "Reunión en curso": "Meeting in progress",
+  "Es hora de tu reunión": "It's time for your meeting",
+  "Ocultar": "Hide",
 };

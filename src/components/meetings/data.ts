@@ -1,5 +1,6 @@
 import "server-only";
 import { untypedClient } from "@/lib/records/data";
+import { todayISO } from "@/lib/format";
 
 // Lectura de actas de reunión. Las tablas son nuevas y se leen con el cliente sin tipos; la política de lectura
 // es la de la reunión (quien ve la actividad ve su acta).
@@ -77,4 +78,18 @@ export async function getMeetingsInProgress() {
     id: string; subject: string; started_at: string; location: string | null; owner_id: string | null;
     owner: { id: string; full_name: string } | null; account: { id: string; name: string } | null; opportunity: { id: string; name: string } | null;
   }[];
+}
+
+/** Mis reuniones pendientes de hoy (hora de Colombia) y la que tenga en curso: las usa el botón flotante «Iniciar reunión». */
+export async function getMyMeetingsToday(userId: string) {
+  const db = await untypedClient();
+  const today = todayISO();
+  const since = new Date(Date.now() - 12 * 3600_000).toISOString();
+  const { data } = await db.from("activities")
+    .select("id, subject, start_at, started_at, account:accounts!activities_account_id_fkey(name)")
+    .eq("owner_id", userId).eq("activity_type", "meeting").eq("status", "pending")
+    .or(`and(start_at.gte.${today}T00:00:00-05:00,start_at.lte.${today}T23:59:59-05:00),started_at.gte.${since}`)
+    .order("start_at", { nullsFirst: true }).limit(20);
+  return ((data ?? []) as unknown as { id: string; subject: string; start_at: string | null; started_at: string | null; account: { name: string } | null }[])
+    .map((m) => ({ id: m.id, subject: m.subject, start_at: m.start_at, started_at: m.started_at, account: m.account?.name ?? null }));
 }
