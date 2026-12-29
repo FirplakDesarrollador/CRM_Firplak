@@ -11,7 +11,7 @@ import {
   type ObjectDef,
   type ObjectKey,
 } from "@/lib/objects";
-import { applyFilter, applySearch, similarIds, type ListParams } from "./filters";
+import { applyFilter, applySearch, rankedIds, RANKED_MAX, similarIds, type ListParams } from "./filters";
 import type { PicklistDependency, PicklistRow } from "@/lib/objects/picklist-config";
 import { translateObjectDef } from "@/lib/i18n";
 import { getDataLabels, getLocale } from "@/lib/i18n/server";
@@ -194,7 +194,8 @@ export async function listRecords(def: ObjectDef, params: ListParams, userId: st
   // Nombres parecidos a lo buscado (errores de escritura): se consultan una vez y se suman a la coincidencia exacta.
   const similar = params.q ? await similarIds(db, def, params.q) : [];
 
-  const build = () => {
+  // `search`: «all» es la búsqueda de siempre; «only» deja solo esos registros; «except» es la de siempre sin ellos.
+  const build = (search: { mode: "all" } | { mode: "only" | "except"; ids: string[] } = { mode: "all" }) => {
     // Productos «solo con precio»: los que tienen precio vigente en la lista elegida.
     const priced = def.key === "products" && opts.pricedIn ? opts.pricedIn : null;
     let query = db.from(def.table).select(priced ? `${def.select}, price_book_entries!inner(price_book_id)` : def.select, { count: "exact" });
@@ -211,9 +212,32 @@ export async function listRecords(def: ObjectDef, params: ListParams, userId: st
       }
     }
     for (const filter of params.filters) query = applyFilter(query, def, filter, userId);
-    if (params.q) query = applySearch(query, def, params.q, similar);
+    if (search.mode === "only") query = query.in("id", search.ids);
+    else if (params.q) query = applySearch(query, def, params.q, similar);
+    if (search.mode === "except") query = query.not("id", "in", `(${search.ids.join(",")})`);
     return query.order(sortColumn, { ascending: params.sort.dir === "asc", nullsFirst: false }).order("id");
   };
+
+  // Con búsqueda y sin un orden elegido, primero va lo más parecido a lo buscado. Los más cercanos (hasta
+  // RANKED_MAX) se ordenan aquí; si hay más coincidencias que esas, siguen después en el orden de la lista.
+  if (!opts.all && params.byRelevance) {
+    const ranked = await rankedIds(db, def, params.q);
+    if (ranked.length) {
+      const from = (params.page - 1) * params.pageSize;
+      const { data: top, error: topError } = await build({ mode: "only", ids: ranked }).limit(RANKED_MAX);
+      if (!topError) {
+        const position = new Map(ranked.map((id, i) => [id, i]));
+        const first = ((top ?? []) as unknown as Row[]).sort((a, b) => (position.get(String(a.id)) ?? 0) - (position.get(String(b.id)) ?? 0));
+        const page = first.slice(from, from + params.pageSize);
+        if (ranked.length < RANKED_MAX) return { rows: page, count: first.length, error: null };
+        const missing = params.pageSize - page.length;
+        const restFrom = Math.max(0, from - first.length);
+        const rest = build({ mode: "except", ids: ranked });
+        const { data: more, count: restCount, error } = missing > 0 ? await rest.range(restFrom, restFrom + missing - 1) : await rest.range(0, 0);
+        return { rows: [...page, ...(missing > 0 ? ((more ?? []) as unknown as Row[]) : [])], count: first.length + (restCount ?? 0), error: error?.message ?? null };
+      }
+    }
+  }
 
   if (!opts.all) {
     const from = (params.page - 1) * params.pageSize;

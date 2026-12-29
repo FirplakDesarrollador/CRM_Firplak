@@ -4940,6 +4940,52 @@ await check('búsqueda aproximada: encuentra nombres con errores de escritura o 
   await q(`delete from accounts where name = 'Decoración Bogotá'`);
 });
 
+await check('búsqueda por cercanía: primero lo exacto, luego lo que empieza, lo que contiene y lo parecido; todos los objetos y la RLS', async () => {
+  const buscar = (who, object, term) => as(who, () => q(`select r.id, r.rank from search_ranked($1, $2) r`, [object, term]));
+  const nombres = ['Zentra', 'Zentra Hogar', 'Grupo Zentra', 'Altozentra', 'Hogar Grupo Norte Zentral', 'Zenttra Diseño', 'Otra cosa'];
+  const cuentas = {};
+  for (const [i, name] of nombres.entries()) {
+    [cuentas[name]] = await q(`insert into accounts (name, tax_id, created_at) values ($1, $2, now() - make_interval(mins => $3)) returning id`,
+      [name, name === 'Otra cosa' ? '900zentra1' : null, i]);
+  }
+  const orden = async (term) => {
+    const filas = await buscar(admin, 'accounts', term);
+    const porId = Object.fromEntries(Object.entries(cuentas).map(([n, c]) => [c.id, n]));
+    return filas.filter((f) => porId[f.id]).map((f) => [porId[f.id], f.rank]);
+  };
+  // Exacto, empieza, palabra que empieza, contiene, otro dato, parecido. En «empieza», el nombre más corto va antes.
+  assert.deepEqual(await orden('zentra'), [['Zentra', 0], ['Zentra Hogar', 1], ['Grupo Zentra', 3], ['Hogar Grupo Norte Zentral', 3], ['Altozentra', 4], ['Otra cosa', 6], ['Zenttra Diseño', 7]]);
+  // Un código o NIT exacto va de primero aunque el nombre no se parezca; por su comienzo, después de los nombres.
+  assert.deepEqual((await orden('900ZENTRA1'))[0], ['Otra cosa', 0]);
+  assert.deepEqual((await orden('900zen'))[0], ['Otra cosa', 2]);
+  // Varias palabras en otro orden; tildes y mayúsculas no cuentan; los comodines son texto.
+  assert.deepEqual(await orden('zentral   hogar'), [['Hogar Grupo Norte Zentral', 5], ['Zentra Hogar', 7]]);
+  assert.deepEqual((await orden('DISEÑO')).map((f) => f[0]), ['Zenttra Diseño']);
+  assert.deepEqual((await orden('diseno')).map((f) => f[0]), ['Zenttra Diseño']);
+  assert.equal((await orden('%')).length, 0);
+  assert.equal((await orden('zen_ra')).length, 0);
+  // Con menos de cuatro letras no hay parecidos, pero sí coincidencias.
+  assert.deepEqual((await orden('zen')).map((f) => f[0]).includes('Zentra'), true);
+  assert.equal((await buscar(admin, 'accounts', '  ')).length, 0);
+  assert.equal((await buscar(admin, 'profiles', 'zentra')).length, 0);
+  // Todos los objetos de lista responden (las columnas existen).
+  for (const o of ['accounts', 'contacts', 'opportunities', 'quotes', 'orders', 'leads', 'products', 'cases', 'campaigns', 'activities']) {
+    assert.ok(Array.isArray(await buscar(admin, o, 'zentra')));
+  }
+  // RLS: el asesor no encuentra una oportunidad ajena.
+  const [st] = await q(`select s.id from pipeline_stages s join pipelines p on p.id = s.pipeline_id where p.is_default and s.name = 'Calificación'`);
+  const [ajena] = await as(admin, () => q(`insert into opportunities (name, account_id, stage_id, amount)
+    select 'Proyecto Zentra del administrador', id, $1, 1 from accounts where owner_id <> $2 limit 1 returning id`, [st.id, rep.id]));
+  assert.ok((await buscar(admin, 'opportunities', 'zentra')).some((f) => f.id === ajena.id));
+  assert.ok(!(await buscar(rep, 'opportunities', 'zentra')).some((f) => f.id === ajena.id));
+  assert.equal((await q(`select has_function_privilege('anon', 'public.search_ranked(text, text, int)', 'execute') p`))[0].p, false);
+  // El buscador general sigue el mismo orden dentro de cada tipo de registro.
+  const general = await as(admin, () => q(`select title from global_search('zentra') where object = 'accounts'`));
+  assert.deepEqual(general.map((f) => f.title).slice(0, 3), ['Zentra', 'Zentra Hogar', 'Grupo Zentra']);
+  await q(`delete from opportunities where id = $1`, [ajena.id]);
+  await q(`delete from accounts where id = any($1)`, [Object.values(cuentas).map((c) => c.id)]);
+});
+
 await check('pedido directo: en Constructores y en el exterior crea su oportunidad, que sigue su valor y se gana al activarlo', async () => {
   await as(admin, async () => {
     const cuenta = async (name, canal, market) => (await q(`insert into accounts (name, industry, market, billing_country) values ($1, $2, $3, $4) returning id`,

@@ -181,8 +181,28 @@ export async function similarIds(db: unknown, def: ObjectDef, term: string): Pro
   }
 }
 
+/**
+ * Lo que coincide con lo buscado, del más parecido al menos parecido (función `search_ranked`): primero lo exacto,
+ * luego lo que empieza por el texto, lo que lo contiene y, al final, los nombres parecidos. Como mucho `RANKED_MAX`.
+ * Si la función falla o aún no existe en la base, devuelve vacío y la búsqueda sigue como antes.
+ */
+export const RANKED_MAX = 200;
+export async function rankedIds(db: unknown, def: ObjectDef, term: string, limit = RANKED_MAX): Promise<string[]> {
+  const clean = sanitize(term);
+  if (!clean) return [];
+  try {
+    const { data, error } = await (db as Rpc).rpc("search_ranked", { p_object: def.table, p_term: clean, p_limit: limit });
+    if (error || !Array.isArray(data)) return [];
+    return (data as { id?: unknown }[]).map((r) => String(r?.id ?? "")).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  } catch {
+    return [];
+  }
+}
+
 export type ListParams = {
   q: string;
+  /** Hay búsqueda y la persona no eligió un orden: la lista va por cercanía a lo buscado. */
+  byRelevance?: boolean;
   viewId: string | null;
   filters: Filter[];
   columns: string[];
@@ -238,6 +258,7 @@ export function parseListParams(def: ObjectDef & { listCustom?: string[] }, sp: 
 
   return {
     q: one(sp.q),
+    byRelevance: Boolean(one(sp.q).trim()) && !one(sp.sort),
     viewId: one(sp.view) || null,
     filters,
     columns,

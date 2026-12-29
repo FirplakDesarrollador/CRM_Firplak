@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { getObject, isObjectKey } from "@/lib/objects";
 import { untypedClient } from "@/lib/records/data";
-import { applySearch, similarIds } from "@/lib/records/filters";
+import { applySearch, rankedIds, similarIds } from "@/lib/records/filters";
 
 /** La cuenta de una oportunidad, con lo que el formulario necesita de ella: su Mercado (moneda) y su Canal. */
 const accountOf = (a: { id: string; name: string; market: string | null; industry: string | null }) =>
@@ -36,9 +36,11 @@ export async function GET(request: NextRequest) {
   // Lo que el formulario necesita de lo elegido: el Mercado y el Canal de una cuenta; la cuenta de una oportunidad.
   const extra = object === "accounts" ? ", market, industry, business_unit"
     : object === "opportunities" ? ", account:accounts!opportunities_account_id_fkey(id, name, market, industry)" : "";
-  let query = db.from(def.table).select(`id, ${def.nameField}, ${subtitle[object]}${extra}`).limit(10).order(def.nameField);
+  // Con texto, lo más parecido primero (`search_ranked`); se piden más de diez porque los filtros de abajo quitan algunos.
+  const ranked = term ? await rankedIds(db, def, term, 80) : [];
+  let query = db.from(def.table).select(`id, ${def.nameField}, ${subtitle[object]}${extra}`).limit(ranked.length ? 80 : 10).order(def.nameField);
   // Por todas las columnas de búsqueda del objeto: p. ej. un producto por su referencia o una cuenta por su NIT.
-  query = applySearch(query, def, term, await similarIds(db, def, term));
+  query = ranked.length ? query.in("id", ranked) : applySearch(query, def, term, await similarIds(db, def, term));
   if (object === "products") query = query.eq("is_active", true);
   if (account && /^[0-9a-f-]{36}$/i.test(account) && object === "opportunities") query = query.eq("account_id", account);
   if (account && /^[0-9a-f-]{36}$/i.test(account) && object === "contacts") {
@@ -50,7 +52,10 @@ export async function GET(request: NextRequest) {
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-  const results = ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
+  const position = new Map(ranked.map((id, i) => [id, i]));
+  const found = ((data ?? []) as unknown as Record<string, unknown>[])
+    .sort((a, b) => (position.get(String(a.id)) ?? 0) - (position.get(String(b.id)) ?? 0)).slice(0, 10);
+  const results = found.map((r) => ({
     id: String(r.id),
     label: String(r[def.nameField] ?? ""),
     // Una cuenta de CEFI lo dice primero: el mismo cliente puede tener otra sucursal con el mismo nombre.

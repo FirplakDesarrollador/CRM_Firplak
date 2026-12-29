@@ -7129,6 +7129,17 @@ export type Database = {
         }
         Returns: string
       }
+      search_ranked: {
+        Args: {
+          p_object: string
+          p_term: string
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          rank: number
+        }[]
+      }
       separate_quote_delivery: {
         Args: {
           p_quote: string
