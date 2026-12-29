@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { Building2, ExternalLink, FileText, LogIn, Pencil, RotateCw, Send, Trash2 } from "lucide-react";
+import { useContext, useState } from "react";
+import { Building2, ExternalLink, FileText, LogIn, Pencil, Play, RotateCw, Send, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { ACTIVITY_ICONS } from "@/components/ui/icons";
 import { formatCurrency, formatDate, formatDateTime, plural } from "@/lib/format";
 import { useLocale, useT, useValueLabel } from "@/lib/i18n/client";
 import { ACTIVITY_TYPES } from "@/lib/objects/picklists";
-import { outboxQuoteTotals, quoteNumber, unsent } from "@/lib/offline/outbox";
+import { isMinutesDraft, outboxQuoteTotals, quoteNumber, startMinutes, unsent } from "@/lib/offline/outbox";
 import { removeOutbox, requestSend, updateOutbox } from "@/lib/offline/store";
 import { syncOutbox } from "@/lib/offline/sync";
 import type { OutboxItem, OutboxStatus } from "@/lib/offline/types";
+import { ActivityActions } from "./activityActions";
 import { EmptyRow, Section, TYPE_TONE } from "./parts";
 import { FORM_OF, go } from "./route";
 
@@ -52,10 +53,21 @@ function useWhen() {
 export function LocalActivityList({ items, names, showClient = true }: { items: OutboxItem[]; names: Map<string, string>; showClient?: boolean }) {
   const t = useT();
   const when = useWhen();
+  const { userId, minutes, downloaded } = useContext(ActivityActions);
+  // La reunión registrada aquí también puede llevar su acta; si aún no llega al CRM, el acta sale después de ella.
+  const startMeeting = async (item: OutboxItem) => {
+    if (!userId) return;
+    const meeting = { id: item.id, subject: item.title, account_id: item.values.account_id ?? null, opportunity_id: item.values.opportunity_id ?? null };
+    try {
+      go({ f: "acta", e: await startMinutes(userId, meeting, item.status === "sent" ? null : item.id) }, true);
+    } catch { /* sin espacio en el dispositivo: no se abre el acta */ }
+  };
   return (
     <ul className="divide-y divide-[var(--border)]">
       {items.map((item) => {
         const type = item.values.activity_type ?? "task";
+        const acta = type === "meeting" && !downloaded.has(item.id) ? minutes.get(item.id) : undefined;
+        const unsentActa = acta && acta.status !== "sent" ? acta : undefined;
         const Icon = ACTIVITY_ICONS[type as keyof typeof ACTIVITY_ICONS];
         const client = showClient && item.values.account_id ? names.get(item.values.account_id) : null;
         const opportunity = item.values.opportunity_id ? names.get(item.values.opportunity_id) : null;
@@ -69,6 +81,17 @@ export function LocalActivityList({ items, names, showClient = true }: { items: 
               <p className="mt-0.5 text-xs text-muted">{t(ACTIVITY_TYPES[type as keyof typeof ACTIVITY_TYPES] ?? type)} · {when(item)}</p>
               {item.values.description && <p className="mt-1 line-clamp-2 text-sm text-ink-2">{item.values.description}</p>}
               {(client || opportunity) && <p className="mt-1 text-xs text-muted">{[client, opportunity].filter(Boolean).join(" · ")}</p>}
+              {type === "meeting" && userId && item.status !== "rejected" && !acta && !downloaded.has(item.id) && (
+                <button type="button" className="btn btn-sm btn-primary mt-2" onClick={() => void startMeeting(item)} aria-label={`${t("Iniciar reunión")}: ${item.title}`}>
+                  <Play size={13} aria-hidden="true" /> {t("Iniciar reunión")}
+                </button>
+              )}
+              {unsentActa && (
+                <button type="button" className="btn btn-sm mt-2" onClick={() => edit(unsentActa)} aria-label={`${t(isMinutesDraft(unsentActa) ? "Seguir con el acta" : "Editar acta")}: ${item.title}`}>
+                  <FileText size={13} aria-hidden="true" /> {t(isMinutesDraft(unsentActa) ? "Seguir con el acta" : "Editar acta")}
+                </button>
+              )}
+              {acta && !unsentActa && <p className="mt-1 text-xs text-muted">{t("Acta enviada al CRM.")}</p>}
             </div>
             <div className="flex flex-none flex-col items-end gap-1.5">
               <StatusBadge status={item.status} />
@@ -89,13 +112,18 @@ function Row({ item, items, names, online }: { item: OutboxItem; items: OutboxIt
   const when = useWhen();
   const [confirming, setConfirming] = useState(false);
   const type = item.values.activity_type ?? "task";
-  const Icon = item.kind === "account" ? Building2 : item.kind === "quote" ? FileText : ACTIVITY_ICONS[type as keyof typeof ACTIVITY_ICONS];
-  const tone = item.kind === "account" ? "bg-brand-soft text-brand" : item.kind === "quote" ? "bg-accent-soft text-accent" : TYPE_TONE[type] ?? TYPE_TONE.note;
+  const draft = isMinutesDraft(item);
+  const Icon = item.kind === "account" ? Building2 : item.kind === "quote" ? FileText : item.kind === "minutes" ? ACTIVITY_ICONS.meeting : ACTIVITY_ICONS[type as keyof typeof ACTIVITY_ICONS];
+  const tone = item.kind === "account" ? "bg-brand-soft text-brand" : item.kind === "quote" ? "bg-accent-soft text-accent" : item.kind === "minutes" ? TYPE_TONE.meeting ?? TYPE_TONE.note : TYPE_TONE[type] ?? TYPE_TONE.note;
   const client = item.values.account_id ? names.get(item.values.account_id) : null;
   const detail = item.kind === "account"
     ? [t("Cliente nuevo"), item.values.industry ? label(item.values.industry) : null]
     : item.kind === "quote"
       ? [`${t("Cotización")} ${quoteNumber(item)}`, client, formatCurrency(outboxQuoteTotals(item).total, item.currency ?? "COP")]
+      : item.kind === "minutes"
+        // El acta de una reunión: en curso no se envía; terminada, completa la reunión y crea las tareas.
+        ? [t(draft ? "Acta en curso: se envía al terminar la reunión" : "Acta de reunión"), client,
+          !draft && item.minutes ? `${item.minutes.commitments.length} ${t(plural(item.minutes.commitments.length, "compromiso", "compromisos"))}` : null]
       : item.kind === "change"
         // Un cambio a una actividad del CRM: qué se pidió, no cuándo se registró.
         ? [
@@ -128,7 +156,7 @@ function Row({ item, items, names, online }: { item: OutboxItem; items: OutboxIt
           )}
           <p className="mt-0.5 text-xs text-muted">{detail.filter(Boolean).join(" · ")}</p>
         </div>
-        <StatusBadge status={item.status} />
+        {draft ? <span className="badge badge-info">{t("En curso")}</span> : <StatusBadge status={item.status} />}
       </div>
 
       {item.status === "rejected" && (
@@ -140,16 +168,18 @@ function Row({ item, items, names, online }: { item: OutboxItem; items: OutboxIt
           )}
         </div>
       )}
-      {item.status === "pending" && parent && (
+      {item.status === "pending" && parent && !draft && (
         <p className="mt-2 text-xs text-muted">
-          {t(parent.status === "rejected" ? "Se enviará cuando se corrija y se envíe el cliente" : "Se enviará después del cliente")} «{parent.title}».
+          {parent.kind === "account"
+            ? <>{t(parent.status === "rejected" ? "Se enviará cuando se corrija y se envíe el cliente" : "Se enviará después del cliente")} «{parent.title}».</>
+            : t(parent.status === "rejected" ? "Se enviará cuando se corrija y se envíe la reunión." : "Se enviará después de la reunión.")}
         </p>
       )}
 
       {item.status !== "sent" && !confirming && (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {item.kind !== "change" && (
-            <button type="button" className="btn btn-sm" onClick={() => edit(item)}><Pencil size={13} aria-hidden="true" /> {t(item.status === "rejected" ? "Corregir" : "Editar")}</button>
+            <button type="button" className="btn btn-sm" onClick={() => edit(item)}><Pencil size={13} aria-hidden="true" /> {t(draft ? "Seguir con el acta" : item.status === "rejected" ? "Corregir" : "Editar")}</button>
           )}
           {item.status === "rejected" && item.duplicates && item.duplicates.length > 0 && (
             <button type="button" className="btn btn-sm" onClick={() => void retry({ ignoreDuplicates: true })}><Send size={13} aria-hidden="true" /> {t("Enviar de todas formas")}</button>
@@ -174,7 +204,10 @@ function Row({ item, items, names, online }: { item: OutboxItem; items: OutboxIt
           </div>
         </div>
       )}
-      {item.status === "sent" && item.kind !== "activity" && item.kind !== "change" && online && (
+      {item.status === "sent" && item.kind === "minutes" && online && (
+        <a className="link mt-2 inline-flex items-center gap-1 text-xs" href={`/actividades/${item.values.activity_id}/acta`}><ExternalLink size={12} aria-hidden="true" /> {t("Ver el acta en el CRM")}</a>
+      )}
+      {item.status === "sent" && item.kind !== "activity" && item.kind !== "change" && item.kind !== "minutes" && online && (
         <a className="link mt-2 inline-flex items-center gap-1 text-xs" href={`/${item.kind === "quote" ? "cotizaciones" : "cuentas"}/${item.id}`}><ExternalLink size={12} aria-hidden="true" /> {t("Ver en el CRM")}</a>
       )}
       {item.status === "sent" && item.kind === "quote" && (item.result?.changed.length ?? 0) > 0 && (
@@ -196,7 +229,9 @@ export function OfflineOutbox({ items, names, online, sessionUserId }: {
   const [busy, setBusy] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const waiting = unsent(items);
-  const pending = items.filter((item) => item.status === "pending");
+  // Un acta en curso no está por enviar: sale cuando se termine la reunión.
+  const drafts = items.filter(isMinutesDraft);
+  const pending = items.filter((item) => item.status === "pending" && !isMinutesDraft(item));
   const rejected = items.filter((item) => item.status === "rejected");
   const sent = items.filter((item) => item.status === "sent").sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0));
 
@@ -247,6 +282,7 @@ export function OfflineOutbox({ items, names, online, sessionUserId }: {
         </>
       )}
       {group(t("Rechazados"), rejected)}
+      {group(t("Reuniones en curso"), drafts)}
       {group(t("Por enviar"), pending)}
       {group(t("Enviados"), sent)}
       {items.length === 0 && (

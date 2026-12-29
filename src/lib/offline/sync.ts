@@ -44,14 +44,15 @@ export function syncOutbox(userId: string): Promise<SyncResult> {
 }
 
 function summary(items: OutboxItem[], sent: number, rejected: number, signedOut: boolean, priceChanges: number): SyncResult {
-  return { sent, rejected, pending: items.filter((item) => item.status === "pending").length, signedOut, priceChanges };
+  return { sent, rejected, pending: items.filter((item) => item.status === "pending" && item.values.draft !== "true").length, signedOut, priceChanges };
 }
 
 async function send(userId: string): Promise<SyncResult> {
   await purgeOldSent(userId).catch(() => undefined);
   const items = await listOutbox(userId);
   // Primero los clientes: las actividades y las cotizaciones de un cliente nuevo necesitan que exista.
-  const queue = items.filter((item) => item.status === "pending").sort((a, b) => Number(b.kind === "account") - Number(a.kind === "account") || a.createdAt - b.createdAt);
+  // Un acta que todavía se está escribiendo no sale: se envía al terminarla.
+  const queue = items.filter((item) => item.status === "pending" && !(item.kind === "minutes" && item.values.draft === "true")).sort((a, b) => Number(b.kind === "account") - Number(a.kind === "account") || a.createdAt - b.createdAt);
   const status = new Map(items.map((item) => [item.id, item.status]));
   let sent = 0;
   let rejected = 0;
@@ -69,7 +70,7 @@ async function send(userId: string): Promise<SyncResult> {
         credentials: "same-origin",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: item.id, userId: item.userId, kind: item.kind, values: item.values, lines: item.lines, ignoreDuplicates: item.ignoreDuplicates === true }),
+        body: JSON.stringify({ id: item.id, userId: item.userId, kind: item.kind, values: item.values, lines: item.lines, minutes: item.minutes, ignoreDuplicates: item.ignoreDuplicates === true }),
       });
     } catch {
       break; // sin red: todo sigue pendiente

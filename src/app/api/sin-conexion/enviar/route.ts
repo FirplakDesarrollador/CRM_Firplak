@@ -18,6 +18,9 @@ import { syncActivityToMicrosoft } from "@/lib/ms365/sync";
  * Un cambio (`change`) no crea nada: completa o reprograma una actividad que ya existe, con los permisos de quien lo
  * envía. Repetirlo no hace daño; si la actividad ya no existe o ya no es suya, queda rechazado con el motivo.
  *
+ * Un acta (`minutes`) es la de una reunión llevada sin señal y ya terminada: completa la reunión y crea las tareas de
+ * los compromisos, con la hora en que empezó y terminó en el teléfono. Reenviarla no crea nada dos veces.
+ *
  * Una cotización llega con sus líneas y con el precio que vio el cliente: ese precio se respeta. Si la lista
  * ya trae otro, la línea queda marcada (`offline_list_price`) y la respuesta lo cuenta en `changed`.
  */
@@ -29,7 +32,7 @@ const QUOTE_FIELDS = ["name", "account_id", "opportunity_id", "contact_id", "des
 const MAX_LINES = 200;
 const NO_STORE = { "Cache-Control": "no-store" };
 
-type Body = { id?: unknown; userId?: unknown; kind?: unknown; values?: unknown; lines?: unknown; ignoreDuplicates?: unknown };
+type Body = { id?: unknown; userId?: unknown; kind?: unknown; values?: unknown; lines?: unknown; minutes?: unknown; ignoreDuplicates?: unknown };
 type Line = { product_id: string; name: string; quantity: number; unit_price: number; discount: number };
 type Db = Awaited<ReturnType<typeof untypedClient>>;
 
@@ -46,6 +49,11 @@ export async function POST(request: Request) {
     if (!UUID.test(id) || !raw || typeof raw !== "object" || Array.isArray(raw)) return json({ error: "Envío no válido" }, 400);
     if (body?.userId !== user.id) return json({ status: "other-user" }, 403);
     return changeActivity(raw as Record<string, unknown>);
+  }
+  if (body?.kind === "minutes") {
+    if (!UUID.test(id) || !raw || typeof raw !== "object" || Array.isArray(raw)) return json({ error: "Envío no válido" }, 400);
+    if (body?.userId !== user.id) return json({ status: "other-user" }, 403);
+    return finishMinutes(id, raw as Record<string, unknown>, body.minutes);
   }
   const kind = typeof body?.kind === "string" && body.kind in KINDS ? (body.kind as keyof typeof KINDS) : null;
   if (!UUID.test(id) || !kind || !raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -156,6 +164,65 @@ async function changeActivity(values: Record<string, unknown>) {
   }
   if (!data?.length) return json({ status: "rejected", reason: "No tienes permiso para modificar esta actividad." });
   await syncActivityToMicrosoft(activityId);
+  return sent(activityId);
+}
+
+const MAX_COMMITMENTS = 100;
+
+/** El acta como la espera la base, o `null` si no es válida. Las reglas (objetivo, fechas, de quién es) las pone la base. */
+function parseMinutes(raw: unknown) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const m = raw as Record<string, unknown>;
+  const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+  const uuid = (value: unknown) => (typeof value === "string" && UUID.test(value) ? value.toLowerCase() : null);
+  if (!Array.isArray(m.attendees) || !Array.isArray(m.commitments) || m.commitments.length > MAX_COMMITMENTS || m.attendees.length > 500) return null;
+  const commitments = [];
+  for (const entry of m.commitments as (Record<string, unknown> | null)[]) {
+    const description = text(entry?.description, 500).trim();
+    if (!description) continue;
+    const due = text(entry?.due_date, 10);
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+    commitments.push({
+      description,
+      due_date: due,
+      responsible: entry?.responsible === "customer" ? "customer" : "us",
+      // Sin señal no se elige compañero: lo nuestro queda a nombre de quien lleva el acta.
+      assignee_id: null,
+      opportunity_id: uuid(entry?.opportunity_id),
+    });
+  }
+  return {
+    objective: text(m.objective, 2000),
+    context: text(m.context, 8000),
+    in_person: m.in_person === true,
+    attendees: (m.attendees as unknown[]).map(uuid).filter((value): value is string => value !== null),
+    commitments,
+  };
+}
+
+/** Termina en el CRM una reunión cuya acta se llevó sin señal. */
+async function finishMinutes(id: string, values: Record<string, unknown>, rawMinutes: unknown) {
+  const text = (name: string) => (typeof values[name] === "string" ? (values[name] as string) : "");
+  const activityId = text("activity_id").toLowerCase();
+  const minutes = parseMinutes(rawMinutes);
+  const instant = (name: string) => {
+    const at = text(name) ? new Date(text(name)) : null;
+    return at && !Number.isNaN(at.getTime()) ? at.toISOString() : null;
+  };
+  const finished = instant("finished_at");
+  // Un acta en curso (sin hora de fin) no se envía: es un error del envío, no del registro.
+  if (!UUID.test(activityId) || !minutes || !finished || text("draft") === "true") return json({ error: "Envío no válido" }, 400);
+
+  const db = await untypedClient();
+  const { data, error } = await db.rpc("meeting_finish_offline", {
+    p_activity: activityId, p_minutes: minutes, p_started: instant("started_at"), p_finished: finished, p_client: id,
+  });
+  if (error) {
+    if (/^(22|23|42501|P0001)/.test(error.code ?? "")) return json({ status: "rejected", reason: friendlyError(error.message) });
+    return json({ error: "No se pudo guardar el acta" }, 500);
+  }
+  // La reunión y las tareas nuevas van al calendario y a las tareas de Microsoft, como al terminarla en el CRM.
+  for (const one of [activityId, ...((data as string[] | null) ?? [])]) await syncActivityToMicrosoft(one).catch(() => undefined);
   return sent(activityId);
 }
 

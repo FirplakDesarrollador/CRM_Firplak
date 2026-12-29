@@ -2,7 +2,7 @@
 
 import { provisionalNumber, quoteTotals } from "./quotes";
 import { addOutbox, removeOutbox, updateOutbox } from "./store";
-import type { OfflineAccount, OfflineActivity, OutboxItem } from "./types";
+import type { OfflineAccount, OfflineActivity, OfflineMinutes, OutboxItem } from "./types";
 
 /** Id para un registro nuevo. Es el que tendrá en el CRM, así reenviarlo no lo duplica. */
 export function newId() {
@@ -50,6 +50,70 @@ export function accountFromOutbox(item: OutboxItem): OfflineAccount {
 
 /** Lo que falta por enviar (pendiente o rechazado). */
 export const unsent = (items: OutboxItem[]) => items.filter((item) => item.status !== "sent");
+
+// ── Acta de reunión sin señal ──────────────────────────────────────────────────────────────────────────────
+
+/** Un acta que todavía se está escribiendo: vive en el dispositivo y no se envía hasta terminarla. */
+export const isMinutesDraft = (item: OutboxItem) => item.kind === "minutes" && item.values.draft === "true";
+
+export const emptyMinutes = (): OfflineMinutes => ({ objective: "", context: "", in_person: true, attendees: [], commitments: [] });
+
+/**
+ * El acta vigente de cada reunión (por el id de la reunión). Una ya enviada solo cuenta si se envió después de la
+ * descarga: la descarga siguiente ya trae la reunión completada.
+ */
+export function minutesByMeeting(items: OutboxItem[], downloadedAt: number) {
+  const out = new Map<string, OutboxItem>();
+  for (const item of items) {
+    if (item.kind !== "minutes" || !item.values.activity_id) continue;
+    if (item.status === "sent" && (item.sentAt ?? 0) <= downloadedAt) continue;
+    out.set(item.values.activity_id, item);
+  }
+  return out;
+}
+
+/** Las reuniones descargadas como quedan con el acta terminada aquí: completadas, aunque aún no haya llegado al CRM. */
+export function applyMinutes(activities: OfflineActivity[], minutes: Map<string, OutboxItem>): OfflineActivity[] {
+  if (minutes.size === 0) return activities;
+  return activities.map((activity) => {
+    const item = minutes.get(activity.id);
+    if (!item || isMinutesDraft(item) || item.status === "rejected") return activity;
+    return { ...activity, status: "completed", local_change: item.status };
+  });
+}
+
+/**
+ * «Iniciar reunión» sin señal: abre el acta en el dispositivo con la hora de inicio. Devuelve el id del acta.
+ * `dependsOn`: la reunión también se registró sin señal y aún no llega al CRM (sale primero).
+ */
+export async function startMinutes(
+  userId: string,
+  meeting: { id: string; subject: string; account_id: string | null; opportunity_id: string | null },
+  dependsOn: string | null,
+) {
+  const id = newId();
+  await addOutbox({
+    id,
+    userId,
+    kind: "minutes",
+    title: meeting.subject,
+    values: {
+      activity_id: meeting.id,
+      draft: "true",
+      started_at: new Date().toISOString(),
+      ...(meeting.account_id ? { account_id: meeting.account_id } : {}),
+      ...(meeting.opportunity_id ? { opportunity_id: meeting.opportunity_id } : {}),
+    },
+    minutes: emptyMinutes(),
+    createdAt: Date.now(),
+    status: "pending",
+    reason: null,
+    sentAt: null,
+    attempts: 0,
+    dependsOn,
+  });
+  return id;
+}
 
 /** Número de una cotización hecha sin señal: el oficial si ya llegó al CRM; si no, el provisional. */
 export const quoteNumber = (item: OutboxItem) => item.result?.number ?? provisionalNumber(item.id);

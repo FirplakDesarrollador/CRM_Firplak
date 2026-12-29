@@ -5436,5 +5436,48 @@ await check('acta de reunión: se inicia, guarda borrador y al terminar crea tar
     await q(`delete from accounts where id = any($1)`, [[acc.id, otra.id]]);
   });
 });
+await check('acta hecha sin señal: llega con las horas del teléfono, crea lo mismo y reenviarla no duplica', async () => {
+  let acc, mt, m2;
+  const envio = '11111111-2222-4333-8444-555555555555';
+  await as(admin, async () => {
+    [acc] = await q(`insert into accounts (name, industry, market, owner_id) values ('Constructora Sin Señal', 'Canal Constructores', 'Nacional', $1) returning id`, [rep.id]);
+  });
+  const acta = JSON.stringify({ objective: 'Recorrer la obra', context: 'Sótano sin red', in_person: true, attendees: [],
+    commitments: [{ description: 'Enviar muestras', due_date: '2027-01-15', responsible: 'us' }] });
+  await as(rep, async () => {
+    // Programada para dentro de 3 horas; en realidad fue hace 5 horas, duró 40 minutos y la señal volvió ahora.
+    [mt] = await q(`insert into activities (activity_type, subject, account_id, start_at, end_at) values ('meeting', 'Recorrido de obra', $1, now() + interval '3 hours', now() + interval '4 hours') returning id`, [acc.id]);
+    const [t] = await q(`select (now() - interval '5 hours') ini, (now() - interval '4 hours 20 minutes') fin`);
+    const creadas = (await q(`select meeting_finish_offline($1, $2, $3, $4, $5) r`, [mt.id, acta, t.ini, t.fin, envio]))[0].r;
+    assert.equal(creadas.length, 1);
+    const [a] = await q(`select a.status, a.started_at, a.start_at, a.end_at, a.completed_at, m.finished_at, m.offline_id, m.visit_activity_id
+      from activities a join meeting_minutes m on m.activity_id = a.id where a.id = $1`, [mt.id]);
+    assert.equal(a.status, 'completed');
+    assert.equal(a.offline_id, envio);
+    for (const campo of ['started_at', 'start_at']) assert.equal(new Date(a[campo]).getTime(), new Date(t.ini).getTime(), campo);
+    for (const campo of ['end_at', 'completed_at', 'finished_at']) assert.equal(new Date(a[campo]).getTime(), new Date(t.fin).getTime(), campo);
+    // La visita es del día de la reunión; nacen la tarea y la visita, una vez.
+    const [v] = await q(`select due_date::text d, status from activities where id = $1`, [a.visit_activity_id]);
+    assert.equal(v.d, (await q(`select ($1::timestamptz at time zone 'America/Bogota')::date::text d`, [t.fin]))[0].d);
+    assert.equal(v.status, 'completed');
+    assert.equal(await count(`select count(*) n from activities where parent_activity_id = $1`, [mt.id]), 2);
+    // El mismo envío otra vez no crea nada; otro envío distinto sobre una reunión ya terminada se rechaza.
+    assert.deepEqual((await q(`select meeting_finish_offline($1, $2, $3, $4, $5) r`, [mt.id, acta, t.ini, t.fin, envio]))[0].r, []);
+    assert.equal(await count(`select count(*) n from activities where parent_activity_id = $1`, [mt.id]), 2);
+    await assert.rejects(q(`select meeting_finish_offline($1, $2, $3, $4, gen_random_uuid())`, [mt.id, acta, t.ini, t.fin]), /ya está completada/);
+    // Horas imposibles del teléfono (en el futuro, o fin antes del inicio) no pasan del momento de llegada.
+    [m2] = await q(`insert into activities (activity_type, subject, account_id, start_at) values ('meeting', 'Reloj adelantado', $1, now() - interval '1 hour') returning id`, [acc.id]);
+    await q(`select meeting_finish_offline($1, $2, now() + interval '2 days', now() + interval '1 day', gen_random_uuid())`, [m2.id, acta]);
+    const [b] = await q(`select started_at <= now() and end_at <= now() and completed_at <= now() and end_at >= start_at and started_at <= completed_at ok from activities where id = $1`, [m2.id]);
+    assert.equal(b.ok, true);
+    // Las reglas del acta siguen valiendo: sin objetivo no termina y la reunión sigue pendiente.
+    const [m3] = await q(`insert into activities (activity_type, subject, account_id, start_at) values ('meeting', 'Sin objetivo', $1, now()) returning id`, [acc.id]);
+    await assert.rejects(q(`select meeting_finish_offline($1, $2, now(), now(), gen_random_uuid())`, [m3.id, JSON.stringify({ objective: ' ', commitments: [] })]), /objetivo/);
+    assert.equal((await q(`select status from activities where id = $1`, [m3.id]))[0].status, 'pending');
+  });
+  const [p] = await q(`select has_function_privilege('anon', 'public.meeting_finish_offline(uuid, jsonb, timestamptz, timestamptz, uuid)', 'execute') a,
+    has_function_privilege('authenticated', 'public.meeting_finish_offline(uuid, jsonb, timestamptz, timestamptz, uuid)', 'execute') b`);
+  assert.deepEqual(p, { a: false, b: true });
+});
 
 console.log(`\n${passed} comprobaciones superadas${process.exitCode ? ' (con fallos)' : ''}`);

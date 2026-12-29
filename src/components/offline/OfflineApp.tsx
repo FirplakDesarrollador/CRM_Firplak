@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/Alert";
 import type { Locale } from "@/lib/i18n";
 import { I18nProvider, useT } from "@/lib/i18n/client";
 import { isSignedOut } from "@/lib/offline/download";
-import { accountFromOutbox, activityChanges, applyActivityChanges, unsent } from "@/lib/offline/outbox";
+import { accountFromOutbox, activityChanges, applyActivityChanges, applyMinutes, minutesByMeeting, unsent } from "@/lib/offline/outbox";
 import type { SyncResult } from "@/lib/offline/sync";
 import { clearOffline, sweepOffline } from "@/lib/offline/store";
 import type { OfflineAccount, OfflineMeta, OfflineSnapshot, OutboxItem } from "@/lib/offline/types";
@@ -19,6 +19,7 @@ import { OfflineOpportunities } from "./OfflineOpportunities";
 import { OfflineOutbox } from "./OfflineOutbox";
 import { OfflineProducts } from "./OfflineProducts";
 import { OfflineQuote } from "./OfflineQuote";
+import { OfflineMinutesForm } from "./OfflineMinutesForm";
 import { OfflineQuoteForm } from "./OfflineQuoteForm";
 import { PrepareDayCard } from "./PrepareDayCard";
 import { closeForm, FORM_OF, go, useRoute, VIEWS, type Route, type View } from "./route";
@@ -190,11 +191,14 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
   }, [snapshot, items]);
   // Lo completado o reprogramado sin señal se ve de una vez, aunque todavía no haya llegado al CRM.
   const changes = useMemo(() => activityChanges(items, meta?.savedAt ?? 0), [items, meta]);
+  // El acta llevada sin señal: la reunión se ve en curso o completada sin esperar al CRM.
+  const minutes = useMemo(() => minutesByMeeting(items, meta?.savedAt ?? 0), [items, meta]);
   const merged = useMemo(
-    () => (snapshot ? { ...snapshot, accounts, activities: applyActivityChanges(snapshot.activities, changes) } : null),
-    [snapshot, accounts, changes],
+    () => (snapshot ? { ...snapshot, accounts, activities: applyMinutes(applyActivityChanges(snapshot.activities, changes), minutes) } : null),
+    [snapshot, accounts, changes, minutes],
   );
-  const activityActions = useMemo(() => ({ userId, changes }), [userId, changes]);
+  const downloaded = useMemo(() => new Set((snapshot?.activities ?? []).map((a) => a.id)), [snapshot]);
+  const activityActions = useMemo(() => ({ userId, changes, minutes, downloaded }), [userId, changes, minutes, downloaded]);
   // Nombres para mostrar lo creado sin señal: los clientes y las oportunidades (la visita a una obra dice cuál).
   const names = useMemo(
     () => new Map([...accounts.map((a) => [a.id, a.name] as const), ...(snapshot?.opportunities ?? []).map((o) => [o.id, o.name] as const)]),
@@ -266,6 +270,15 @@ function Screen({ meta, snapshot, ready }: { meta: OfflineMeta | null; snapshot:
               <Alert tone="info">{t("Este registro ya no se puede corregir aquí: ya se envió o se descartó.")}</Alert>
               <button type="button" className="btn self-start" onClick={closeForm}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
             </>
+          ) : form === "acta" ? (
+            editing ? (
+              <OfflineMinutesForm key={editing.id} item={editing} contacts={snapshot?.contacts ?? []} opportunities={snapshot?.opportunities ?? []} />
+            ) : (
+              <>
+                <Alert tone="info">{t("Este registro ya no se puede corregir aquí: ya se envió o se descartó.")}</Alert>
+                <button type="button" className="btn self-start" onClick={closeForm}><ArrowLeft size={14} aria-hidden="true" /> {t("Volver")}</button>
+              </>
+            )
           ) : form === "cliente" ? (
             <OfflineClientForm key={route.edit ?? "nuevo"} userId={userId} options={meta?.options} editing={editing} />
           ) : form === "cotizacion" ? (

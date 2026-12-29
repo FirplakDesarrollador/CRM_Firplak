@@ -2536,6 +2536,7 @@ export type Database = {
           finished_at: string | null
           in_person: boolean
           objective: string | null
+          offline_id: string | null
           updated_at: string
           visit_activity_id: string | null
         }
@@ -2546,6 +2547,7 @@ export type Database = {
           finished_at?: string | null
           in_person?: boolean
           objective?: string | null
+          offline_id?: string | null
           updated_at?: string
           visit_activity_id?: string | null
         }
@@ -2556,6 +2558,7 @@ export type Database = {
           finished_at?: string | null
           in_person?: boolean
           objective?: string | null
+          offline_id?: string | null
           updated_at?: string
           visit_activity_id?: string | null
         }
@@ -6324,6 +6327,16 @@ export type Database = {
         Args: {
           p_activity: string
           p_minutes: Json
+        }
+        Returns: string[]
+      }
+      meeting_finish_offline: {
+        Args: {
+          p_activity: string
+          p_minutes: Json
+          p_started: string
+          p_finished: string
+          p_client: string
         }
         Returns: string[]
       }

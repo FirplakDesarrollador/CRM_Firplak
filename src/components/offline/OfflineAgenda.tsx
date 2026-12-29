@@ -1,12 +1,12 @@
 "use client";
 
 import { useContext, useState, type FormEvent } from "react";
-import { CalendarClock, Check, Clock, MapPin, Plus, Undo2 } from "lucide-react";
+import { CalendarClock, Check, Clock, FileText, MapPin, Play, Plus, Undo2 } from "lucide-react";
 import { ACTIVITY_ICONS } from "@/components/ui/icons";
 import { ACTIVITY_STATUSES, ACTIVITY_TYPES, PRIORITIES } from "@/lib/objects/picklists";
 import { addDaysISO, dayISO, formatDate, formatDateTime, formatTime, relativeDays, todayISO, type DateLocale } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { saveActivityChange, undoActivityChange } from "@/lib/offline/outbox";
+import { isMinutesDraft, saveActivityChange, startMinutes, undoActivityChange } from "@/lib/offline/outbox";
 import type { OfflineActivity, OutboxItem } from "@/lib/offline/types";
 import { ActivityActions } from "./activityActions";
 import { LocalActivityList, UnsentBadge } from "./OfflineOutbox";
@@ -59,9 +59,21 @@ function ActivityRow({ activity, overdue, known, showClient }: { activity: Offli
   const locale = useLocale();
   const Icon = ACTIVITY_ICONS[activity.activity_type];
   const done = activity.status === "completed";
-  const { userId, changes } = useContext(ActivityActions);
+  const { userId, changes, minutes } = useContext(ActivityActions);
   const change = changes.get(activity.id);
   const unsentChange = change && change.status !== "sent" ? change : undefined;
+  // El acta de la reunión llevada sin señal: en curso, terminada sin enviar o rechazada.
+  const acta = activity.activity_type === "meeting" ? minutes.get(activity.id) : undefined;
+  const unsentActa = acta && acta.status !== "sent" ? acta : undefined;
+  const writing = Boolean(unsentActa && (isMinutesDraft(unsentActa) || unsentActa.status === "rejected"));
+  const startMeeting = async () => {
+    if (!userId) return;
+    try {
+      go({ f: "acta", e: await startMinutes(userId, activity, null) }, true);
+    } catch {
+      showNotice(t("No se pudo guardar en este dispositivo."));
+    }
+  };
   const [rescheduling, setRescheduling] = useState(false);
   // Una reunión se reprograma con día y hora; una tarea o una llamada, con el día.
   const timed = Boolean(activity.start_at);
@@ -106,14 +118,25 @@ function ActivityRow({ activity, overdue, known, showClient }: { activity: Offli
             {related && <span>{related}</span>}
           </p>
         )}
-        {userId && (!done || unsentChange) && !rescheduling && (
+        {userId && (!done || unsentChange || unsentActa) && !rescheduling && (
           <div className="mt-2 flex flex-wrap gap-2">
-            {!done && (
+            {activity.activity_type === "meeting" && !done && !unsentActa && (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void startMeeting()} aria-label={`${t("Iniciar reunión")}: ${activity.subject}`}>
+                <Play size={13} aria-hidden="true" /> {t("Iniciar reunión")}
+              </button>
+            )}
+            {unsentActa && (
+              <button type="button" className={`btn btn-sm ${writing ? "btn-primary" : ""}`} onClick={() => go({ f: "acta", e: unsentActa.id }, true)}
+                aria-label={`${t(writing ? (unsentActa.status === "rejected" ? "Corregir acta" : "Seguir con el acta") : "Editar acta")}: ${activity.subject}`}>
+                <FileText size={13} aria-hidden="true" /> {t(writing ? (unsentActa.status === "rejected" ? "Corregir acta" : "Seguir con el acta") : "Editar acta")}
+              </button>
+            )}
+            {!done && !unsentActa && (
               <button type="button" className="btn btn-sm" onClick={() => void save({ complete: true })} aria-label={`${t("Completar")}: ${activity.subject}`}>
                 <Check size={13} aria-hidden="true" /> {t("Completar")}
               </button>
             )}
-            {!done && (
+            {!done && !unsentActa && (
               <button type="button" className="btn btn-sm" onClick={() => setRescheduling(true)} aria-label={`${t("Reprogramar")}: ${activity.subject}`}>
                 <CalendarClock size={13} aria-hidden="true" /> {t("Reprogramar")}
               </button>
@@ -140,7 +163,8 @@ function ActivityRow({ activity, overdue, known, showClient }: { activity: Offli
       <div className="flex flex-none flex-col items-end gap-1">
         {activity.priority === "high" && !done && <span className="badge badge-danger">{t(PRIORITIES.high)}</span>}
         {done && <span className="badge badge-success">{t(ACTIVITY_STATUSES.completed)}</span>}
-        <UnsentBadge item={unsentChange} />
+        {unsentActa && isMinutesDraft(unsentActa) && <span className="badge badge-info">{t("En curso")}</span>}
+        <UnsentBadge item={unsentChange ?? (unsentActa && !isMinutesDraft(unsentActa) ? unsentActa : undefined)} />
       </div>
     </li>
   );

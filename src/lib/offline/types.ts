@@ -136,8 +136,21 @@ export type OfflineOptions = { account_type: string[]; industry: string[]; marke
 
 // ── Bandeja de salida: lo que se crea sin señal y espera a enviarse ─────────────────────────────────────────
 
-/** `change` no crea nada: completa o reprograma una actividad que ya está en el CRM (`values.activity_id`). */
-export type OutboxKind = "account" | "activity" | "quote" | "change";
+/**
+ * `change` no crea nada: completa o reprograma una actividad que ya está en el CRM (`values.activity_id`).
+ * `minutes` es el acta de una reunión (`values.activity_id`) llevada sin señal. Mientras se escribe lleva
+ * `values.draft = "true"` y no se envía; al terminarla queda con `values.finished_at` y sale al CRM.
+ */
+export type OutboxKind = "account" | "activity" | "quote" | "change" | "minutes";
+
+/** El acta como la escribe el asesor: la misma forma que guarda el CRM. */
+export type OfflineMinutes = {
+  objective: string;
+  context: string;
+  in_person: boolean;
+  attendees: string[];
+  commitments: { description: string; due_date: string; responsible: "us" | "customer"; assignee_id: string | null; opportunity_id: string | null }[];
+};
 /** Pendiente de enviar, enviado al CRM o rechazado por el CRM (con el motivo). */
 export type OutboxStatus = "pending" | "sent" | "rejected";
 
@@ -170,6 +183,8 @@ export type OutboxItem = {
   lines?: OutboxLine[];
   /** Cotización ya enviada: su número oficial y los precios que cambiaron desde la descarga. */
   result?: OutboxQuoteResult;
+  /** Acta de reunión: lo escrito. */
+  minutes?: OfflineMinutes;
 };
 
 /** Una línea de una cotización hecha sin señal. El precio es el cotizado: el CRM lo respeta. */
