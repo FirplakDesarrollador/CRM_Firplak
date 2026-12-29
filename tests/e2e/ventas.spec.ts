@@ -346,7 +346,8 @@ test.describe("administrador", () => {
     await expect(page.locator("article")).toContainText("Término FOB: La naviera o agente de carga será seleccionado por el cliente");
     await expect(page.locator("article")).not.toContainText("BANCO NACIONAL DE PRUEBA");
     // Y una cotización nacional, solo las nacionales.
-    await page.goto("/cotizaciones");
+    // Buscada por su número: con las cotizaciones que crean otras pruebas ya no queda en la primera página.
+    await page.goto("/cotizaciones?q=COT-1001");
     await page.getByRole("link", { name: "COT-1001" }).click();
     await expect(page).toHaveURL(/\/cotizaciones\/[0-9a-f-]{36}/);
     await page.goto(page.url().split("?")[0].replace("/cotizaciones/", "/imprimir/cotizacion/"));
@@ -435,6 +436,13 @@ test.describe("administrador", () => {
     const torre1 = await parte("Torre 1", "1");
     await parte("Torre 2", "2");
     const valor = () => page.locator("main").getByText(/^\$[\d,]+$/).first();
+    // Sin decir qué es la segunda, solo cuenta la de menor valor.
+    await page.goto(oportunidad);
+    await expect(valor()).toHaveText("$1,250,000");
+    // Las torres son partes del mismo negocio: «Se suma», y el valor es la suma de las dos.
+    await page.goBack();
+    await page.getByTestId("cotizacion-papel-adds").click();
+    await expect(page.getByTestId("cotizacion-papel")).toHaveCount(0);
     await page.goto(oportunidad);
     await expect(valor()).toHaveText("$3,750,000");
 

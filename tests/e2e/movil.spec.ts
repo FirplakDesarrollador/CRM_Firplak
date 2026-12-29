@@ -33,7 +33,7 @@ test("las fichas no se desbordan en el celular, llevan a registrar actividad y l
   await expect(page).toHaveURL(/#actividad$/);
   for (const tipo of ["Tarea", "Llamada", "Reunión", "Correo", "Nota"]) await expect(page.getByRole("tab", { name: tipo })).toBeInViewport();
   // En la cotización, cantidad, precio y descuento llevan su etiqueta visible.
-  await page.goto("/cotizaciones");
+  await page.goto("/cotizaciones?q=COT-1002");
   await page.getByRole("link", { name: "COT-1002" }).click();
   const linea = page.locator("li.linea").first();
   await linea.locator("button.linea-fila").tap();
@@ -417,7 +417,7 @@ test("en el celular toda la tarjeta del Pipeline abre la oportunidad y el select
 test("en el celular las pantallas internas cambian la barra superior: volver, título y buscador como ícono", async ({ page }) => {
   const interna = page.getByTestId("barra-interna");
   // En una lista no hay barra interna: logo, buscador grande y «+».
-  await page.goto("/cotizaciones");
+  await page.goto("/cotizaciones?q=COT-1002");
   await expect(interna).toHaveCount(0);
   await expect(page.locator("header .shell-logo")).toBeVisible();
   // En la ficha: flecha de volver, número del registro y su tipo; sin logo ni «+».
@@ -485,7 +485,7 @@ test("en el celular la ficha deja una acción principal y «Más» abre las dem�
 });
 
 test("en el celular las líneas de la cotización son filas compactas y se editan en una hoja", async ({ page }) => {
-  await page.goto("/cotizaciones");
+  await page.goto("/cotizaciones?q=COT-1002");
   await page.locator("main [data-fila] a", { hasText: "COT-1002" }).click();
   const linea = page.locator("li.linea").first();
   const fila = linea.locator("button.linea-fila");

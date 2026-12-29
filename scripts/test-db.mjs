@@ -1979,7 +1979,9 @@ await check('al cambiar el mercado: borradores sin productos cambian; con produc
     assert.deepEqual(await cot(conProductos), ['COP', 19, 'Distribuidores 2026']);
     assert.deepEqual(await cot(presentada), ['COP', 19, 'Distribuidores 2026']);
     assert.equal((await q(`select currency from orders where id = $1`, [pedido.id]))[0].currency, 'COP');
-    // Su valor es la suma de sus partes abiertas (2 cotizaciones de 1.000), no el escrito a mano.
+    // Sin marcar cuáles cuentan vale la menor (1.000); marcadas las dos, su suma, no el valor escrito a mano.
+    assert.deepEqual(await op(ocupada), ['COP', 1000, null]);
+    await q(`select opportunity_mark_quotes($1, array(select id from quotes where opportunity_id = $1 and quote_is_open_part(status) and net_total > 0))`, [ocupada]);
     assert.deepEqual(await op(ocupada), ['COP', 2000, null]);
     // El borrador con productos no admite productos nuevos ni se cotiza de nuevo sobre la oportunidad en pesos.
     await assert.rejects(q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price) values ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Otro', 1, 10)`, [conProductos]),
@@ -2034,6 +2036,9 @@ await check('partes: el valor suma lo abierto, la oportunidad avanza solo hacia 
     const vacia = await parte('Borrador sin productos', 0);
     assert.equal(Number((await op(opp.id)).amount), 123);
     const t1 = await parte('Torre 1', 500), t2 = await parte('Torre 2', 700), t3 = await parte('Torre 3', 300);
+    // Varias sin marcar: vale la menor. Las torres se suman: el asesor las marca.
+    assert.equal(Number((await op(opp.id)).amount), 300);
+    await q(`select opportunity_mark_quotes($1, $2::uuid[])`, [opp.id, [t1, t2, t3]]);
     assert.equal(Number((await op(opp.id)).amount), 1500);
     // Presentada → etapa de propuesta; nunca retrocede.
     await estado(t1, 'Presentada');
@@ -2055,6 +2060,9 @@ await check('partes: el valor suma lo abierto, la oportunidad avanza solo hacia 
     // Reemplazada no suma; su nueva versión sí.
     await estado(t2, 'Reemplazada');
     const t2b = await parte('Torre 2 versión 2', 650);
+    // La nueva no suma hasta que el asesor dice que se suma.
+    assert.equal(Number((await op(opp.id)).amount), 300);
+    await q(`select quote_set_part_role($1, 'adds')`, [t2b]);
     assert.equal(Number((await op(opp.id)).amount), 950);
     // Rechazar con otras abiertas no avisa; la última abierta rechazada avisa (sin cerrar la oportunidad).
     const avisos = async () => Number((await q(`select count(*) n from notifications where title = 'Partes rechazadas: ' || (select name from opportunities where id = $1)`, [opp.id]))[0].n);
@@ -2117,6 +2125,131 @@ await check('partes: la última abierta aceptada gana la original; un pedido act
       where p.name = 'Distribución internacional' and s.stage_role is not null order by s.sort_order`)).map((r) => [r.name, r.stage_role]),
       [['Propuesta comercial', 'propuesta'], ['Pedido en negociación', 'negociacion']]);
   });
+});
+await check('cotizaciones que cuentan: sin marcar vale la menor y nace una tarea; marcadas, vale lo marcado; el pronóstico las sigue', async () => {
+  const sesionAdmin = async (fn) => as(admin, fn);
+  let o, c1, c3;
+  await sesionAdmin(async () => {
+    const [acc] = await q(`insert into accounts (name, industry) values ('Constructora Mirador de Prueba', 'Canal Constructores') returning id`);
+    [{ id: o }] = await q(`insert into opportunities (name, account_id, stage_id, amount)
+      select 'Alternativas Edificio Mirador', $1, s.id, 0 from pipeline_stages s join pipelines p on p.id = s.pipeline_id
+      where p.is_default and s.name = 'Calificación' returning id`, [acc.id]);
+  });
+  const parte = async (name, valor, entrega) => {
+    const [qt] = await q(`insert into quotes (name, opportunity_id, delivery_city, project_segment, delivery_date) values ($1, $2, 'Medellín', 'Hotelería', $3) returning id`, [name, o, entrega]);
+    if (valor) await q(`insert into quote_line_items (quote_id, product_id, description, quantity, unit_price) values ($1, (select id from products where product_code = 'TEST-MUEBLE'), 'Mueble', 1, $2)`, [qt.id, valor]);
+    return qt.id;
+  };
+  const valor = async () => Number((await q(`select amount from opportunities where id = $1`, [o]))[0].amount);
+  const cuentan = async () => (await q(`select q.name from quotes q join quote_counting c on c.quote_id = q.id where q.opportunity_id = $1 and c.counts order by q.name`, [o])).map((r) => r.name);
+  const tareas = async (status) => Number((await q(`select count(*) n from activities where opportunity_id = $1 and subject like 'Marca qué cotizaciones cuentan:%' and status = $2`, [o, status]))[0].n);
+  const fechas = async () => (await q(`select forecast_date::text d, round(share, 2)::float s from opportunity_schedule() where opportunity_id = $1 order by 1`, [o]));
+  await sesionAdmin(async () => {
+    // Una sola: cuenta esa, sin tarea.
+    c1 = await parte('Opción A', 900, '2027-03-10');
+    assert.equal(await valor(), 900);
+    assert.deepEqual(await cuentan(), ['Opción A']);
+    assert.equal(await tareas('pending'), 0);
+    // Un borrador vacío no cambia nada.
+    await parte('Borrador vacío', 0, null);
+    assert.equal(await valor(), 900);
+    assert.equal(await tareas('pending'), 0);
+    // Dos sin marcar: vale la menor y nace una sola tarea para el dueño.
+    await parte('Opción B', 500, '2027-05-12');
+    assert.equal(await valor(), 500);
+    assert.deepEqual(await cuentan(), ['Opción B']);
+    assert.equal(await tareas('pending'), 1);
+    c3 = await parte('Opción C', 700, '2027-07-14');
+    assert.equal(await valor(), 500);
+    assert.equal(await tareas('pending'), 1);
+  });
+  // El pronóstico ubica la oportunidad con la entrega de la que cuenta.
+  assert.equal((await fechas()).length, 1);
+  const soloB = (await fechas())[0].d;
+  await sesionAdmin(async () => {
+    // El asesor marca A y C: vale su suma, la tarea se completa sola y el pronóstico sigue a las dos.
+    await assert.rejects(q(`select opportunity_mark_quotes($1, '{}'::uuid[])`, [o]), /Marca al menos una cotización/);
+    await q(`select opportunity_mark_quotes($1, $2::uuid[])`, [o, [c1, c3]]);
+    assert.equal(await valor(), 1600);
+    assert.deepEqual(await cuentan(), ['Opción A', 'Opción C']);
+    assert.equal(await tareas('pending'), 0);
+    assert.equal(await tareas('completed'), 1);
+  });
+  const dos = await fechas();
+  assert.equal(dos.length, 2);
+  assert.ok(!dos.some((f) => f.d === soloB));
+  assert.deepEqual(dos.map((f) => f.s), [0.56, 0.44]);
+  await sesionAdmin(async () => {
+    // Otra cotización nueva que «reemplaza a las anteriores»: solo cuenta ella.
+    const c4 = await parte('Opción D', 1200, '2027-09-15');
+    // Mientras no se responda qué es, no suma y hay tarea.
+    assert.equal(await valor(), 1600);
+    assert.equal(await tareas('pending'), 1);
+    await q(`select quote_set_part_role($1, 'replaces')`, [c4]);
+    assert.equal(await tareas('pending'), 0);
+    assert.equal(await valor(), 1200);
+    assert.deepEqual(await cuentan(), ['Opción D']);
+    // «Se suma»: cuentan ella y las que venían contando. «Es una alternativa»: no suma.
+    const c5 = await parte('Opción E', 100, '2027-09-15');
+    await q(`select quote_set_part_role($1, 'adds')`, [c5]);
+    assert.equal(await valor(), 1300);
+    const c6 = await parte('Opción F', 50, '2027-09-15');
+    await q(`select quote_set_part_role($1, 'alternative')`, [c6]);
+    assert.equal(await valor(), 1300);
+    assert.deepEqual(await cuentan(), ['Opción D', 'Opción E']);
+    await assert.rejects(q(`select quote_set_part_role($1, 'otra')`, [c6]), /Opción no válida/);
+    // Rechazar una de las que cuentan la saca; cambiar el valor de una que cuenta mueve el total.
+    await q(`update quotes set status = 'Rechazada' where id = $1`, [c5]);
+    assert.equal(await valor(), 1200);
+    await q(`update quote_line_items set unit_price = 1500 where quote_id = $1`, [c4]);
+    assert.equal(await valor(), 1500);
+    // Ganar sigue eligiendo cotizaciones: la elegida se separa ganada y la original queda con lo abierto.
+    assert.equal((await q(`select win_opportunity_parts($1, $2::uuid[]) r`, [o, [c4]]))[0].r, 'partial');
+    assert.equal(await tareas('pending'), 0);
+  });
+  // Marcar exige poder editar la oportunidad (la misma regla de la ficha); la tabla no se escribe directo.
+  const [{ owner_id: dueno }] = await q(`select owner_id from opportunities where id = $1`, [o]);
+  await as(rep, async () => {
+    const [{ puede }] = await q(`select coalesce(can_edit_team_record('opportunities', $2, $1), false) puede`, [o, dueno]);
+    if (puede) await q(`select opportunity_mark_quotes($1, $2::uuid[])`, [o, [c1]]);
+    else await assert.rejects(q(`select opportunity_mark_quotes($1, $2::uuid[])`, [o, [c1]]), /no tienes permiso/);
+    await assert.rejects(q(`select opportunity_mark_quotes(gen_random_uuid(), $1::uuid[])`, [[c1]]), /no tienes permiso/);
+    await assert.rejects(q(`select quote_set_part_role(gen_random_uuid(), 'adds')`), /no tienes permiso/);
+    // Sin política de escritura: la RLS no deja insertar ni cambia ninguna fila (además, en producción no hay permiso de tabla).
+    await assert.rejects(q(`insert into quote_counting (quote_id, choice) values (gen_random_uuid(), true)`), /row-level security|foreign key/);
+    assert.equal((await q(`update quote_counting set counts = not counts returning quote_id`)).length, 0);
+  });
+  // Responder solo por la nueva, con las demás sin marcar: «se suma» las cuenta todas; «alternativa» deja contando la otra.
+  await sesionAdmin(async () => {
+    const nueva = async (name) => (await q(`insert into opportunities (name, account_id, stage_id, amount)
+      select $1, (select id from accounts where name = 'Constructora Mirador de Prueba'), s.id, 0 from pipeline_stages s join pipelines p on p.id = s.pipeline_id
+      where p.is_default and s.name = 'Calificación' returning id`, [name]))[0].id;
+    o = await nueva('Dos Etapas Mirador');
+    await parte('Etapa 1', 300, null);
+    const e2 = await parte('Etapa 2', 200, null);
+    assert.equal(await valor(), 200);
+    await q(`select quote_set_part_role($1, 'adds')`, [e2]);
+    assert.equal(await valor(), 500);
+    assert.equal(await tareas('pending'), 0);
+    o = await nueva('Dos Opciones Mirador');
+    await parte('Opción cara', 300, null);
+    const barata = await parte('Opción barata', 200, null);
+    await q(`select quote_set_part_role($1, 'alternative')`, [barata]);
+    assert.equal(await valor(), 300);
+    assert.deepEqual(await cuentan(), ['Opción cara']);
+    assert.equal(await tareas('pending'), 0);
+    // Con dos sin marcar y una tercera como alternativa, sigue la duda: vale la menor de las dos y la tarea sigue.
+    o = await nueva('Tres Opciones Mirador');
+    await parte('Uno', 300, null); await parte('Dos', 250, null);
+    const tres = await parte('Tres', 100, null);
+    await q(`select quote_set_part_role($1, 'alternative')`, [tres]);
+    assert.equal(await valor(), 250);
+    assert.equal(await tareas('pending'), 1);
+  });
+  const [p] = await q(`select has_function_privilege('anon', 'public.opportunity_mark_quotes(uuid, uuid[])', 'execute') a,
+    has_function_privilege('anon', 'public.quote_set_part_role(uuid, text)', 'execute') b,
+    has_function_privilege('authenticated', 'public.opportunity_parts_value(uuid)', 'execute') c`);
+  assert.deepEqual(p, { a: false, b: false, c: false });
 });
 await check('ganar eligiendo cotizaciones: todas ganan la original, algunas se separan y lo demás sigue abierto; no se gana dejando partes abiertas', async () => {
   let pendiente;

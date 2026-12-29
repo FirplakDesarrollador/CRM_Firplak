@@ -22,6 +22,7 @@ import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n/server";
 import { Alert } from "@/components/ui/Alert";
 import { CartCleared } from "@/components/products/Cart";
+import { QuoteRolePrompt } from "@/components/quotes/QuotesThatCount";
 
 import { Tr } from "@/components/ui/Tr";
 export const metadata: Metadata = { title: "Cotización" };
@@ -48,6 +49,20 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
     supabase.from("quotes").select("id, quote_number").eq("renewed_from_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     getT(),
   ]);
+  // Su oportunidad ya tiene otras cotizaciones abiertas y de esta no se ha dicho qué es: se pregunta.
+  const openPart = !["Aceptada", "Rechazada", "Reemplazada"].includes(String(row.status));
+  let roleOthers = 0;
+  if (openPart && row.opportunity_id && access.canEdit) {
+    const [{ data: opp }, { data: siblings }, { data: mine }] = await Promise.all([
+      supabase.from("opportunities").select("is_closed, currency").eq("id", String(row.opportunity_id)).maybeSingle(),
+      supabase.from("quotes").select("id, status, net_total, currency").eq("opportunity_id", String(row.opportunity_id)).neq("id", id)
+        .not("status", "in", "(Aceptada,Rechazada,Reemplazada)"),
+      supabase.from("quote_counting").select("choice").eq("quote_id", id).maybeSingle(),
+    ]);
+    if (opp && !opp.is_closed && opp.currency === row.currency && (mine?.choice ?? null) === null) {
+      roleOthers = (siblings ?? []).filter((q) => q.currency === opp.currency && !(q.status === "Borrador" && Number(q.net_total) === 0)).length;
+    }
+  }
   const offlinePrices = new Map((offline ?? []).map((line) => [line.id, Number(line.offline_list_price)]));
   const quoteLines = ((lines ?? []) as unknown as QuoteLine[]).map((line) => (offlinePrices.has(line.id) ? { ...line, offline_list_price: offlinePrices.get(line.id) } : line));
   // La cuenta cambió de mercado y este borrador quedó en la moneda y la lista anteriores (tiene productos).
@@ -125,6 +140,11 @@ export default async function QuoteDetailPage({ params, searchParams }: PageProp
                 {typeof sp.sin_precio === "string" && sp.sin_precio && (
                   <Alert tone="warning">{t("No se agregaron por no tener precio en la lista de esta cotización:")} {sp.sin_precio}</Alert>
                 )}
+              </div>
+            )}
+            {roleOthers > 0 && (
+              <div className="2xl:col-span-2">
+                <QuoteRolePrompt quoteId={id} opportunityId={String(row.opportunity_id)} others={roleOthers} />
               </div>
             )}
             {typeof sp.separada === "string" && (

@@ -29,6 +29,7 @@ import { requireUser } from "@/lib/session";
 import { getLocale } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n";
 
+import { QuotesThatCount, type CountingPart } from "@/components/quotes/QuotesThatCount";
 import { Tr } from "@/components/ui/Tr";
 import { Alert } from "@/components/ui/Alert";
 import { Fmt } from "@/components/ui/Fmt";
@@ -68,6 +69,19 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
   const quoteRows = (quotesRes.data ?? []) as unknown as Row[];
   // Ganada a mano con partes todavía abiertas: se avisa cuáles.
   const openParts = row.is_won ? quoteRows.filter((q) => !["Aceptada", "Rechazada", "Reemplazada"].includes(String(q.status))) : [];
+  // Cotizaciones abiertas con contenido, en la moneda de la oportunidad: con dos o más, el asesor marca cuáles cuentan.
+  const openQuotes = row.is_closed ? [] : quoteRows.filter((q) => !["Aceptada", "Rechazada", "Reemplazada"].includes(String(q.status))
+    && String(q.currency) === String(row.currency) && !(q.status === "Borrador" && Number(q.net_total) === 0));
+  const { data: counting } = openQuotes.length > 1
+    ? await supabase.from("quote_counting").select("quote_id, choice, counts").in("quote_id", openQuotes.map((q) => String(q.id)))
+    : { data: null };
+  const countingParts: CountingPart[] = openQuotes.length > 1 && counting
+    ? [...openQuotes].reverse().map((q) => {
+        const c = counting.find((x) => x.quote_id === q.id);
+        return { id: String(q.id), quote_number: (q.quote_number as string | null) ?? null, name: String(q.name ?? ""), status: String(q.status),
+          net_total: Number(q.net_total), currency: String(q.currency), choice: c?.choice ?? null, counts: c?.counts ?? true };
+      })
+    : [];
   const stages = pipelines.find((p) => p.id === row.pipeline_id)?.stages ?? [];
   const tab = (["historial", "reuniones", "cotizaciones", "pedidos", "equipo", "documentos", "cambios"] as const).find((k) => k === sp.tab) ?? "detalles";
   const owner = row.owner as { full_name?: string; email?: string } | null;
@@ -182,8 +196,11 @@ export default async function OpportunityDetailPage({ params, searchParams }: Pa
                 </Alert>
               )}
               <p className="px-1 text-sm text-muted">
-                {t("Cada cotización es una parte del negocio: el valor de la oportunidad es la suma de las partes abiertas. Al aceptarse una parte mientras otras siguen abiertas, se separa en su propia oportunidad ganada.")}
+                {t("El valor de la oportunidad es la suma de sus cotizaciones abiertas que cuentan. Con varias abiertas, tú marcas cuáles cuentan. Al aceptarse una mientras otras siguen abiertas, se separa en su propia oportunidad ganada.")}
               </p>
+              {countingParts.length > 1 && (
+                <QuotesThatCount key={countingParts.map((p) => p.id).join()} opportunityId={id} parts={countingParts} canEdit={access.canEdit} />
+              )}
               <RelatedList def={quotesDef} title="Cotizaciones" rows={quoteRows}
                 columns={["quote_number", "name", "status", "net_total", "grand_total", "expiration_date"]}
                 newHref={!row.is_closed && can(user.access, "quotes", "create") ? `/cotizaciones/nueva?opportunity=${id}` : undefined} />

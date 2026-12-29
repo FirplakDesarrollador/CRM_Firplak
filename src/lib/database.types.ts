@@ -2869,6 +2869,7 @@ export type Database = {
           price_book_id: string | null
           probability: number
           project_segment: string | null
+          quotes_review_task_id: string | null
           sale_type: string
           stage_changed_at: string
           stage_id: string
@@ -2909,6 +2910,7 @@ export type Database = {
           price_book_id?: string | null
           probability?: number
           project_segment?: string | null
+          quotes_review_task_id?: string | null
           sale_type?: string
           stage_changed_at?: string
           stage_id: string
@@ -2949,6 +2951,7 @@ export type Database = {
           price_book_id?: string | null
           probability?: number
           project_segment?: string | null
+          quotes_review_task_id?: string | null
           sale_type?: string
           stage_changed_at?: string
           stage_id?: string
@@ -3009,6 +3012,13 @@ export type Database = {
             columns: ["price_book_id"]
             isOneToOne: false
             referencedRelation: "price_books"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_quotes_review_task_id_fkey"
+            columns: ["quotes_review_task_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
             referencedColumns: ["id"]
           },
           {
@@ -4278,6 +4288,32 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quote_counting: {
+        Row: {
+          choice: boolean | null
+          counts: boolean
+          quote_id: string
+        }
+        Insert: {
+          choice?: boolean | null
+          counts?: boolean
+          quote_id: string
+        }
+        Update: {
+          choice?: boolean | null
+          counts?: boolean
+          quote_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_counting_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: true
+            referencedRelation: "quotes"
             referencedColumns: ["id"]
           },
         ]
@@ -6468,6 +6504,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      opportunity_mark_quotes: {
+        Args: {
+          p_opp: string
+          p_quotes: string[]
+        }
+        Returns: undefined
+      }
       opportunity_parts_value: {
         Args: {
           p_opp: string
@@ -6624,6 +6667,13 @@ export type Database = {
           p_offset?: number
         }
         Returns: Json
+      }
+      quote_set_part_role: {
+        Args: {
+          p_quote: string
+          p_role: string
+        }
+        Returns: undefined
       }
       quote_status_moves_opportunity: {
         Args: {
