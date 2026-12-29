@@ -67,6 +67,27 @@ export async function getMeetings(filter: { account_id: string } | { opportunity
   return rows.map((r) => ({ ...r, date: r.start_at ?? r.completed_at ?? r.due_date, minutes: minutes.get(r.id) ?? null }));
 }
 
+export type OpenCommitment = Commitment & { meeting: { id: string; subject: string; date: string | null } };
+
+/**
+ * Compromisos sin cumplir de las reuniones anteriores con el mismo cliente: se repasan al empezar la siguiente.
+ * Si la reunión es de una obra, solo los de esa obra (los de sus reuniones y los que se le asignaron desde la cuenta).
+ */
+export async function getOpenCommitments(meeting: { id: string; account_id: string | null; opportunity_id: string | null }): Promise<OpenCommitment[]> {
+  if (!meeting.account_id && !meeting.opportunity_id) return [];
+  const meetings = await getMeetings(meeting.account_id ? { account_id: meeting.account_id } : { opportunity_id: meeting.opportunity_id! });
+  const out: OpenCommitment[] = [];
+  for (const m of meetings) {
+    if (m.id === meeting.id || !m.minutes?.finished_at) continue;
+    for (const c of m.minutes.commitments) {
+      if (c.done) continue;
+      if (meeting.opportunity_id && m.opportunity?.id !== meeting.opportunity_id && c.opportunity?.id !== meeting.opportunity_id) continue;
+      out.push({ ...c, meeting: { id: m.id, subject: m.subject, date: m.date } });
+    }
+  }
+  return out.sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
+}
+
 /** Reuniones en curso (iniciadas y aún pendientes) que la persona puede ver. Las de más de 12 horas no cuentan: quedaron sin terminar. */
 export async function getMeetingsInProgress() {
   const db = await untypedClient();
@@ -80,15 +101,17 @@ export async function getMeetingsInProgress() {
   }[];
 }
 
-/** Mis reuniones pendientes de hoy (hora de Colombia) y la que tenga en curso: las usa el botón flotante «Iniciar reunión». */
+/**
+ * Mis reuniones pendientes de hoy (hora de Colombia) y las que inicié y no he terminado, sin importar de cuándo:
+ * las usa el aviso «Iniciar reunión» / «Seguir con el acta» / «Reunión sin terminar».
+ */
 export async function getMyMeetingsToday(userId: string) {
   const db = await untypedClient();
   const today = todayISO();
-  const since = new Date(Date.now() - 12 * 3600_000).toISOString();
   const { data } = await db.from("activities")
     .select("id, subject, start_at, started_at, account:accounts!activities_account_id_fkey(name)")
     .eq("owner_id", userId).eq("activity_type", "meeting").eq("status", "pending")
-    .or(`and(start_at.gte.${today}T00:00:00-05:00,start_at.lte.${today}T23:59:59-05:00),started_at.gte.${since}`)
+    .or(`and(start_at.gte.${today}T00:00:00-05:00,start_at.lte.${today}T23:59:59-05:00),started_at.not.is.null`)
     .order("start_at", { nullsFirst: true }).limit(20);
   return ((data ?? []) as unknown as { id: string; subject: string; start_at: string | null; started_at: string | null; account: { name: string } | null }[])
     .map((m) => ({ id: m.id, subject: m.subject, start_at: m.start_at, started_at: m.started_at, account: m.account?.name ?? null }));

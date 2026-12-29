@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { MinutesEditor } from "@/components/meetings/MinutesEditor";
-import { MinutesView } from "@/components/meetings/MinutesView";
-import { getMinutes } from "@/components/meetings/data";
+import { MinutesView, OpenCommitments } from "@/components/meetings/MinutesView";
+import { getMinutes, getOpenCommitments } from "@/components/meetings/data";
 import { getRecordAccess, getUsers, untypedClient } from "@/lib/records/data";
 import { todayISO } from "@/lib/format";
 import { requireUser } from "@/lib/session";
@@ -38,7 +38,8 @@ export default async function MeetingMinutesPage({ params }: PageProps<"/activid
   if (editing) {
     // Asistentes posibles: contactos de la cuenta, propios o compartidos. Obras: las abiertas de la cuenta, solo si
     // la reunión no es de una oportunidad (hecha desde la cuenta suele hablar de varias).
-    const [own, shared, opps, users] = await Promise.all([
+    const [previous, own, shared, opps, users] = await Promise.all([
+      getOpenCommitments(meeting),
       meeting.account_id ? db.from("contacts").select("id, full_name, title").eq("account_id", meeting.account_id).order("full_name").limit(200) : null,
       meeting.account_id ? db.from("contact_accounts").select("contact:contacts(id, full_name, title)").eq("account_id", meeting.account_id) : null,
       meeting.account_id && !meeting.opportunity_id
@@ -51,6 +52,8 @@ export default async function MeetingMinutesPage({ params }: PageProps<"/activid
     for (const c of (own?.data ?? []) as C[]) contacts.set(c.id, c);
     for (const r of (shared?.data ?? []) as unknown as { contact: C | null }[]) if (r.contact) contacts.set(r.contact.id, r.contact);
     editor = (
+      <>
+      <OpenCommitments items={previous} canEdit={canWrite} today={today} />
       <MinutesEditor
         activityId={id}
         me={meeting.owner_id ?? user.id}
@@ -67,6 +70,7 @@ export default async function MeetingMinutesPage({ params }: PageProps<"/activid
           })),
         }}
       />
+      </>
     );
   }
 
@@ -87,7 +91,7 @@ export default async function MeetingMinutesPage({ params }: PageProps<"/activid
         </p>
       </header>
       {editor ?? (minutes.finished_at
-        ? <MinutesView minutes={minutes} canEdit={canWrite} today={today} />
+        ? <MinutesView minutes={minutes} canEdit={canWrite} today={today} pdfName={`Acta ${meeting.account?.name ?? meeting.subject}.pdf`} />
         : <p className="card p-5 text-sm text-muted"><Tr>Esta reunión está en curso: el acta se podrá leer cuando termine.</Tr></p>)}
     </div>
   );

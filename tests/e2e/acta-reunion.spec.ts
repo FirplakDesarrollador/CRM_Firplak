@@ -7,6 +7,11 @@ import { sesion, unico } from "./ayuda";
 test.use({ storageState: sesion("admin") });
 
 const guardar = (page: Page) => page.locator("main").getByRole("button", { name: /^Guardar/ }).click();
+/** La reunión nueva queda para hoy a las 9:00: si la prueba corre antes, el reloj del navegador se adelanta a esa hora. */
+const yaEsLaHora = async (page: Page) => {
+  const hora = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Bogota", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  if (hora < 10) await page.clock.setFixedTime(new Date(Date.now() + (10 - hora) * 3600_000));
+};
 
 test("una reunión se inicia, se lleva el acta y al terminar crea las tareas y la visita", async ({ page }) => {
   const cuenta = unico("Constructora Acta");
@@ -49,6 +54,7 @@ test("una reunión se inicia, se lleva el acta y al terminar crea las tareas y l
 
   // Llegada la hora (la reunión quedó para hoy a las 9:00), el botón flotante sale en cualquier pantalla: se inicia
   // desde Inicio. Queda en curso y abre el acta, con dos renglones de compromisos.
+  await yaEsLaHora(page);
   await page.goto("/inicio");
   const flotante = page.getByTestId("reunion-flotante").filter({ hasText: new RegExp(cuenta, "i") });
   await expect(flotante).toBeVisible();
@@ -167,4 +173,96 @@ test("en el celular el acta se escribe con campos grandes y el botón de termina
   await expect(page.getByTestId("acta-vista")).toBeVisible();
   await page.goto("/inicio");
   await expect(page.getByTestId("reunion-flotante")).toHaveCount(0);
+});
+
+// Fase 2: los pendientes de la reunión anterior se repasan al iniciar la siguiente, el acta sale en PDF, lo escrito
+// sin señal queda en el equipo y una reunión que se dejó abierta se avisa como «sin terminar».
+test("la siguiente reunión muestra los pendientes de la anterior, el acta sale en PDF y sin señal no se pierde lo escrito", async ({ page, context }) => {
+  const cuenta = unico("Constructora Seguimiento");
+  await page.goto("/cuentas/nueva");
+  await page.getByLabel(/Nombre de la cuenta/).fill(cuenta);
+  await page.locator("#f-industry").selectOption({ label: "Canal Constructores" });
+  await guardar(page);
+  await expect(page).toHaveURL(/\/cuentas\/[0-9a-f-]{36}/);
+
+  const nuevaReunion = async (asunto: string) => {
+    await page.goto("/actividades/nueva?tipo=meeting");
+    await page.waitForLoadState("networkidle");
+    await page.getByLabel(/Asunto/).fill(asunto);
+    await page.getByRole("combobox", { name: "Cuenta" }).click();
+    await page.getByRole("combobox", { name: "Cuenta" }).pressSequentially(cuenta.slice(0, 28), { delay: 20 });
+    await page.getByRole("option", { name: new RegExp(cuenta, "i") }).click();
+    await guardar(page);
+    await expect(page).toHaveURL(/\/actividades\/[0-9a-f-]{36}$/);
+    const url = page.url();
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId("reunion-iniciar").filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/acta$/);
+    await expect(page.getByTestId("acta-editor")).toBeVisible();
+    return url;
+  };
+
+  // Primera reunión: un compromiso nuestro y uno del cliente.
+  const primera = await nuevaReunion(unico("Primera visita"));
+  await expect(page.getByTestId("acta-anteriores")).toHaveCount(0);
+  await page.getByLabel("Objetivo de la reunión").fill("Presentar la línea de cocinas");
+  await page.getByLabel("Compromiso 1").fill("Cotizar la torre norte");
+  await page.getByLabel("Compromiso 2").fill("Enviar los planos definitivos");
+  await page.getByLabel("Fecha de compromiso").nth(0).fill("2027-06-10");
+  await page.getByLabel("Fecha de compromiso").nth(1).fill("2027-06-05");
+  await page.getByLabel("Responsable").nth(1).selectOption("customer");
+  await page.getByTestId("acta-terminar").click();
+  await expect(page.getByTestId("acta-vista")).toBeVisible();
+
+  // El acta terminada sale en PDF.
+  await expect(page.getByTestId("acta-pdf")).toBeVisible();
+  const pdf = await page.request.get(`${primera}/acta`.replace("/actividades/", "/imprimir/acta/").replace(/\/acta$/, "/pdf"));
+  expect(pdf.status()).toBe(200);
+  expect(pdf.headers()["content-type"]).toContain("application/pdf");
+  expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
+
+  // Segunda reunión con el mismo cliente: arriba, lo pendiente de la anterior (primero lo que vence antes).
+  const segunda = await nuevaReunion(unico("Segunda visita"));
+  const anteriores = page.getByTestId("acta-anteriores");
+  await expect(anteriores.getByTestId("acta-item")).toHaveCount(2);
+  await expect(anteriores.getByTestId("acta-item").first()).toContainText("Enviar los planos definitivos");
+  // El cliente ya cumplió el suyo: se marca ahí mismo y sale de la lista.
+  await anteriores.getByRole("checkbox", { name: "Enviar los planos definitivos" }).click();
+  await expect(anteriores.getByTestId("acta-item")).toHaveCount(1);
+
+  // Sin señal: lo escrito queda en el equipo y se envía solo al volver.
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.getByLabel("Objetivo de la reunión").fill("Revisar la cotización");
+  await expect(page.getByTestId("acta-guardado")).toContainText("Sin señal", { timeout: 15000 });
+  const clave = `crm_acta_${segunda.split("/actividades/")[1]}`;
+  expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}").objective, clave)).toBe("Revisar la cotización");
+  await context.setOffline(false);
+  await expect(page.getByTestId("acta-guardado")).toContainText("Guardado", { timeout: 30000 });
+  expect(await page.evaluate((k) => localStorage.getItem(k), clave)).toBeNull();
+
+  // Si la página se cerró antes de guardar, al volver se recupera lo que quedó en el equipo.
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ objective: "Escrito sin señal", context: "", in_person: true, attendees: [], commitments: [] })), clave);
+  await page.reload();
+  await expect(page.getByTestId("acta-recuperado")).toBeVisible();
+  await expect(page.getByLabel("Objetivo de la reunión")).toHaveValue("Escrito sin señal");
+  await expect(page.getByTestId("acta-guardado")).toContainText("Guardado", { timeout: 15000 });
+
+  // Pasadas 12 horas sin terminarla, el aviso cambia a «Reunión sin terminar».
+  await page.clock.setFixedTime(new Date(Date.now() + 13 * 3600_000));
+  await page.goto("/inicio");
+  const aviso = page.getByTestId("reunion-flotante");
+  await expect(aviso).toBeVisible();
+  // Las pruebas comparten usuario: si hay reuniones de otras por iniciar, van primero; se ocultan con la ×.
+  for (let i = 0; i < 15 && (await aviso.getAttribute("data-estado")) !== "sin-terminar"; i += 1) {
+    await aviso.getByRole("button", { name: "Ocultar" }).click();
+    await page.waitForTimeout(150);
+  }
+  await expect(aviso).toHaveAttribute("data-estado", "sin-terminar");
+  await expect(aviso).toContainText("Reunión sin terminar");
+  await aviso.getByTestId("flotante-seguir").click();
+  await expect(page).toHaveURL(/\/acta$/);
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("acta-terminar").click();
+  await expect(page.getByTestId("acta-vista")).toBeVisible();
 });

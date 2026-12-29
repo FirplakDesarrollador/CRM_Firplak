@@ -5170,6 +5170,15 @@ await check('acta de reunión: se inicia, guarda borrador y al terminar crea tar
     await q(`update activities set status = 'pending' where id = $1`, [m2.id]);
     assert.equal((await q(`select started_at from activities where id = $1`, [m2.id]))[0].started_at, null);
   });
+  // Programada para más tarde y hecha antes: se puede terminar, y queda con la hora en que de verdad empezó.
+  await as(rep, async () => {
+    const [m3] = await q(`insert into activities (activity_type, subject, opportunity_id, start_at, end_at)
+                          values ('meeting', 'Reunión adelantada', $1, now() + interval '5 hours', now() + interval '6 hours') returning id`, [opp1.id]);
+    await q(`select meeting_start($1)`, [m3.id]);
+    await q(`select meeting_finish($1, $2)`, [m3.id, JSON.stringify({ objective: 'Se adelantó', in_person: false, attendees: [], commitments: [] })]);
+    const [fin] = await q(`select status, start_at = started_at as inicio_real, end_at >= start_at as orden, end_at <= now() as cerrada from activities where id = $1`, [m3.id]);
+    assert.deepEqual(fin, { status: 'completed', inicio_real: true, orden: true, cerrada: true });
+  });
   // Otro asesor no inicia ni escribe el acta ajena.
   const [m3] = await as(rep, () => q(`insert into activities (activity_type, subject, account_id, start_at) values ('meeting', 'Reunión ajena', $1, now()) returning id`, [acc.id]));
   await assert.rejects(as(colega, () => q(`select meeting_start($1)`, [m3.id])), /Solo quien tiene asignada|no existe/);

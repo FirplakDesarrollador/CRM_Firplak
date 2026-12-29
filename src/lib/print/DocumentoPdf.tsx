@@ -9,7 +9,7 @@ import { COMPANY, type PrintDoc } from "./documento";
 // Outfit, la letra del CRM. Los archivos salen del paquete @fontsource/outfit y el logo de /public; en Vercel
 // viajan con la función gracias a `outputFileTracingIncludes` (next.config.ts).
 const fontFile = (name: string) => path.join(process.cwd(), "node_modules", "@fontsource", "outfit", "files", name);
-const LOGO = path.join(process.cwd(), "public", "brand", "firplak-wordmark-navy.png");
+export const LOGO = path.join(process.cwd(), "public", "brand", "firplak-wordmark-navy.png");
 
 // Dos familias: la básica y la de letras de otros idiomas europeos (Ł, ő, ş…), que entra solo donde hace falta.
 for (const [family, subset] of [["Outfit", "latin"], ["Outfit Ext", "latin-ext"]]) {
@@ -18,7 +18,7 @@ for (const [family, subset] of [["Outfit", "latin"], ["Outfit Ext", "latin-ext"]
     fonts: [300, 400, 500].map((fontWeight) => ({ src: fontFile(`outfit-${subset}-${fontWeight}-normal.woff`), fontWeight })),
   });
 }
-const FONT = ["Outfit", "Outfit Ext"];
+export const FONT = ["Outfit", "Outfit Ext"];
 
 // Las palabras no se cortan con guion (las reglas que trae la librería son del inglés). Lo que sí se parte es un
 // texto largo sin espacios —una referencia, un correo, un enlace— que no cabe en su columna: después de un guion,

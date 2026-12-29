@@ -3002,3 +3002,11 @@ html:has(dialog.ventana-sap[open]), html:has(dialog.ventana-sap[open]) body { ov
   .reunion-flotante-cerrar { width: 2.75rem; height: 2.75rem; }
 }
 @media (prefers-reduced-motion: reduce) { .reunidos-punto, .reunion-flotante { animation: none; } }
+
+/* Acta, fase 2: pendientes de reuniones anteriores, PDF y carga del editor. */
+.acta-anteriores { border-left: 3px solid var(--warning-mark); }
+.acta-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; }
+.acta-cargando { min-height: 12rem; }
+@media (max-width: 640px) {
+  .acta-acciones > .btn { width: 100%; justify-content: center; min-height: 44px; }
+}

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CloudOff, Flag, Trash2, X } from "lucide-react";
+import { Check, CloudOff, Flag, Smartphone, Trash2, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { useT } from "@/lib/i18n/client";
 import { SearchPick } from "./SearchPick";
@@ -11,6 +11,10 @@ import { finishMeeting, saveMinutesDraft, type MinutesDraft } from "@/lib/record
 // Acta de reunión: el asesor escribe mientras conversa. Se guarda sola a los pocos segundos de dejar de escribir;
 // los compromisos son renglones que crecen (siempre queda uno vacío al final). «Terminar reunión» la completa
 // y crea las tareas.
+//
+// Sin señal no se pierde nada: cada cambio queda también en este equipo (localStorage) hasta que el servidor lo
+// confirma. Si la página se cierra o se recarga sin haber alcanzado a guardar, al volver se recupera lo escrito
+// y se envía; el envío se reintenta solo cuando vuelve la señal.
 
 type Row = MinutesDraft["commitments"][number];
 const blank = (): Row => ({ description: "", due_date: "", responsible: "us", assignee_id: null, opportunity_id: null });
@@ -21,7 +25,7 @@ const withSpare = (rows: Row[]) => {
   return out;
 };
 
-export function MinutesEditor({ activityId, initial, contacts, opportunities, users, me, today }: {
+type EditorProps = {
   activityId: string;
   initial: MinutesDraft;
   contacts: { id: string; name: string; title: string | null }[];
@@ -30,9 +34,32 @@ export function MinutesEditor({ activityId, initial, contacts, opportunities, us
   users: { id: string; name: string }[];
   me: string;
   today: string;
-}) {
+};
+
+const localKey = (activityId: string) => `crm_acta_${activityId}`;
+const noop = () => () => undefined;
+/** Lo escrito que no alcanzó a llegar al servidor, si lo hay y sirve. */
+function readLocal(activityId: string): MinutesDraft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(localKey(activityId)) ?? "null") as MinutesDraft | null;
+    return d && typeof d.objective === "string" && Array.isArray(d.attendees) && Array.isArray(d.commitments) ? d : null;
+  } catch { return null; }
+}
+
+/** El editor se dibuja solo en el navegador: antes de mostrarlo hay que saber si quedó algo guardado en el equipo. */
+export function MinutesEditor(props: EditorProps) {
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  if (!mounted) return <div className="acta" aria-busy="true"><section className="card acta-bloque acta-cargando" /></div>;
+  return <Editor {...props} />;
+}
+
+function Editor({ activityId, initial: fromServer, contacts, opportunities, users, me, today }: EditorProps) {
   const t = useT();
   const router = useRouter();
+  // Lo guardado en el equipo manda sobre lo del servidor: solo existe mientras hay cambios sin confirmar.
+  const [recovered] = useState(() => readLocal(activityId));
+  const initial = recovered ?? fromServer;
+  const [retry, setRetry] = useState(0);
   const [objective, setObjective] = useState(initial.objective);
   const [context, setContext] = useState(initial.context);
   const [inPerson, setInPerson] = useState(initial.in_person);
@@ -41,7 +68,7 @@ export function MinutesEditor({ activityId, initial, contacts, opportunities, us
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const [finishing, startFinish] = useTransition();
-  const dirty = useRef(false);
+  const dirty = useRef(Boolean(recovered));
   const done = useRef(false);
 
   const draft = (): MinutesDraft => ({
@@ -61,11 +88,25 @@ export function MinutesEditor({ activityId, initial, contacts, opportunities, us
       setSaved("saving");
       const result = await saveMinutesDraft(activityId, latest.current()).catch(() => ({ message: "sin señal" }));
       if (done.current) return;
-      if ("ok" in result && result.ok) setSaved((s) => (dirty.current ? s : "saved"));
-      else { dirty.current = true; setSaved("error"); }
+      if ("ok" in result && result.ok) {
+        if (!dirty.current) { try { localStorage.removeItem(localKey(activityId)); } catch { /* sin almacenamiento */ } }
+        setSaved((s) => (dirty.current ? s : "saved"));
+      } else { dirty.current = true; setSaved("error"); }
     }, 1500);
     return () => clearTimeout(timer);
+  }, [activityId, objective, context, inPerson, attendees, rows, retry]);
+  // Copia en el equipo de cada cambio sin confirmar.
+  useEffect(() => {
+    if (!dirty.current || done.current) return;
+    try { localStorage.setItem(localKey(activityId), JSON.stringify(latest.current())); } catch { /* sin almacenamiento */ }
   }, [activityId, objective, context, inPerson, attendees, rows]);
+  // Si no se pudo guardar, se reintenta al volver la señal y, por si el aviso no llega, cada 20 s.
+  useEffect(() => {
+    const again = () => { if (dirty.current) setRetry((n) => n + 1); };
+    window.addEventListener("online", again);
+    const timer = saved === "error" ? setTimeout(again, 20_000) : undefined;
+    return () => { window.removeEventListener("online", again); clearTimeout(timer); };
+  }, [saved, retry]);
   useEffect(() => {
     const flush = () => { if (dirty.current && !done.current) void saveMinutesDraft(activityId, latest.current()); };
     window.addEventListener("pagehide", flush);
@@ -83,14 +124,15 @@ export function MinutesEditor({ activityId, initial, contacts, opportunities, us
     setError(null);
     startFinish(async () => {
       done.current = true;
-      const result = await finishMeeting(activityId, draft()).catch(() => ({ message: "No se pudo terminar: revisa la señal e inténtalo de nuevo. Lo escrito sigue aquí." }));
-      if ("ok" in result && result.ok) { router.replace(`/actividades/${activityId}/acta`); router.refresh(); }
+      const result = await finishMeeting(activityId, draft()).catch(() => ({ message: "No se pudo terminar: no hay señal. Lo escrito quedó guardado en este equipo; termina la reunión cuando vuelva la señal." }));
+      if ("ok" in result && result.ok) { try { localStorage.removeItem(localKey(activityId)); } catch { /* sin almacenamiento */ } router.replace(`/actividades/${activityId}/acta`); router.refresh(); }
       else { done.current = false; setError(result.message ?? "No se pudo terminar la reunión."); }
     });
   };
 
   return (
     <div className="acta" data-testid="acta-editor">
+      {recovered && <Alert tone="info"><span data-testid="acta-recuperado">{t("Recuperamos lo que escribiste en este equipo y que no había alcanzado a guardarse.")}</span></Alert>}
       <section className="card acta-bloque">
         <label className="label" htmlFor="acta-objetivo">{t("Objetivo de la reunión")}</label>
         <textarea id="acta-objetivo" className="textarea acta-texto" rows={2} value={objective} maxLength={2000}
@@ -165,7 +207,7 @@ export function MinutesEditor({ activityId, initial, contacts, opportunities, us
           <span>{t("Fue presencial: registrar también la visita")}</span>
         </label>
         <span className="acta-guardado" role="status" data-testid="acta-guardado">
-          {saved === "saving" ? t("Guardando…") : saved === "saved" ? <><Check size={14} /> {t("Guardado")}</> : saved === "error" ? <><CloudOff size={14} /> {t("Sin guardar: se reintenta al escribir")}</> : null}
+          {saved === "saving" ? t("Guardando…") : saved === "saved" ? <><Check size={14} /> {t("Guardado")}</> : saved === "error" ? <><CloudOff size={14} /> {t("Sin señal: quedó en este equipo y se envía al volver")}</> : recovered && saved === "idle" ? <><Smartphone size={14} /> {t("Guardado en este equipo")}</> : null}
         </span>
         <button type="button" className="btn btn-primary" disabled={finishing} data-testid="acta-terminar" onClick={finish}>
           <Flag size={16} /> {t(finishing ? "Terminando…" : "Terminar reunión")}
